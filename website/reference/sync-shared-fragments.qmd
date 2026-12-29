@@ -57,6 +57,8 @@ In a Morrison-Lab site,
 gha merges the pull request on the branch `automated/sync-site-scaffolding`,
 once its checks and its review pass.
 A pull request with the `hold-sync` label waits for a person instead.
+Any other one that is still open after a day is listed,
+with the reason, in an issue in gha.
 To keep a site's copy as it is,
 name the folder in `skip-files`, as in `Morrison-Lab/qwx:_extensions/qwx/`.
 
