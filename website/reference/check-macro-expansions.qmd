@@ -14,7 +14,8 @@ the left side of the bias--variance decomposition written as
 where `\E{\sqf{\prederrf{\predvalf{\newpredval}}}}` names the same prediction error,
 and a hand-built squared bias where `\sqf{\biassymf{...}}` exists.
 
-It also flags one expression that uses two macros which print the same symbol.
+It also flags one expression that uses two macros which print the same symbol,
+and a complement such as `1 - p` written with `\devof`.
 
 ## What it flags
 
@@ -107,6 +108,22 @@ Give one of the objects another symbol, as psw asks for
 [each quantity](https://morrison-lab.github.io/psw/chapters/functions-variables.html#give-each-quantity-its-own-symbol).
 If they are one object, use one macro for it.
 
+### A complement written as a deviation
+
+`\devof{a}{b}` prints `(a - b)` and means a
+[deviation](https://github.com/Morrison-Lab/macros/blob/main/notation-choices.qmd):
+a value minus a fixed reference, such as a mean or an estimand.
+A complement such as `1 - p` is not one
+([gha#3208](https://github.com/Morrison-Lab/gha/issues/3208)).
+
+- `\devof{1}{\prob_i}` is reported, with `\paren{1 - \prob_i}` to write instead.
+- Another number passes:
+  in `\devof{40}{\smean{x}}`, 40 is an observed value.
+- When 1 is an observed value,
+  such as a treatment indicator of 1 minus its mean in a risk set,
+  the call is a deviation.
+  Mark that line with the `allow` comment.
+
 ## What it does not flag
 
 - a line that already uses the macro (for that macro);
@@ -116,6 +133,9 @@ If they are one object, use one macro for it.
 - a line carrying, or following, `<!-- check-macro-expansions: allow: <reason> -->`,
   the opt-out for a derivation that rewrites the chunk on purpose
   (the reason is optional, since older comments carry none);
+- a subtraction in parentheses, such as `\paren{\vx - \vy}`:
+  the check never suggests `\devof`,
+  because the printed form cannot show that the second term is a reference value;
 - a macro named in `exclude`.
   The default excludes `hist`,
   whose body `\bar{#1}_{#2}` is also how a plain sample mean is written,
@@ -142,6 +162,7 @@ and how many macros it read.
 ## Limitations
 
 - An expansion split across lines is not found.
+  Neither is a `\devof` whose first argument starts on the next line.
 - Two macros that take arguments and print the same symbol are not compared.
 - An iterate with another index, such as `\vcoef^{(0)}` or `\vcoef^{(k)}`, is missed,
   because the index alone does not tell a step from a layer.

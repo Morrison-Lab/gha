@@ -561,6 +561,101 @@ def test_run_check_reports_a_shared_symbol(repo, bodies):
     assert "\\Noise and \\noise print the same symbol (\\varepsilon)" in message
 
 
+# -- \devof: a deviation, not any subtraction (gha#3208) ---------------------
+
+DEVOF = "\\providecommand{\\devof}[2]{{\\paren{#1 - #2}}}\n"
+
+
+@pytest.fixture
+def with_devof(tmp_path):
+    path = tmp_path / "devof.qmd"
+    path.write_text(DEVOF + "\\providecommand{\\sumin}{\\sum_{i=1}^n}\n")
+    return cme.load_bodies(str(path))
+
+
+@pytest.mark.parametrize("math", [
+    r"\paren{1 - \prob_i}", r"\paren{u - \outvar_i}", r"\paren{\vx - \vxs}",
+    # a deviation too, but the form alone cannot show it
+    r"\paren{\outvar_i - \mean_i}",
+])
+def test_a_subtraction_is_not_a_suggestion_for_devof(with_devof, math):
+    assert cme.expansion_hits(math, cme.load_expansions(with_devof, set())) == []
+
+
+def test_another_macro_with_the_form_of_devof_is_still_suggested(tmp_path):
+    path = tmp_path / "two.qmd"
+    path.write_text(DEVOF + "\\providecommand{\\gap}[2]{\\paren{#1 - #2}}\n")
+    hits = cme.expansion_hits(r"\paren{a - b}", load(path, set()))
+    assert [names for names, _ in hits] == [("gap",)]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    (r"$\devof{1}{\prob_i}$", [(1, r"\devof{1}{\prob_i}", r"\paren{1 - \prob_i}")]),
+    (r"$\devof { 1 } {p}$", [(1, r"\devof { 1 } {p}", r"\paren{1 - p}")]),
+    (r"$\devof1{p}$", [(1, r"\devof1{p}", r"\paren{1 - p}")]),
+    (r"$\devof{1}\prob_i$", [(1, r"\devof{1}\prob", r"\paren{1 - \prob}")]),
+    (r"$\devof12$", [(1, r"\devof12", r"\paren{1 - 2}")]),
+    (r"$\devof{1}$", [(1, r"\devof{1}", r"\paren{1 - ...}")]),
+    (r"$\devof{1}\,p$", [(1, r"\devof{1}", r"\paren{1 - ...}")]),
+    ("$$\n\\devof{1} % note\n{p}\n$$", [(2, r"\devof{1}", r"\paren{1 - ...}")]),
+    # nested braces, and a call inside another macro
+    (r"$\sqf{\devof{1}{\frac{a}{b}}}$", [(1, r"\devof{1}{\frac{a}{b}}", r"\paren{1 - \frac{a}{b}}")]),
+    (r"$\devof{1}{p} \devof{1}{q}$", [(1, r"\devof{1}{p}", r"\paren{1 - p}"),
+                                      (1, r"\devof{1}{q}", r"\paren{1 - q}")]),
+    ("$$\na\n\\devof{1}\n{p}\n$$", [(3, r"\devof{1}", r"\paren{1 - ...}")]),
+    ("$$\n\\devof{1}{p\n+ q}\n$$", [(2, r"\devof{1}", r"\paren{1 - ...}")]),
+])
+def test_a_complement_written_as_a_deviation_is_reported(text, expected):
+    hits = cme.complement_hits(text.split("\n"))
+    assert [(f.line, f.text, f.complement) for f in hits] == expected
+
+
+@pytest.mark.parametrize("text", [
+    r"$\devof{\outvar_i}{\mean_i}$",
+    r"$\devof{40}{\smean{x}} + \devof{3.5}{3} + \devof{0}{\mean} + \devof{1.5}{\mean}$",
+    r"$\devof{10}{\mean}$",
+    r"$\devof{1 + a}{\mean}$",
+    r"$\devof{a}{1}$",
+    r"$\devoff{1}{p}$",
+    r"$\paren{1 - p}$",
+    r"\devof{1}{p}",
+    r"`$\devof{1}{p}$`",
+    r"\providecommand{\comp}[1]{$\devof{1}{#1}$}",
+    "$\\devof{1}{p}$ <!-- check-macro-expansions: allow: 1 is an observed outcome -->",
+])
+def test_what_is_not_a_complement(text):
+    assert cme.complement_hits(text.split("\n")) == []
+
+
+def test_run_check_reports_a_changed_complement(repo, with_devof):
+    (repo / "old.qmd").write_text("$\\sum_{i=1}^n a_i$\n\n$\\devof{1}{\\prob}$\n")
+    _git(repo, "commit", "-q", "-am", "complement")
+    report = cme.run_check("main", ["old.qmd"], [], with_devof, set(), False)
+    assert [(rel, f.line) for rel, f in report.findings] == [("old.qmd", 3)]
+    message = cme.format_message(report.findings[0][1])
+    assert "\\devof{1}{\\prob} -> \\paren{1 - \\prob}: \\devof names a deviation" in message
+    # an unchanged complement is not reported, and `exclude` turns the rule off
+    _git(repo, "branch", "-f", "main")
+    assert cme.run_check("main", ["old.qmd"], [], with_devof, set(), False).findings == []
+    whole = cme.run_check("", ["old.qmd"], [], with_devof, {"devof"}, True)
+    assert [f.names for _, f in whole.findings] == [("sumin",)]
+
+
+def test_the_summary_counts_each_kind(repo, monkeypatch, capsys):
+    (repo / "macros.qmd").write_text(MACROS + SYMBOLS + DEVOF)
+    monkeypatch.setenv("CME_MACROS_FILE", "macros.qmd")
+    monkeypatch.setenv("CME_WHOLE_TREE", "true")
+    monkeypatch.setenv("CME_GLOBS", "old.qmd")
+    (repo / "old.qmd").write_text(
+        "$\\sum_{i=1}^n a_i$ $\\Noise + \\noise$ $\\devof{1}{p} \\devof{1}{q}$\n")
+    assert cme.main() == 0
+    assert ("1 expression(s) spell out a shared macro's expansion, 1 print one symbol for "
+            "two macros, and 2 write a complement with \\devof.") in capsys.readouterr().out
+    (repo / "old.qmd").write_text("$a$\n")
+    assert cme.main() == 0
+    assert "no \\devof is a complement" in capsys.readouterr().out
+
+
 # -- the defaults must agree -------------------------------------------------
 
 def _inputs(path: Path) -> str:
