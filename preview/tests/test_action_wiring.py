@@ -307,7 +307,7 @@ def test_timezone_is_set_after_setup_r_and_before_the_render(composite):
     steps = yaml.safe_load((REPO_ROOT / composite / "action.yml").read_text(encoding="utf-8"))["runs"]["steps"]
     names = [step.get("name", "") for step in steps]
     tz = names.index(TIMEZONE_STEP)
-    setup_r = [i for i, step in enumerate(steps) if "r-lib/actions/setup-r@" in step.get("uses", "")]
+    setup_r = [i for i, step in enumerate(steps) if "Morrison-Lab/gha/.github/actions/setup-r@" in step.get("uses", "")]
     render = [i for i, name in enumerate(names) if name.startswith("Render Quarto")]
     assert setup_r and render
     assert max(setup_r) < tz < min(render)
@@ -352,7 +352,7 @@ INSTALL_STEP = "Install R dependencies"
 
 def test_r_package_binaries_are_preferred_between_setup_r_and_the_install(steps):
     # setup-r writes ~/.Rprofile, and the install resolves with whatever it holds.
-    setup_r = [i for i, s in enumerate(steps) if "r-lib/actions/setup-r@" in s.get("uses", "")]
+    setup_r = [i for i, s in enumerate(steps) if "Morrison-Lab/gha/.github/actions/setup-r@" in s.get("uses", "")]
     assert setup_r
     assert max(setup_r) < index_of(steps, BINARY_STEP) < index_of(steps, INSTALL_STEP)
     step = step_named(steps, BINARY_STEP)

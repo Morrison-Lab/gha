@@ -814,7 +814,7 @@ jobs:
 
       - name: Set up R
         if: steps.gate.outputs.skip != 'true' && inputs.setup-r
-        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
+        uses: Morrison-Lab/gha/.github/actions/setup-r@v3
 
       - name: Set up Quarto
         if: steps.gate.outputs.skip != 'true' && inputs.install-quarto

@@ -18,7 +18,7 @@ fi
 # 18 minutes on a slow mirror (gha#1197). The apt setting must come first.
 action="$repo_root/check-ai-tells/action.yml"
 no_recommends_line="$(grep -n 'APT::Install-Recommends "false"' "$action" | head -1 | cut -d: -f1)"
-setup_r_line="$(grep -n 'r-lib/actions/setup-r@' "$action" | head -1 | cut -d: -f1)"
+setup_r_line="$(grep -n 'Morrison-Lab/gha/.github/actions/setup-r@' "$action" | head -1 | cut -d: -f1)"
 if [ -z "$no_recommends_line" ] || [ -z "$setup_r_line" ] || [ "$no_recommends_line" -ge "$setup_r_line" ]; then
   echo "::error::check-ai-tells/action.yml must disable apt recommends before setup-r (gha#1197)"
   exit 1

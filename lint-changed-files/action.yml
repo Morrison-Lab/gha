@@ -90,7 +90,7 @@ runs:
     # machinery from these three whole-file scopes (gha#258).
     - name: Set up R
       if: inputs.preinstalled-toolchain != 'true'
-      uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
+      uses: Morrison-Lab/gha/.github/actions/setup-r@v3
 
     - name: Install system dependencies
       if: inputs.apt-packages != ''
