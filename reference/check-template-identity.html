@@ -1794,8 +1794,10 @@ cookieconsent.run({
 <ul>
 <li>the template’s repository URL, <code>github.com/&lt;owner&gt;/&lt;name&gt;</code>;</li>
 <li>the template’s Pages URL, <code>&lt;owner&gt;.github.io/&lt;name&gt;</code>;</li>
-<li>a literal listed in <code>strings</code>, such as the template’s title.</li>
+<li>a literal listed in <code>strings</code>, such as the template’s title;</li>
+<li>a <code>site-url:</code> on github.io, or a <code>repo-url:</code> on github.com, that names another repository.</li>
 </ul>
+<p>The last one catches a renamed repository. GitHub redirects its old repository URL, but not its old Pages URL, so a <code>site-url</code> with the old name gives search engines a sitemap of missing pages. A custom domain is not compared, and neither is a user or organization site such as <code>https://&lt;owner&gt;.github.io/</code>.</p>
 <p>Matching ignores case. A match that is part of a longer name on either side, such as <code>github.com/&lt;owner&gt;/&lt;name&gt;-fork</code>, does not count. The same holds for a listed literal. A dot with a letter or digit after it carries a name on, as in <code>github.com/&lt;owner&gt;/&lt;name&gt;.v2</code>, except the <code>.git</code> of a clone URL. A dot that ends a sentence does not. So a page under the template’s site, such as <code>&lt;owner&gt;.github.io/&lt;name&gt;.html</code>, is not reported, while <code>&lt;owner&gt;.github.io/&lt;name&gt;/</code> is. A line that should keep the value, such as a credit link to the template, passes with <code>check-template-identity: allow: &lt;reason&gt;</code> on that line, for example in a YAML comment.</p>
 <p>In the template itself there is nothing to check, so the job says so and passes. A fork that keeps the template’s name under another owner is a different repository, so the check runs there.</p>
 <section id="scope" class="level2">
