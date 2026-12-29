@@ -70,6 +70,17 @@ and escape cross-repository consistency audits.
   "also termed", "sometimes called", "known as", and "aka",
   and compares them without case, bold, a leading article, or a plural "s".
   A name used again in ordinary prose is not flagged.
+- **A term or a general rule that an example, exercise, solution, or remark introduces.**
+  "is sometimes called \*vacuously true\*" names a term.
+  "An implication is false when ..., and true otherwise" and "A function is ... exactly when ..." state a rule
+  ([gha#3161](https://github.com/Morrison-Lab/gha/issues/3161)).
+  Give the term or the rule its own definition or result div, and link that div from the example or remark.
+  A linked term is not flagged, nor is a rule about one named object ("This implication is false when ...").
+  An `allow` comment anywhere in the div exempts that div; give the reason after a second colon,
+  as in `<!-- check-informal-definitions: allow: recalls @def-x -->`.
+  Reviewers: the check knows only these wordings.
+  For each new example, exercise, solution, and remark, ask whether it states anything general
+  that no definition or result on the page holds.
 
 ## What it leaves alone
 
