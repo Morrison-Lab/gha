@@ -1883,8 +1883,13 @@ cookieconsent.run({
 <td><code>dependency-graph</code></td>
 <td>The script that draws the dependency graphs, the script that builds their data, and its test.</td>
 </tr>
+<tr class="odd">
+<td><code>quarto-extensions</code></td>
+<td>The lab’s Quarto extensions, such as <code>Morrison-Lab/qwx</code>. Every other bundle brings this one in.</td>
+</tr>
 </tbody>
 </table>
+<p>A row whose source path ends in <code>/</code> copies a whole extension folder, including files its repository added since the last run, and deletes a file an earlier run copied that the extension no longer has. It changes only a copy the site already has. A copy with no <code>_extension.yml</code> was made by picking single files, so only those files are updated. To keep a site’s copy as it is, name the folder in <code>skip-files</code>, as in <code>Morrison-Lab/qwx:_extensions/qwx/</code>.</p>
 <p>A file that its repository no longer has does not stop the others. They still sync and the PR still opens, the copy already in this repo stays as it was, and the run then fails with a message that names the file.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@v3</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
