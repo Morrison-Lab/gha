@@ -61,6 +61,14 @@ macro is not already used.  When several macros match overlapping text, only
 the longest match is reported.  The message names every macro with that
 expansion.
 
+Two macros that print the same symbol are flagged too, when one math
+expression uses both (gha#3128).  ``\Pr{\Noise \le \noise}`` prints
+"Pr(e <= e)", since both macros print an epsilon: the source says that a random
+noise is at most a threshold, and the page does not.  Only argument-free macros
+count, and a subscript is part of the symbol, so ``\noise_1`` and ``\noise_2``
+are different.  Two names of one macro, where one is defined as the other or
+both as a third, are one object and pass.
+
 What is not flagged:
 
 - code fences and code spans, HTML comments, and YAML front matter;
@@ -98,8 +106,9 @@ import importlib.util
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -192,6 +201,7 @@ class Finding(NamedTuple):
     line: int
     names: Tuple[str, ...]
     text: str
+    same_symbol: bool = False  # two macros that print one symbol
 
 
 def _strip_outer_braces(body: str) -> str:
@@ -391,8 +401,8 @@ def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool
                if m.start() <= script.start())
 
 
-def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
-    """The expansion table of a macros file, or ``None`` if unreadable."""
+def load_bodies(path: str) -> Optional[Dict[str, str]]:
+    """Each macro's body in a macros file, or ``None`` if unreadable."""
     try:
         with open(path, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
@@ -405,6 +415,42 @@ def load_expansions(path: str, exclude: Set[str]) -> Optional[List[Expansion]]:
             name = m.group("n1") or m.group("n2")
             bodies.setdefault(
                 name, _strip_outer_braces(_strip_outer_braces(m.group("body"))))
+    return bodies
+
+
+def _alias_root(name: str, bodies: Dict[str, str]) -> str:
+    """The macro of the same file that ``name`` is only another name for."""
+    for _ in range(MAX_ROUNDS):
+        m = NAME_RE.fullmatch(bodies[name])
+        if not m or m.group(1) not in bodies:
+            break
+        name = m.group(1)
+    return name
+
+
+_OPERATOR_RE = re.compile(r"\\(?:" + _NOT_ARGS + r")")
+
+
+def shared_symbols(bodies: Dict[str, str], exclude: Set[str]) -> Dict[str, str]:
+    """What each argument-free macro prints, for those that print the same symbol.
+
+    An operator or a relation, such as ``\\cdot``, is not a symbol for an object,
+    so two macros that print one are left out.
+    """
+    printed: Dict[str, str] = {}
+    for name, body in bodies.items():
+        if name in exclude or "#" in body:
+            continue
+        spelled = [body, *_expand_nested(body, bodies)][-1]
+        symbol = " ".join(TOKEN_RE.findall(spelled))
+        if symbol and not _OPERATOR_RE.fullmatch(symbol):
+            printed[name] = symbol
+    counts = Counter(printed.values())
+    return {name: symbol for name, symbol in printed.items() if counts[symbol] > 1}
+
+
+def load_expansions(bodies: Dict[str, str], exclude: Set[str]) -> List[Expansion]:
+    """The expansion table of the macros in a file."""
     by_body: Dict[str, List[str]] = {}
     closing: Dict[str, bool] = {}
     paired: Dict[str, Tuple[Tuple[str, str], ...]] = {}
@@ -487,17 +533,21 @@ def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
     return [(names, math[s:e]) for (s, e), names in sorted(kept.items())]
 
 
-def scan_file(lines: List[str], expansions: List[Expansion]
-              ) -> Tuple[List[Finding], int]:
-    """``([Finding, ...], lines examined)`` for a Markdown-family file."""
-    found: List[Finding] = []
-    examined = 0
+class MathLine(NamedTuple):
+    number: int
+    raw: str
+    spans: List[str]
+    continues: bool  # the first span goes on from the line before
+    open: bool  # the last span goes on into the next line
+
+
+def _math_lines(lines: List[str]) -> Iterator[MathLine]:
+    """The lines that hold math, outside front matter, code and comments."""
     fence: Optional[Tuple[str, int]] = None  # (marker, length)
     in_comment = False
     in_display = False
     in_front = bool(lines) and lines[0].strip() == "---"
     for number, raw in enumerate(lines, 1):
-        examined += 1
         if in_front:
             if number > 1 and raw.strip() in ("---", "..."):
                 in_front = False
@@ -512,19 +562,83 @@ def scan_file(lines: List[str], expansions: List[Expansion]
                 fence = None
             continue
         masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
+        continues = in_display
         spans, in_display = _math_spans(masked, in_display)
-        allowed = ALLOW_RE.search(raw) or (
-            number > 1 and ALLOW_RE.search(lines[number - 2]))
-        if allowed or DEF_RE.match(raw) or not spans:
+        if spans:
+            yield MathLine(number, raw, [masked[s:e] for s, e in spans],
+                           continues, in_display)
+
+
+def _allowed(lines: List[str], number: int) -> bool:
+    """Whether a line, or the one before it, carries the allow comment."""
+    return any(ALLOW_RE.search(line) for line in lines[max(number - 2, 0):number])
+
+
+def scan_file(lines: List[str], expansions: List[Expansion]
+              ) -> Tuple[List[Finding], int]:
+    """``([Finding, ...], lines examined)`` for a Markdown-family file."""
+    found: List[Finding] = []
+    for math in _math_lines(lines):
+        if _allowed(lines, math.number) or DEF_RE.match(math.raw):
             continue
-        line = " ".join(masked[s:e] for s, e in spans)
-        for s, e in spans:
-            for names, text in expansion_hits(masked[s:e], expansions, line):
-                found.append(Finding(number, names, text))
-    return found, examined
+        line = " ".join(math.spans)
+        for span in math.spans:
+            for names, text in expansion_hits(span, expansions, line):
+                found.append(Finding(math.number, names, text))
+    return found, len(lines)
+
+
+def _expressions(lines: List[str]) -> Iterator[List[Tuple[int, str]]]:
+    """Each math expression, as the numbered pieces of the lines it covers."""
+    pending: List[Tuple[int, str]] = []
+    for math in _math_lines(lines):
+        for i, span in enumerate(math.spans):
+            pending.append((math.number, span))
+            if not (math.open and i == len(math.spans) - 1):
+                yield pending
+                pending = []
+
+
+# A macro name with the subscript that follows it, which is part of the symbol.
+SUBSCRIPTED_RE = re.compile(
+    r"\\([A-Za-z]+)(?![A-Za-z])"
+    r"(?:\s*_\s*(\\[A-Za-z]+|\{(?:[^{}]|\{[^{}]*\})*\}|[^\s{}\\]))?")
+
+
+def same_symbol_hits(lines: List[str], symbols: Dict[str, str],
+                     bodies: Dict[str, str], keep: Optional[Set[int]] = None
+                     ) -> List[Finding]:
+    """One finding for each symbol that two macros print in one expression.
+
+    ``keep`` holds the line numbers that count, or ``None`` for all of them.
+    The finding is on the first such line that uses one of the macros.
+    """
+    found: List[Finding] = []
+    for pieces in _expressions(lines):
+        uses: Dict[str, List[Tuple[int, str]]] = {}
+        for number, text in pieces:
+            for m in SUBSCRIPTED_RE.finditer(text):
+                if m.group(1) in symbols:
+                    script = "".join(re.findall(r"[^\s{}]", m.group(2) or ""))
+                    uses.setdefault(symbols[m.group(1)] + "_" + script, []).append(
+                        (number, m.group(1)))
+        for used in uses.values():
+            names = tuple(dict.fromkeys(name for _, name in used))
+            changed = [n for n, _ in used if keep is None or n in keep]
+            if (len({_alias_root(name, bodies) for name in names}) < 2 or not changed
+                    or any(_allowed(lines, n) for n, _ in pieces)):
+                continue
+            found.append(Finding(changed[0], names, symbols[names[0]], True))
+    return found
 
 
 def format_message(finding: Finding) -> str:
+    if finding.same_symbol:
+        macros = " and ".join("\\" + n for n in finding.names)
+        return (f"{macros} print the same symbol ({finding.text}) in one expression, "
+                f"so a reader cannot tell them apart; give one of the objects another "
+                f"symbol, or, if they are one object, use one macro for it; mark a "
+                f"deliberate use with <!-- check-macro-expansions: allow: <reason> -->.")
     macros = " or ".join("\\" + n for n in finding.names)
     return (f"{finding.text} -> {macros}: this expression spells out what "
             f"{macros} already says; write the macro, or mark a deliberate "
@@ -539,7 +653,7 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              expansions: List[Expansion], whole_tree: bool) -> Report:
+              bodies: Dict[str, str], exclude: Set[str], whole_tree: bool) -> Report:
     """Scan the added lines since ``base_ref``, or every line when whole-tree."""
     wanted: Dict[str, Optional[Set[int]]] = {}
     if whole_tree:
@@ -565,6 +679,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             wanted[rel] = {n for n, text in numbered.items()
                            if not (text.strip() and text in deleted)}
 
+    expansions = load_expansions(bodies, exclude)
+    symbols = shared_symbols(bodies, exclude)
     findings: List[Tuple[str, Finding]] = []
     files = lines = 0
     for rel in sorted(wanted):
@@ -577,6 +693,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         for finding in scan_file(content, expansions)[0]:
             if keep is None or finding.line in keep:
                 findings.append((rel, finding))
+        findings += [(rel, f) for f in same_symbol_hits(content, symbols, bodies, keep)]
     return Report(findings, files, lines, False)
 
 
@@ -591,8 +708,8 @@ def main() -> int:
     fail = diffscope.env_flag("CME_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("CME_WHOLE_TREE", False)
 
-    expansions = load_expansions(macros_file, exclude)
-    if expansions is None:
+    bodies = load_bodies(macros_file)
+    if bodies is None:
         print(
             f"::warning::Skipping the macro-expansion check: macros file "
             f"'{macros_file}' not found. Check out the latex-macros submodule "
@@ -600,7 +717,7 @@ def main() -> int:
         )
         return 0
 
-    report = run_check(base_ref, globs, ignores, expansions, whole_tree)
+    report = run_check(base_ref, globs, ignores, bodies, exclude, whole_tree)
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -616,18 +733,20 @@ def main() -> int:
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(
         f"Examined {report.lines} line(s) across {report.files} file(s) "
-        f"against {len(expansions)} expansion(s) from {macros_file} (scope: {scope})."
+        f"against {len(bodies)} macro(s) from {macros_file} (scope: {scope})."
     )
     if not report.findings:
-        print("No math spells out a shared macro's expansion.")
+        print("No math spells out a shared macro's expansion, "
+              "and no expression prints one symbol for two macros.")
         return 0
 
     severity = "error" if fail else "warning"
     for rel, finding in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
               f"{format_message(finding)}")
-    print(f"\n{len(report.findings)} expression(s) spell out a shared "
-          f"macro's expansion.")
+    same = sum(f.same_symbol for _, f in report.findings)
+    print(f"\n{len(report.findings) - same} expression(s) spell out a shared "
+          f"macro's expansion, and {same} print one symbol for two macros.")
     return 1 if fail else 0
 
 

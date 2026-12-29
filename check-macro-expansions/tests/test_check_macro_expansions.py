@@ -49,12 +49,32 @@ MACROS = (
 )
 
 
+def load(path, exclude):
+    """The expansion table of a macros file."""
+    bodies = cme.load_bodies(str(path))
+    assert bodies is not None
+    return cme.load_expansions(bodies, exclude)
+
+
+# \\Noise and \\noise print one symbol, \\eps is another name of \\noise, and
+# \\cd and \\dpr print an operator.
+SYMBOLS = (
+    "\\providecommand{\\noise}{\\varepsilon}\n"
+    "\\providecommand{\\Noise}{{\\varepsilon}}\n"
+    "\\providecommand{\\eps}{\\noise}\n"
+    "\\def\\hNoise{\\hat\\Noise}\n"
+    "\\def\\hnoise{\\hat{\\noise}}\n"
+    "\\providecommand{\\Err}{E}\n"
+    "\\def\\cd{\\cdot}\n"
+    "\\def\\dpr{\\cdot}\n"
+)
+
+
 @pytest.fixture(scope="module")
 def table(tmp_path_factory):
     macros = tmp_path_factory.mktemp("m") / "macros.qmd"
     macros.write_text(MACROS)
-    loaded = cme.load_expansions(str(macros), set())
-    assert loaded is not None
+    loaded = load(macros, set())
     return loaded
 
 
@@ -106,7 +126,7 @@ NESTED = (
 def test_a_macro_nested_in_a_body_is_expanded(tmp_path, text, names):
     macros = tmp_path / "macros.qmd"
     macros.write_text(NESTED)
-    assert found(cme.load_expansions(str(macros), set()), text) == {1: names}
+    assert found(load(macros, set()), text) == {1: names}
 
 
 @pytest.mark.parametrize("text", [
@@ -118,7 +138,7 @@ def test_a_macro_nested_in_a_body_is_expanded(tmp_path, text, names):
 def test_nested_expansion_leaves_other_math_alone(tmp_path, text):
     macros = tmp_path / "macros.qmd"
     macros.write_text(NESTED)
-    assert found(cme.load_expansions(str(macros), set()), text) == {}
+    assert found(load(macros, set()), text) == {}
 
 
 SHORTHANDS = (
@@ -141,7 +161,7 @@ SHORTHANDS = (
 def test_a_shorthand_for_a_sequence_of_macros_is_flagged(tmp_path, text, names):
     macros = tmp_path / "macros.qmd"
     macros.write_text(SHORTHANDS)
-    assert found(cme.load_expansions(str(macros), set()), text) == {1: names}
+    assert found(load(macros, set()), text) == {1: names}
 
 
 @pytest.mark.parametrize("text", [
@@ -159,7 +179,7 @@ def test_a_shorthand_for_a_sequence_of_macros_is_flagged(tmp_path, text, names):
 def test_other_macros_side_by_side_pass(tmp_path, text):
     macros = tmp_path / "macros.qmd"
     macros.write_text(SHORTHANDS)
-    assert found(cme.load_expansions(str(macros), set()), text) == {}
+    assert found(load(macros, set()), text) == {}
 
 
 # -- the macros file ---------------------------------------------------------
@@ -175,13 +195,13 @@ def test_expansions_keep_structured_bodies_only(table):
 
 
 def test_missing_macros_file_is_none(tmp_path):
-    assert cme.load_expansions(str(tmp_path / "nope.qmd"), set()) is None
+    assert cme.load_bodies(str(tmp_path / "nope.qmd")) is None
 
 
 def test_exclude_drops_a_macro(tmp_path):
     macros = tmp_path / "macros.qmd"
     macros.write_text(MACROS)
-    loaded = cme.load_expansions(str(macros), {"hist"})
+    loaded = load(macros, {"hist"})
     assert "hist" not in {n for exp in loaded for n in exp.names}
 
 
@@ -287,7 +307,7 @@ def test_a_lone_transpose_is_clean(table):
 def test_a_macro_written_as_its_call_is_still_matched(tmp_path):
     macros = tmp_path / "macros.qmd"
     macros.write_text(MACROS)
-    loaded = cme.load_expansions(str(macros), set())
+    loaded = load(macros, set())
     bodies = {exp.body for exp in loaded if "stprod" in exp.names}
     # Tokens drop braces; "\ccprod #1 #1" has three tokens and no \tp, so only
     # the expanded form is kept.
@@ -407,7 +427,14 @@ def _git(cwd, *args):
 
 
 @pytest.fixture
-def repo(tmp_path, monkeypatch, table):
+def bodies(tmp_path_factory):
+    macros = tmp_path_factory.mktemp("b") / "macros.qmd"
+    macros.write_text(MACROS + SYMBOLS)
+    return cme.load_bodies(str(macros))
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
     _git(tmp_path, "init", "-q", "-b", "main")
     (tmp_path / "old.qmd").write_text("$\\sum_{i=1}^n a_i$\n")
     _git(tmp_path, "add", ".")
@@ -420,25 +447,25 @@ def repo(tmp_path, monkeypatch, table):
     return tmp_path
 
 
-def test_diff_scope_reports_added_lines_only(repo, table):
-    report = cme.run_check("main", ["*.qmd"], [], table, False)
+def test_diff_scope_reports_added_lines_only(repo, bodies):
+    report = cme.run_check("main", ["*.qmd"], [], bodies, set(), False)
     assert not report.skipped
     assert [rel for rel, _ in report.findings] == ["new.qmd"]
 
 
-def test_whole_tree_reports_everything(repo, table):
-    report = cme.run_check("", ["*.qmd"], [], table, True)
+def test_whole_tree_reports_everything(repo, bodies):
+    report = cme.run_check("", ["*.qmd"], [], bodies, set(), True)
     assert sorted(rel for rel, _ in report.findings) == ["new.qmd", "old.qmd"]
 
 
-def test_no_base_ref_skips_rather_than_scanning_everything(repo, table):
-    report = cme.run_check("", ["*.qmd"], [], table, False)
+def test_no_base_ref_skips_rather_than_scanning_everything(repo, bodies):
+    report = cme.run_check("", ["*.qmd"], [], bodies, set(), False)
     assert report.skipped and not report.findings
 
 
-def test_paths_ignore_exempts_a_file(repo, table):
+def test_paths_ignore_exempts_a_file(repo, bodies):
     ignores = cme.diffscope.compile_ignores(["new.qmd"])
-    report = cme.run_check("main", ["*.qmd"], ignores, table, False)
+    report = cme.run_check("main", ["*.qmd"], ignores, bodies, set(), False)
     assert report.findings == []
 
 
@@ -449,7 +476,7 @@ def indexed(tmp_path):
     path = tmp_path / "indexed.qmd"
     path.write_text("\\providecommand{\\genentb}[2]{{b_{#1 #2}}}\n"
                     "\\providecommand{\\errf}[2]{{\\operatorname{err}_{#1, #2}}}\n")
-    return cme.load_expansions(str(path), set())
+    return load(path, set())
 
 
 @pytest.mark.parametrize("math", [
@@ -472,8 +499,66 @@ def test_two_indices_in_one_script_are_still_reported(indexed, math, name):
 def test_an_index_used_before_the_script_does_not_hide_the_match(tmp_path):
     path = tmp_path / "again.qmd"
     path.write_text("\\providecommand{\\again}[2]{{#1 b_{#1 #2}}}\n")
-    hits = cme.expansion_hits(r"i b_{i j}", cme.load_expansions(str(path), set()))
+    hits = cme.expansion_hits(r"i b_{i j}", load(path, set()))
     assert [names for names, _ in hits] == [("again",)]
+
+
+# -- two macros that print one symbol (gha#3128) -----------------------------
+
+def same(bodies, text, keep=None):
+    """``{line: names}`` for the symbols that two macros print."""
+    symbols = cme.shared_symbols(bodies, set())
+    hits = cme.same_symbol_hits(text.splitlines(), symbols, bodies, keep)
+    return {f.line: f.names for f in hits}
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    (r"$\Pr{\Noise \le \noise}$", {1: ("Noise", "noise")}),
+    (r"$\Noise_1 - \noise_{1}$", {1: ("Noise", "noise")}),
+    ("$$\n\\Noise\n\\le \\noise\n$$", {2: ("Noise", "noise")}),
+    # an accent on one macro and the same accent on the other
+    (r"$\hNoise + \hnoise$", {1: ("hNoise", "hnoise")}),
+    # one finding for one symbol, however many times it is used
+    (r"$\Noise + \noise + \Noise$", {1: ("Noise", "noise")}),
+])
+def test_two_macros_for_one_symbol_are_reported(bodies, text, expected):
+    assert same(bodies, text) == expected
+
+
+@pytest.mark.parametrize("text", [
+    r"$\Noise$ and $\noise$",  # two expressions
+    r"$\noise_1 - \noise_2$",  # one macro
+    r"$\Noise - \noise_{\text{mach}}$",  # the subscript tells them apart
+    r"$\noise + \eps$",  # two names of one macro
+    r"$\noise + \hNoise$",  # the hat tells them apart
+    r"$a \cd b \dpr c$",  # an operator is not an object
+    r"$\noise + \Err$",
+    r"`$\Noise \le \noise$`",
+    "$\\Noise \\le \\noise$ <!-- check-macro-expansions: allow: a value of the noise -->",
+    "```r\n$\\Noise \\le \\noise$\n```",
+])
+def test_what_is_not_one_symbol_for_two_macros(bodies, text):
+    assert same(bodies, text) == {}
+
+
+def test_a_changed_line_anywhere_in_the_display_counts(bodies):
+    text = "$$\n\\Noise\n\\le \\noise\n+ 1\n$$"
+    assert same(bodies, text, {3}) == {3: ("Noise", "noise")}
+    assert same(bodies, text, {4}) == {}
+
+
+def test_an_excluded_macro_is_not_paired(bodies):
+    assert "noise" not in cme.shared_symbols(bodies, {"Noise", "eps"})
+
+
+def test_run_check_reports_a_shared_symbol(repo, bodies):
+    (repo / "same.qmd").write_text("$\\Pr{\\Noise \\le \\noise}$\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "same")
+    report = cme.run_check("main", ["same.qmd"], [], bodies, set(), False)
+    assert [f.same_symbol for _, f in report.findings] == [True]
+    message = cme.format_message(report.findings[0][1])
+    assert "\\Noise and \\noise print the same symbol (\\varepsilon)" in message
 
 
 # -- the defaults must agree -------------------------------------------------

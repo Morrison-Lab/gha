@@ -14,6 +14,8 @@ the left side of the bias--variance decomposition written as
 where `\E{\sqf{\prederrf{\predvalf{\newpredval}}}}` names the same prediction error,
 and a hand-built squared bias where `\sqf{\biassymf{...}}` exists.
 
+It also flags one expression that uses two macros which print the same symbol.
+
 ## What it flags
 
 The check reads the macros file (`macros-file`,
@@ -82,6 +84,27 @@ and `\tp{X} W X` as `\qform`.
   Another index, as in `\matr{W}^{(1)}`, may name a layer or a class,
   so `\iterpoint` is not suggested for it.
 
+## Two macros that print one symbol
+
+A theorem on a probability page read "Pr(ε ≤ ε)"
+([gha#3128](https://github.com/Morrison-Lab/gha/issues/3128)).
+Its source, `\Pr{\Noise \le \noise}`, looks right:
+the noise is at most a threshold.
+Both macros print ε, so only the source tells the two apart.
+
+- The check expands each argument-free macro to what it prints,
+  and reports two macros with one expansion in the same `$...$` or `$$...$$`.
+- A display that covers several lines is one expression.
+  It is reported when a changed line uses either macro.
+- A subscript is part of the symbol, so `\noise_1` and `\noise_2` are different.
+- Two names of one macro pass, because they name one object.
+  `\eps` is only another name when it is defined as `\noise`.
+- Two macros for one operator, such as `\cdot`, pass too.
+
+Give one of the objects another symbol, as psw asks for
+[each quantity](https://morrison-lab.github.io/psw/chapters/functions-variables.html#give-each-quantity-its-own-symbol).
+If they are one object, use one macro for it.
+
 ## What it does not flag
 
 - a line that already uses the macro (for that macro);
@@ -111,11 +134,13 @@ Set `whole-tree: true` to scan every tracked file in full on purpose,
 for example to count the hits a repository still carries
 before turning `fail` on.
 
-Every run prints how many lines, files and expansions it examined.
+Every run prints how many lines and files it examined,
+and how many macros it read.
 
 ## Limitations
 
-- An expression split across lines is not found.
+- An expansion split across lines is not found.
+- Two macros that take arguments and print the same symbol are not compared.
 - An iterate with another index, such as `\vcoef^{(0)}` or `\vcoef^{(k)}`, is missed,
   because the index alone does not tell a step from a layer.
 - A product with a two-argument macro as a factor,
