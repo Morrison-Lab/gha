@@ -1,5 +1,6 @@
 # Shared macros (Morrison-Lab/macros) that spell layout or a plain symbol.
-# Macros mode never asks for an introduction of these: they name no notation
+# Macros mode never asks for an introduction of these, and a diff that drops one
+# from a definition removes no introduction: they name no notation
 # a reader must be told about. One macro per line; `#` starts a comment.
 # A caller adds its own with `macros-ignore-file`.
 
@@ -20,3 +21,24 @@
 
 # Plain operators
 \cd
+
+# Colors
+\red
+\green
+\blue
+\cyan
+\magenta
+\yellow
+\black
+\gray
+\white
+\darkgray
+\lightgray
+\brown
+\lime
+\olive
+\orange
+\pink
+\purple
+\teal
+\violet
