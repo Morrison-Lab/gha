@@ -41,6 +41,7 @@ def sync(tmp_path, monkeypatch):
     (bundles / "quarto-extensions.csv").write_text(
         "source_repo,source_path,destination\n"
         "o/ext,_extensions/e/,_extensions/o/e/\no/ext,_extensions/e/,_extensions/e/\no/gone,x/,_extensions/gone/\n")
+    (bundles / "site-includes.csv").write_text("source_repo,source_path,destination\no/r,b/two.txt,two.txt\n")
     (tmp_path / "repo").mkdir()
     monkeypatch.chdir(tmp_path / "repo")
     monkeypatch.setattr(vsf, "gh", stub_gh)
@@ -127,6 +128,24 @@ def test_a_site_without_an_extension_does_not_get_it(sync):
     assert out["problems"] == "" and not Path("_extensions").exists()
 
 
+def test_any_bundle_updates_an_optional_file_the_site_has(sync):
+    Path("two.txt").write_text("old")
+    assert sync(BUNDLES="site")["paths"] == "offwhite.scss graph.js two.txt"
+    assert Path("two.txt").read_text().startswith("content of repos/o/r/")
+
+
+def test_a_site_without_an_optional_file_does_not_get_it(sync):
+    out = sync(BUNDLES="site-includes\nsite", SKIP_FILES="o/r:b/two.txt")
+    assert out["paths"] == "offwhite.scss graph.js" and out["problems"] == ""
+    assert sync(BUNDLES="site-includes\nsite")["paths"] == "offwhite.scss graph.js"
+    assert not Path("two.txt").exists()
+
+
+def test_a_caller_can_place_an_optional_file_itself(sync):
+    out = sync(BUNDLES="site", SOURCE_REPO="o/r", DEST_FILES="b/two.txt=sub/two.txt")
+    assert out["paths"] == "offwhite.scss graph.js sub/two.txt"
+
+
 @pytest.mark.parametrize("folder", [EXT, Path("_extensions/e")])
 def test_any_bundle_updates_a_whole_extension_with_its_new_files(sync, folder):
     have("_extension.yml", folder=folder)
@@ -196,7 +215,7 @@ def test_an_extension_folder_that_moved_away_is_named_and_kept(sync, monkeypatch
     ({}, "Set bundles or dest-files, or set both source-paths and dest-dir"),
     ({"SOURCE_PATHS": "a"}, "Set bundles or dest-files, or set both"),
     ({"DEST_FILES": "a=b", "SOURCE_REPO": ""}, "names no repository"),
-    ({"BUNDLES": "sites"}, "The bundles are: bad, quarto-extensions, site"),
+    ({"BUNDLES": "sites"}, "The bundles are: bad, quarto-extensions, site, site-includes"),
     ({"BUNDLES": "bad"}, "may not write to '.github/workflows/x.yml'"),
 ])
 def test_refusals(sync, inputs, message):
