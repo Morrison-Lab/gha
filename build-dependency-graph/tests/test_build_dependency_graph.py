@@ -52,7 +52,7 @@ Uses @def-late.
 Uses @def-early.
 :::
 """
-SUB = "::: {#def-one}\n\n#### One\n\nNo references.\n\n:::\n"
+SUB = "::: {#def-one}\n\n#### One <!-- some-check: allow -->\n\nNo references.\n\n:::\n"
 PAGE_B = "::: {#thm-b}\nUses [one](a.qmd#def-one), @def-early on page a, [late](#def-late) on page a, and @def-nowhere.\n:::\n"
 
 # Pages b and a in module M1 (a through a nested section), c in M2; "Home" and "Notes" are not modules.
@@ -243,7 +243,7 @@ def main() -> int:
           own_nested_mods == [{"title": "Part", "pages": [{"page": "a", "title": "A"}]},
                               {"title": "M1", "pages": [{"page": "b", "title": "b"}, {"page": "c", "title": "c"}]}])
     check("a horizontal rule is not front matter", ruled_title == "ruled")
-    check("subfile div found with its title", nodes["t/a#def-one"]["title"] == "One")
+    check("subfile div found with its title, without the comment on its heading line", nodes["t/a#def-one"]["title"] == "One")
     check("@id edge", ("t/a#def-two", "t/a#def-one") in edge_set)
     check("an @id or #id defined on another page of the site resolves to that page, as cross-page-refs.lua links it",
           ("t/b#thm-b", "t/a#def-early") in edge_set and ("t/b#thm-b", "t/a#def-late") in edge_set)
