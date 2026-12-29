@@ -15,9 +15,9 @@
 
 ## Quarto files
 
-  From [0.25.0](https://github.com/lycheeverse/lychee/releases/tag/lychee-v0.25.0),
-  lychee parses `.qmd` and `.Rmd` files as Markdown.
-  That broke three things, each measured on 2026-12-28 (gha#3136):
+From [0.25.0](https://github.com/lycheeverse/lychee/releases/tag/lychee-v0.25.0),
+lychee parses `.qmd` and `.Rmd` files as Markdown.
+On its own, it then gives three kinds of wrong result, each measured on 2026-12-28 (gha#3136):
 
 - It resolves a relative link from the directory of the file that holds the link,
   but Quarto resolves a link in an included file from the page that includes it.
@@ -27,27 +27,30 @@
 - With `include_fragments` set, it looks for the anchor of a `page.qmd#fig-1` link from an `.md` or `.html` file,
   and does not find the ids of Quarto's divs and figures.
 
-  So `quarto_anchor()` in `classify-lychee-results.py` drops the reports of the third kind,
-  since lychee reads a link's target without the preprocessor.
-  For the first two, `quarto-as-plain-text.sh` escapes the punctuation in those files, and lychee sees only text.
-  With it, 0.25.0 found the same links on the same lines as 0.24.2 without it,
-  in all of psw (694 links) and gha (1553 links).
-  Do not replace it with a filter on "File not found" reports, which would not restore the math links.
+So `quarto_anchor()` in `classify-lychee-results.py` drops the reports of the third kind,
+since lychee reads a link's target without the preprocessor.
+It goes by the extension in the link, so it does not cover a config that reaches a Quarto file
+through `fallback_extensions` or `index_files`; no lab repository had one on 2026-12-28.
+For the first two, `quarto-as-plain-text.sh` escapes the punctuation in those files, and lychee sees only text.
+With it, 0.25.0 found the same links on the same lines as 0.24.2 without it,
+in all of psw (694 links) and gha (1553 links).
+Do not replace it with a filter on "File not found" reports, which would not restore the math links.
 
-  It runs once for every file, not only for Quarto files, at about 3 ms each:
-  1500 small HTML files took 5 s instead of 0.1 s.
+It runs once for every file, not only for Quarto files, at about 3 ms each:
+1500 small HTML files took 5 s instead of 0.1 s.
 
 ## Changing the lychee version
 
-  Change the default in `install-lychee.sh`, its pins, and `lycheeVersion` in `action.yml`;
-  `run-install-lychee-tests.sh` fails when they differ.
-  `lychee-action` v2.9.0 installs 0.24.2 unless `lycheeVersion` says otherwise.
-  Compare the wordings with `reqwest.rs`, and compare the links that each version finds
-  (`--offline -vv --format json`) on a Quarto site.
+Change the default in `install-lychee.sh`, its pins, and `lycheeVersion` in `action.yml`;
+`run-install-lychee-tests.sh` fails when they differ.
+`lychee-action` v2.9.0 installs 0.24.2 unless `lycheeVersion` says otherwise.
+Compare the wordings with `reqwest.rs`, and "Cannot find fragment" with `lychee-lib/src/types/error.rs`.
+Compare the links that each version finds
+(`--offline -vv --format json`) on a Quarto site.
 
 ## Tests
 
-  `test_quarto_as_plain_text.py` tests the script alone.
-  In CI, the `quarto` case of the `links-5xx` job runs it with the real lychee:
-  it fails when a relative link is reported, when a link in math is not,
-  or when the script itself fails.
+`test_quarto_as_plain_text.py` tests the script alone.
+In CI, the `quarto` case of the `links-5xx` job runs it with the real lychee:
+it fails when a relative link is reported, when a link in math is not,
+or when the script itself fails.
