@@ -185,24 +185,43 @@ def strip_links(text: str) -> str:
     return _LINK_RE.sub(r"\1", text)
 
 
+def _indent(text: str) -> int:
+    """The width of the white space that ``text`` starts with."""
+    text = text.expandtabs(4)
+    return len(text) - len(text.lstrip())
+
+
+def _bare(text: str) -> str:
+    """``text`` without its indent and its links."""
+    return strip_links(text).lstrip()
+
+
 class DeletedTexts(set):
     """The deleted texts of a diff, where membership also passes a line whose
-    only change is to its links (gha#2133).
+    only change is to its links (gha#2133) or is a smaller indent (gha#3175).
 
     Repointing ``old.qmd#id`` to ``new.qmd#id`` after a page split, or wrapping
     an existing word in a link, leaves the prose as it was, so a diff-scoped
-    check should read the line as moved, not as new text.  The set's own
-    contents stay the deleted texts as written; the link-free forms are kept
-    beside them and consulted only by ``in``.
+    check should read the line as moved, not as new text.  So does turning the
+    items of a list into sections, which takes the indent off each line.  A
+    larger indent stays new, since it can nest a line where it did not stand.
+    The set's own contents stay the deleted texts as written; the deepest indent
+    of each text without its links is kept beside them and consulted only by ``in``.
     """
 
     def __init__(self, *args):
         super().__init__(*args)
-        self._link_free = {strip_links(t) for t in self}
+        self._deepest: Dict[str, int] = {}
+        for text in self:
+            self._note_indent(text)
+
+    def _note_indent(self, text: str) -> None:
+        bare = _bare(text)
+        self._deepest[bare] = max(_indent(text), self._deepest.get(bare, 0))
 
     def add(self, text):
         super().add(text)
-        self._link_free.add(strip_links(text))
+        self._note_indent(text)
 
     def update(self, *others):
         for other in others:
@@ -216,7 +235,8 @@ class DeletedTexts(set):
     def __contains__(self, text):
         if super().__contains__(text):
             return True
-        return isinstance(text, str) and strip_links(text) in self._link_free
+        return (isinstance(text, str) and bool(text.strip())
+                and _indent(text) <= self._deepest.get(_bare(text), -1))
 
 
 def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
@@ -229,7 +249,8 @@ def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:
     line whose only change is British to American spelling reads as moved
     (gha#2095).
     The returned set is a ``DeletedTexts``, so ``text in deleted`` also holds
-    for an added line whose only change is to its links (gha#2133).
+    for an added line whose only change is to its links (gha#2133) or is a
+    smaller indent (gha#3175).
     """
     added: Dict[str, Dict[int, str]] = {}
     deleted: Set[str] = DeletedTexts()
@@ -282,17 +303,22 @@ def new_lines(diff: str) -> Dict[str, Set[int]]:
     """Added line numbers per path, without blank lines and moved ones.
 
     A line counts as moved when the diff also deletes its text, alike or up to
-    its spelling and its links.  For a check that judges what a line says: the
-    text was there before, so moving it brings in no new fault (gha#2469).
+    its spelling, its links, and a larger indent.  For a check that judges what
+    a line says: the text was there before, so moving it brings in no new fault
+    (gha#2469, gha#3175).
     A line that lost a link counts as new, since the lost link can be the fault.
     """
     added, deleted = parse_diff(diff)
-    fewest: Dict[str, int] = {}
+    stood: Dict[str, Set[Tuple[int, int]]] = {}
     for text in deleted:
-        bare, links = strip_links(text), len(_LINK_RE.findall(text))
-        fewest[bare] = min(links, fewest.get(bare, links))
-    return {path: {n for n, text in lines.items() if text.strip()
-                   and len(_LINK_RE.findall(text)) < fewest.get(strip_links(text), sys.maxsize)}
+        stood.setdefault(_bare(text), set()).add((_indent(text), len(_LINK_RE.findall(text))))
+
+    def moved(text: str) -> bool:
+        indent, links = _indent(text), len(_LINK_RE.findall(text))
+        return any(indent <= deeper and links >= fewer
+                   for deeper, fewer in stood.get(_bare(text), ()))
+
+    return {path: {n for n, text in lines.items() if text.strip() and not moved(text)}
             for path, lines in added.items()}
 
 
@@ -335,12 +361,15 @@ def placed_lines(diff: str) -> Dict[str, Set[int]]:
     A touched-up line is one whose only change is to its spelling or its links.
     For a check that judges where a line stands, such as the level of a heading
     or the order of two divs: a move can bring in the fault, so a line moved as
-    it was still counts (gha#2469).
+    it was still counts (gha#2469), and so does one that lost some of its
+    indent, since a heading that leaves a list item joins the page's headings
+    (gha#3175).
     """
     added, deleted = parse_diff(diff)
     raw = set(_deleted_texts(diff))
+    bodies = {(_indent(text), _bare(text)) for text in deleted}
     return {path: {n for n, text in lines.items()
-                   if text.strip() and (text in raw or text not in deleted)}
+                   if text.strip() and (text in raw or (_indent(text), _bare(text)) not in bodies)}
             for path, lines in added.items()}
 
 

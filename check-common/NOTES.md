@@ -16,9 +16,13 @@
   The deleted set is a `DeletedTexts`, whose `in` also passes a line whose only change is to its inline links (gha#2133).
   A page split repoints `old.qmd#id` links across many lines of old prose,
   and without this every diff-scoped check judged that prose as new (Morrison-Lab/mds#839: 14 findings, 13 of them old prose).
+  It passes a line whose only change is a smaller indent too (gha#3175),
+  because turning the items of a list into sections takes the indent off every line of them.
+  A line that gained indent stays new, since indenting can nest it wrongly.
+  The test reads one line at a time, so a code line that left a function, or an indented code block that became prose, also reads as moved.
   Fix such a moved-line gap here, once, rather than with per-line exemption markers in the consumer.
   `diffscope.new_lines` gives a check of what a line says its added lines, moved ones left out,
-  and `diffscope.placed_lines` gives a check of where a line stands (a heading's level, the order of two divs) the moved ones too, without those whose links or spelling alone changed (gha#2469).
+  and `diffscope.placed_lines` gives a check of where a line stands (a heading's level, the order of two divs) the moved and the dedented ones too, without those whose links or spelling alone changed (gha#2469).
   `diffscope.added_blocks` is for a line too plain to identify itself, such as "Yes." or a chunk option: its `moved` asks that the lines around it moved too.
   `check-common/tests/test_moved_lines.py` runs these checks over a moved, a relinked, and a new sample.
   Add a new diff-scoped check to its `SAYS` or `STANDS` table.

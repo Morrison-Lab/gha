@@ -230,6 +230,48 @@ def test_new_lines_keeps_a_line_that_lost_a_link() -> None:
     assert diffscope.new_lines(LOST) == {"a.qmd": {1}}
 
 
+DEDENTED = """\
+diff --git a/a.qmd b/a.qmd
+--- a/a.qmd
++++ b/a.qmd
+@@ -1,4 +1,5 @@
+-  - Use [x](a.qmd#x).
+-    ## Part
+-shallow
+-    the colour
++- Use [x](b.qmd#x).
++## Part
++  shallow
++the color
++- Use x.
+"""
+
+
+def test_a_smaller_indent_is_moved_and_a_larger_one_is_new() -> None:
+    # Line 3 gained indent, and line 5 lost its link.
+    assert diffscope.new_lines(DEDENTED) == {"a.qmd": {3, 5}}
+
+
+def test_placed_lines_keeps_a_line_that_lost_indent() -> None:
+    assert diffscope.placed_lines(DEDENTED) == {"a.qmd": {1, 2, 3, 4, 5}}
+
+
+def indented(sample: str) -> str:
+    """`sample` as the body of a list item."""
+    return "- Item.\n\n" + "".join(f"  {line}" if line.strip() else line for line in sample.splitlines(True))
+
+
+@pytest.mark.parametrize("check", ["check-self-reference", "check-informal-definitions"])
+def test_a_list_item_that_became_a_section_is_not_new(tmp_path: Path, check: str) -> None:
+    sample = SAYS[check][1]
+    assert not flags(tmp_path, check, {OLD: indented(sample)}, {OLD: "# Item\n\n" + sample})
+
+
+def test_a_heading_that_left_a_list_item_is_flagged(tmp_path: Path) -> None:
+    sample = STANDS["check-heading-levels"][1]
+    assert flags(tmp_path, "check-heading-levels", {OLD: indented(sample)}, {OLD: sample})
+
+
 def test_new_lines_and_placed_lines_differ_on_a_moved_line() -> None:
     assert diffscope.new_lines(DIFF) == {"a.qmd": {1}}
     assert diffscope.placed_lines(DIFF) == {"a.qmd": {1, 3}}

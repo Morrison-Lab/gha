@@ -252,6 +252,13 @@ def test_a_linked_image_with_a_new_image_is_not_moved():
     assert "[![alt](b.png)](p.qmd)" not in deleted
 
 
+def test_membership_passes_a_smaller_indent_only():
+    deleted = diffscope.DeletedTexts({"    some text", "\ttabbed", "  "})
+    assert "  some text" in deleted and "some text" in deleted and "tabbed" in deleted
+    assert "      some text" not in deleted and "some texts" not in deleted
+    assert "" not in deleted
+
+
 def test_in_place_union_indexes_the_link_free_forms():
     deleted = diffscope.DeletedTexts()
     deleted |= {"See [x](a.qmd) y."}
