@@ -242,9 +242,13 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
     if extra_env.pop("STUB_FLOCK_FAIL", ""):
         # A flock that cannot lock at all, as on an NFS root without locking.
         _stub(bin_dir / "flock", 'echo "flock: No locks available" >&2\nexit 1\n')
-    if extra_env.pop("STUB_HOSTNAME_FAIL", ""):
-        # The first command that writes on the head, as on a full disk.
-        _stub(bin_dir / "hostname", "exit 1\n")
+    block = extra_env.pop("STUB_BLOCK", "")
+    if block:
+        # "<command> <file>": once the command has run on the head, the file cannot
+        # be written, as on a full disk.
+        command, blocked = block.split()
+        bodies = {"condor_submit": SUBMIT_STUB, "hostname": "echo head\n"}
+        _stub(bin_dir / command, bodies[command] + f"mkdir -p {blocked}\n")
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     if git_repo:
@@ -2323,7 +2327,8 @@ def test_no_exit_leaves_the_token_on_the_head(tmp_path):
     cases = {
         "ended abnormally": (70, {}),
         "checkout did not unpack": (70, {"STUB_RV": "74", "CONDOR_OUTPUT": "_site"}),
-        "head disk full": (1, {"STUB_HOSTNAME_FAIL": "1"}),
+        "disk full before the submission": (1, {"STUB_BLOCK": "hostname .waiter"}),
+        "disk full after the submission": (1, {"STUB_BLOCK": "condor_submit .cluster-id"}),
         "submission failed": (1, {"STUB_SUBMIT_FAIL_FROM": "1"}),
         "resubmission failed": (70, {
             "STUB_SUBMIT_FAIL_FROM": "2", "STUB_HOLD_WAITS": "1", "CONDOR_OUTPUT": "_site",

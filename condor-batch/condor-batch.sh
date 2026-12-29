@@ -790,8 +790,6 @@ $out_attr
 $env_attr
 queue 1
 SUB
-# HTCondor sends the token to the job as a file, owner-only by the umask above.
-[ -z "$github_token" ] || printf '%s\n' "$github_token" > .github-token
 attempt=1 submitted=
 REMOTE
 IFS= read -r -d '' remote_resume <<'REMOTE' || true
@@ -833,6 +831,8 @@ while :; do
   # A resubmission that fails is the cluster's trouble, not a step's.
   # After a dropped connection the job is already in the queue.
   if [ -z "$submitted" ]; then
+    # HTCondor sends the token to the job as a file, owner-only by the umask.
+    [ -z "${github_token:-}" ] || printf '%s\n' "$github_token" > .github-token
     # Written to a file, not through tee: when the connection drops here, tee
     # fails, and an accepted job would lose its token as if it were refused.
     condor_submit .condor.sub > .submit.out || {
@@ -842,7 +842,7 @@ while :; do
       [ "$attempt" = 1 ] || { echo "condor-batch: resubmitting the job failed" >&2; exit 70; }
       exit "$submit_rc"
     }
-    sed -n 's/.*submitted to cluster \([0-9][0-9]*\)\..*/\1/p' .submit.out > .cluster-id
+    sed -n 's/.*submitted to cluster \([0-9][0-9]*\)\..*/\1/p' .submit.out > .cluster-id || { rm -f .github-token; exit 1; }
     cat .submit.out
   fi
   submitted=
