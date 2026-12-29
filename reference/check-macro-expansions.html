@@ -1806,7 +1806,7 @@ cookieconsent.run({
 <p>The check reads the macros file (<code>macros-file</code>, default <code>latex-macros/macros.qmd</code>) and builds a table of expansions from every single-line <code>\providecommand</code>, <code>\newcommand</code>, <code>\renewcommand</code> or <code>\def</code> whose body is structured enough to recognise. Inside <code>$...$</code> and <code>$$...$$</code> math on a line a pull request adds, in <code>.qmd</code>, <code>.Rmd</code> and <code>.md</code> files, text that matches a macro’s expansion is reported with the macro that names it. For example, <code>\sum_{i=1}^n</code> is reported as <code>\sumin</code>, and <code>\tp{X} W X</code> as <code>\qform</code>.</p>
 <ul>
 <li>A <code>#1</code>, <code>#2</code>, … in a body is a wildcard for a macro, a letter or a number, with an optional subscript. A <code>#1</code> that appears twice must match the same text both times, so <code>\tp{X} W Z</code> is not a quadratic form.</li>
-<li>Whitespace and braces between tokens do not matter, so <code>\sum_{ i = 1 }^{ n }</code> matches too. The braces of a script that holds two arguments are the exception: <code>b_{i j}</code> matches a body <code>b_{#1 #2}</code>, and the product <code>b_i c_j</code> does not.</li>
+<li>Whitespace and braces between tokens do not matter, so <code>\sum_{ i = 1 }^{ n }</code> matches too. The braces of a script that holds two arguments are the exception: <code>b_{i j}</code> matches a body <code>b_{#1 #2}</code>, and the product <code>b_i c_j</code> does not. A script that is one macro with its argument in braces holds one index, so <code>c_{\clusterassignf{x}}</code> does not match <code>c_{#1 #2}</code>.</li>
 <li>Several macros with one expansion are reported together (<code>\sumin or \sumto</code>). When matches overlap, the longest one is reported.</li>
 <li>A body is <em>structured enough</em> when it has at least four tokens (commands, symbols, words and placeholders, not braces) and is not an alias of other macros. A lone font wrapper such as <code>\mathcal{H}</code> or <code>\operatorname{rank}</code> has two tokens and is never flagged, because the same glyphs are often a different concept. <code>\begin{aligned}</code> is likewise not flagged.</li>
 <li>A body that is only a sequence of two or more macros is a shorthand for that sequence, and is kept at any size (<a href="https://github.com/Morrison-Lab/gha/issues/2000">gha#2000</a>). So <code>\diff \vpredvar</code> is reported as <code>\diffvpredvar</code>. The macros file must define each macro in the sequence, so a body with a command of LaTeX’s own, such as <code>\hat\vx</code>, stays out.</li>
@@ -1817,6 +1817,7 @@ cookieconsent.run({
 <li>A macro followed by two braced groups takes two arguments, so <code>\devof{a}{b}</code> is not read as <code>\devof{a}</code> times <code>b</code>.</li>
 <li>Each math span is matched alone, so no match crosses the prose between two spans on a line.</li>
 <li><code>\iterpoint</code> (<code>#1^{(#2)}</code>) is suggested only when the superscript is one of the iteration indices <code>t</code> and <code>\iter</code>. Another index, as in <code>\matr{W}^{(1)}</code>, may name a layer or a class, so <code>\iterpoint</code> is not suggested for it.</li>
+<li><code>\genentd</code>, for a matrix entry <code>d_{ij}</code>, is suggested only in a source file whose math names the matrix: <code>\matr{D}</code>, or a macro without arguments that is defined as it, such as <code>\genmatd</code>. In another file, <code>d</code> with two indices is often something else, such as the number of events <code>d_{gi}</code> in a log-rank test (<a href="https://github.com/Morrison-Lab/gha/issues/3211">gha#3211</a>).</li>
 </ul>
 </section>
 <section id="two-macros-that-print-one-symbol" class="level3">
@@ -1865,6 +1866,9 @@ cookieconsent.run({
 <li>An expansion split across lines is not found. Neither is a <code>\devof</code> whose first argument starts on the next line.</li>
 <li>Two macros that take arguments and print the same symbol are not compared.</li>
 <li>An iterate with another index, such as <code>\vcoef^{(0)}</code> or <code>\vcoef^{(k)}</code>, is missed, because the index alone does not tell a step from a layer.</li>
+<li>An entry whose two indices share one font command, such as <code>a_{\mathit{i j}}</code>, is missed.</li>
+<li>An entry <code>d_{ij}</code> is missed when its own source file never names the matrix in math. The check does not read the files that include it or that it includes.</li>
+<li>An event count <code>d_{gi}</code> is still reported in a source file that names a matrix <code>\matr{D}</code>.</li>
 <li>A product with a two-argument macro as a factor, such as <code>\tp{\vx} \frac{\vy}{2}</code>, is missed.</li>
 <li>The table cannot tell whether a hit is the concept the macro names. <code>\bar{x}_1</code> may be a sample mean or a treatment history. Mark a deliberate case with the <code>allow</code> comment, or list the macro in <code>exclude</code>.</li>
 <li>A brand new untracked file is invisible to <code>git diff</code>. Stage it to have a local run examine it.</li>
