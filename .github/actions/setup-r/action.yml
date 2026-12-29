@@ -1,0 +1,53 @@
+name: Set up R, with a second source
+description: >-
+  Installs R with r-lib/actions/setup-r. When the version service that action
+  asks (api.r-hub.io) does not answer, installs the same package from Posit's
+  own list instead, so an outage there does not stop the job (gha#3169).
+
+inputs:
+  r-version:
+    description: >-
+      R version, as r-lib/actions/setup-r takes it: `release`, `devel`,
+      `next`, `oldrel/1`, `4.5` or `4.5.2`. `renv` has no second source.
+    default: 'release'
+  http-user-agent:
+    description: >-
+      Passed to r-lib/actions/setup-r. The second source always sets that
+      action's default user agent.
+    default: 'default'
+outputs:
+  installed-r-version:
+    description: The full version of R that was installed.
+    value: ${{ steps.r-lib.outputs.installed-r-version || steps.lookup.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Ask whether the R version service answers
+      id: lookup
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        R_VERSION: ${{ inputs.r-version }}
+      # A container without Python keeps the usual route.
+      run: |
+        set -euo pipefail
+        if command -v python3 >/dev/null; then
+          python3 -I "$GITHUB_ACTION_PATH/resolve_r.py" | tee -a "$GITHUB_OUTPUT"
+        fi
+
+    - name: Set up R
+      id: r-lib
+      if: steps.lookup.outputs.route != 'direct'
+      uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
+      with:
+        r-version: ${{ inputs.r-version }}
+        http-user-agent: ${{ inputs.http-user-agent }}
+
+    - name: Install R from Posit's packages
+      if: steps.lookup.outputs.route == 'direct'
+      shell: bash
+      env:
+        R_VERSION: ${{ steps.lookup.outputs.version }}
+        R_URL: ${{ steps.lookup.outputs.url }}
+      run: bash "$GITHUB_ACTION_PATH/install-r.sh"
