@@ -19,7 +19,8 @@ Diff-scoped, failing-by-default check for three of the lab's proof rules
   not only the proof's own lines.
 - **Proof nested in its theorem.**
   A proof div inside a `#thm-`, `#lem-`, `#cor-`, or `#prp-` div,
-  or an include of a `_prf-` or `_proof-` subfile there, is flagged on its opening line,
+  or an include of a `_prf-` or `_proof-` subfile there,
+  is flagged on its opening line,
   because it prints as part of the statement.
   Close the result's div first, and put the proof after it.
   The finding is reported when the pull request adds any line to the file.
