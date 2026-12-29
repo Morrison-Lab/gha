@@ -8,10 +8,13 @@ inputs:
   bundles:
     description: >-
       Newline-separated names of the lists in this action's bundles/ folder.
+      Any name also brings in quarto-extensions, which updates the lab
+      extensions this repository already has.
     default: ''
   skip-files:
     description: >-
-      Newline-separated bundle files to leave out, each as owner/name:path.
+      Newline-separated bundle files or folders to leave out, each as
+      owner/name:path.
     default: ''
   source-repo:
     description: Repository, in owner/name form, of each source that names none.
