@@ -678,6 +678,10 @@ jobs:
       # model reviewed; using that later SHA would post a stale review
       # as current.
       reviewed-head: ${{ github.event.pull_request.head.sha }}
+      # post-review downloads the payload by this name. A re-run of failed jobs
+      # keeps this job's outputs but raises run_attempt, so a name built there
+      # from run_attempt misses the payload this job uploaded (gha#3155).
+      payload-name: ${{ steps.pack.outputs.artifact-name }}
       unreviewed-commits: ${{ steps.increment.outputs.unreviewed_commits || '0' }}
       unreviewed-shas: ${{ steps.increment.outputs.unreviewed_shas }}
 
@@ -1781,6 +1785,7 @@ jobs:
       # can be posted downstream. An earlier setup failure that skipped
       # both selfmod-true and resolve-final leaves nothing to pack.
       - name: Pack review payload for the posting job
+        id: pack
         if: >-
           !cancelled() &&
           (steps.selfmod.outputs.self_mod == 'true' ||
@@ -1952,7 +1957,10 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          name: claude-review-payload-${{ github.run_id }}-${{ github.run_attempt }}
+          # With no name the action downloads every artifact of the run, so an
+          # empty output falls back to the name the pack step would have used.
+          name: >-
+            ${{ needs.claude-review.outputs.payload-name || format('claude-review-payload-{0}-{1}', github.run_id, github.run_attempt) }}
           path: ${{ runner.temp }}/review-payload
 
       - name: Require the payload artifact on a finished review
@@ -2238,7 +2246,11 @@ jobs:
           else
             BODY="💰 **Cost:** \$${TOTAL_COST} — [run]($RUN_URL)"
           fi
-          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
+          # The review is already posted, so a failure here must not turn it red.
+          # No retry: GitHub can answer with an error after it posted the comment
+          # (gha#3155). A plain log line, since annotation-gate fails on a warning.
+          gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY" \
+            || echo "GitHub answered the cost comment with an error, so it may be missing."
 
       - name: Collapse previous Claude review comments
         if: >-

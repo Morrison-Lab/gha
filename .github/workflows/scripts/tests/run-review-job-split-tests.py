@@ -1099,8 +1099,9 @@ def check_workflow(
     # gha#679: a renamed artifact on either side downloads nothing and lands
     # in the missing-artifact notice, silently. The pack composite's default
     # is claude-review-payload-<run_id>-<run_attempt> (pinned by its own
-    # suite), so the download must name exactly that, and the pack call must
-    # not override it away from what the download expects.
+    # suite). The download takes the name from the review job's output, which a
+    # re-run of failed jobs keeps while run_attempt goes up (gha#3155), and
+    # falls back to that default. The pack call must not override it.
     download = next(
         (
             s
@@ -1115,9 +1116,10 @@ def check_workflow(
         dl_name = " ".join(str((download.get("with") or {}).get("name") or "").split())
         check(
             dl_name
-            == "claude-review-payload-${{ github.run_id }}-${{ github.run_attempt }}",
-            "download names the run_id+run_attempt artifact the pack default "
-            "produces (gha#679)",
+            == "${{ needs.claude-review.outputs.payload-name || "
+            "format('claude-review-payload-{0}-{1}', github.run_id, github.run_attempt) }}",
+            "download takes the review job's payload name, or the pack default "
+            "(gha#679, gha#3155)",
         )
     pack_step = next(
         (
@@ -1128,6 +1130,11 @@ def check_workflow(
         None,
     )
     if pack_step is not None:
+        check(
+            (review.get("outputs") or {}).get("payload-name")
+            == "${{ steps.%s.outputs.artifact-name }}" % pack_step.get("id"),
+            "the review job outputs the pack step's artifact name (gha#3155)",
+        )
         check(
             "artifact-name" not in (pack_step.get("with") or {}),
             "pack keeps the composite's default artifact name, matching the "
@@ -1483,6 +1490,7 @@ jobs:
       )
 {review_conc}    outputs:
       reviewed-head: ${{{{ github.event.pull_request.head.sha }}}}
+      payload-name: ${{{{ steps.pack.outputs.artifact-name }}}}
     env:
       REVIEWED_COMMIT: ${{{{ github.event.pull_request.head.sha || needs.gather-context.outputs.stash-head }}}}
     permissions:
@@ -1510,7 +1518,8 @@ jobs:
       - run: echo "$TOTAL"
         env:
           TOTAL: ${{{{ steps.sum-cost.outputs.total }}}}
-      - uses: Morrison-Lab/gha/.github/actions/pack-review-payload@v2
+      - id: pack
+        uses: Morrison-Lab/gha/.github/actions/pack-review-payload@v2
         if: "{pack_if}"
   post-review:
     needs: claude-review
@@ -1528,7 +1537,7 @@ jobs:
         run: echo "resolve_outcome=success" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          name: claude-review-payload-${{{{ github.run_id }}}}-${{{{ github.run_attempt }}}}
+          name: ${{{{ needs.claude-review.outputs.payload-name || format('claude-review-payload-{{0}}-{{1}}', github.run_id, github.run_attempt) }}}}
       - name: Require the payload artifact on a finished review
         if: needs.claude-review.result == 'success' && steps.download.outcome == 'failure'
         run: exit 1
@@ -1599,9 +1608,10 @@ runs:
           ```
 """
         )
-        # gha#804/gha#806: the template reads one output from each of two
-        # composites -- run-review-guard through the tagged remote `uses:`
-        # form, sum-costs through the local `./` form -- and each fixture
+        # gha#804/gha#806: the template reads one output from each of three
+        # composites -- run-review-guard and pack-review-payload through the
+        # tagged remote `uses:` form, sum-costs through the local `./` form --
+        # and each fixture
         # action declares its output. The mutations below drop one
         # declaration at a time, so each proves its own `uses:` spelling is
         # mapped and that a composite other than the guard is checked.
@@ -1620,13 +1630,14 @@ runs:
         good_outputs = {
             "run-review-guard": ["quota_exhausted", "quota_reason"],
             "sum-costs": ["total"],
+            "pack-review-payload": ["artifact-name"],
         }
         actions_default.append(make_actions("actions", good_outputs))
         failures += expect(
             "good split passes",
             run(good_wf, good_action),
             True,
-            "Examined 2 step/output pair(s) across 2 composite(s)",
+            "Examined 3 step/output pair(s) across 3 composite(s)",
         )
         guard_undeclared = make_actions(
             "actions-guard-undeclared",
@@ -1650,7 +1661,7 @@ runs:
         )
         sum_absent = make_actions(
             "actions-sum-absent",
-            {"run-review-guard": good_outputs["run-review-guard"]},
+            {name: names for name, names in good_outputs.items() if name != "sum-costs"},
         )
         failures += expect(
             "a read of a composite with no local action.yml fails",
@@ -1673,7 +1684,7 @@ runs:
             "a whole-line comment naming an undeclared output still passes",
             run(commented_read, good_action),
             True,
-            "Examined 2 step/output pair(s)",
+            "Examined 3 step/output pair(s)",
         )
         ambiguous_id = root / "ambiguous-id.yml"
         ambiguous_id.write_text(
@@ -1706,6 +1717,11 @@ runs:
             .replace(
                 "        uses: ./.github/actions/sum-costs",
                 "        uses: actions/checkout@v4",
+                1,
+            )
+            .replace(
+                "        uses: Morrison-Lab/gha/.github/actions/pack-review-payload@v2",
+                "        uses: elsewhere/pack-review-payload@v2",
                 1,
             )
         )
@@ -2405,10 +2421,16 @@ runs:
             "appears exactly once, scoped to the dispatch arm",
         )
         failures += mutate(
-            "download artifact name without run_attempt fails",
-            "          name: claude-review-payload-${{ github.run_id }}-${{ github.run_attempt }}",
-            "          name: claude-review-payload-${{ github.run_id }}",
-            "download names the run_id+run_attempt artifact",
+            "download artifact name built from run_attempt alone fails",
+            "needs.claude-review.outputs.payload-name || ",
+            "",
+            "download takes the review job's payload name",
+        )
+        failures += mutate(
+            "review job without the payload name output fails",
+            "      payload-name: ${{ steps.pack.outputs.artifact-name }}\n",
+            "",
+            "the review job outputs the pack step's artifact name",
         )
         failures += mutate(
             "require-review in the canceling group fails",
