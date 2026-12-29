@@ -1,0 +1,20 @@
+# Copy to .github/workflows/check-synced-files.yml in your repo.
+# Fails when a PR edits or deletes a file that the shared-file sync copied in,
+# and names the source to edit instead.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check synced files
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-synced-files.yml@v3
+    # with:
+    #   paths-ignore: 'styles/*.scss'            # copies that may be edited
+    #   fail: false                              # warn instead of block

@@ -533,7 +533,7 @@ runs:
 
     - name: Set up R
       if: github.event.action != 'closed' && inputs.preinstalled-toolchain != 'true' && steps.quarto-skip.outputs.skip != 'true'
-      uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
+      uses: Morrison-Lab/gha/.github/actions/setup-r@v3
       with:
         r-version: ${{ inputs.r-version }}
 

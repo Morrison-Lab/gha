@@ -119,6 +119,7 @@ website:
           - reference/check-notes-name-links.qmd
           - reference/check-crossref-targets.qmd
           - reference/check-deleted-files.qmd
+          - reference/check-synced-files.qmd
           - reference/check-quoted-titles.qmd
           - reference/check-citation-placement.qmd
           - reference/cancel-superseded.qmd

@@ -411,7 +411,7 @@ runs:
 
     - name: Set up R
       if: inputs.setup-r == 'true' && inputs.preinstalled-toolchain != 'true'
-      uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
+      uses: Morrison-Lab/gha/.github/actions/setup-r@v3
 
     # setup-renv installs renv without the R install lock, where the runner's
     # other jobs share the library; this step runs its install first (gha#3110).

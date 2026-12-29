@@ -48,5 +48,5 @@ def test_the_input_is_implied_on_a_self_hosted_runner(name, use):
 def test_the_version_bump_uses_the_runners_own_r_on_a_self_hosted_runner():
     workflow = yaml.safe_load((WORKFLOWS / "bump-dev-version.yml").read_text(encoding="utf-8"))
     setup = [step for step in workflow["jobs"]["bump"]["steps"]
-             if str(step.get("uses")).startswith("r-lib/actions/setup-r@")]
+             if str(step.get("uses")).startswith("Morrison-Lab/gha/.github/actions/setup-r@")]
     assert [step.get("if") for step in setup] == ["runner.environment != 'self-hosted'"]
