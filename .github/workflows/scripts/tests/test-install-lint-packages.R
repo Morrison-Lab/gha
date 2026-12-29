@@ -44,11 +44,13 @@ contrib <- file.path(work, "repo", "src", "contrib")
 dir.create(contrib, recursive = TRUE)
 flag <- file.path(work, "tried")
 
-add_package <- function(name, configure = NULL) {
+add_package <- function(name, configure = NULL, imports = NULL) {
   dir <- file.path(work, name)
-  dir.create(dir, showWarnings = FALSE)
+  unlink(dir, recursive = TRUE)
+  dir.create(dir)
   writeLines(c(
-    paste("Package:", name), "Version: 99.0", "Title: Fixture", "License: MIT"
+    paste("Package:", name), "Version: 99.0", "Title: Fixture", "License: MIT",
+    if (!is.null(imports)) paste("Imports:", imports)
   ), file.path(dir, "DESCRIPTION"))
   writeLines("", file.path(dir, "NAMESPACE"))
   if (!is.null(configure)) {
@@ -58,6 +60,21 @@ add_package <- function(name, configure = NULL) {
   old_dir <- setwd(work)
   on.exit(setwd(old_dir))
   tar(file.path(contrib, paste0(name, "_99.0.tar.gz")), name, "gzip", tar = "tar")
+}
+# Replace a package in the repository with its binary, as Posit serves it.
+make_binary <- function(name) {
+  build_lib <- file.path(work, "build-lib")
+  dir.create(build_lib, showWarnings = FALSE)
+  old_dir <- setwd(build_lib)
+  on.exit(setwd(old_dir))
+  tarball <- file.path(contrib, paste0(name, "_99.0.tar.gz"))
+  status <- system2(
+    file.path(R.home("bin"), "R"),
+    c("CMD", "INSTALL", "--build", "-l", shQuote(build_lib), shQuote(tarball)),
+    stdout = FALSE, stderr = FALSE, env = paste0("R_LIBS=", shQuote(build_lib))
+  )
+  binary <- Sys.glob(paste0(name, "_99.0_R_*.tar.gz"))
+  stopifnot(status == 0, file.copy(binary, tarball, overwrite = TRUE))
 }
 add_package("gh")
 add_package("lintr")
@@ -107,6 +124,21 @@ stopifnot(
   says(broken_all, "::error::could not install ghafails;")
 )
 
+# An extra package without one it imports: a warning, and with `--all` an error.
+add_package("ghaneed")
+make_binary("ghaneed")
+add_package("ghaextra", imports = "ghaneed")
+make_binary("ghaextra")
+add_package("ghaneed", "exit 1")
+tools::write_PACKAGES(contrib, type = "source")
+no_need <- run("ghaextra", lib)
+no_need_all <- run("ghaextra", lib, "--all")
+stopifnot(
+  dir.exists(file.path(lib, "ghaextra")),
+  no_need$status == 0, says(no_need, "::warning::could not install ghaneed;"),
+  no_need_all$status == 1, says(no_need_all, "::error::could not install ghaneed;")
+)
+
 # Without gh or lintr no lint can run.
 add_package("lintr", "exit 1")
 tools::write_PACKAGES(contrib, type = "source")
@@ -114,6 +146,29 @@ no_lintr <- run("", file.path(work, "lib2"))
 stopifnot(
   no_lintr$status == 1, says(no_lintr, "::error::could not install lintr;"),
   dir.exists(file.path(work, "lib2", "gh"))
+)
+
+# A binary lintr installs even when a package it imports does not, so that
+# package is tried again, and the script fails without it (gha#3217).
+add_package("ghadep")
+make_binary("ghadep")
+add_package("lintr", imports = "ghadep")
+make_binary("lintr")
+dep_flag <- file.path(work, "tried-dep")
+add_package("ghadep", sprintf("[ -e '%s' ] || { touch '%s'; exit 1; }", dep_flag, dep_flag))
+tools::write_PACKAGES(contrib, type = "source")
+flaky_dep <- run("", file.path(work, "lib3"))
+stopifnot(
+  flaky_dep$status == 0, says(flaky_dep, "Trying again: ghadep"),
+  dir.exists(file.path(work, "lib3", "ghadep"))
+)
+
+add_package("ghadep", "exit 1")
+tools::write_PACKAGES(contrib, type = "source")
+no_dep <- run("", file.path(work, "lib4"))
+stopifnot(
+  no_dep$status == 1, says(no_dep, "::error::could not install ghadep;"),
+  dir.exists(file.path(work, "lib4", "lintr"))
 )
 
 unlink(work, recursive = TRUE)
