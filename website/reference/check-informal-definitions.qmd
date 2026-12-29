@@ -76,7 +76,8 @@ and escape cross-repository consistency audits.
   ([gha#3161](https://github.com/Morrison-Lab/gha/issues/3161)).
   Give the term or the rule its own definition or result div, and link that div from the example or remark.
   A linked term is not flagged, nor is a rule about one named object ("This implication is false when ...").
-  An `allow` comment anywhere in the div exempts that div; give the reason after a second colon,
+  An `allow` comment anywhere in the div exempts that div.
+  Give the reason after a second colon,
   as in `<!-- check-informal-definitions: allow: recalls @def-x -->`.
   Reviewers: the check knows only these wordings.
   For each new example, exercise, solution, and remark, ask whether it states anything general

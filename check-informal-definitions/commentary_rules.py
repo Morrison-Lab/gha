@@ -10,7 +10,7 @@ gha#3161).
 import os
 import re
 import sys
-from typing import Iterator, List, Optional, Sequence, Set, Tuple
+from typing import List, Optional, Sequence, Set, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -43,12 +43,14 @@ RULE_RE = re.compile(
     re.IGNORECASE | re.DOTALL)
 
 
-def _paragraphs(lines: Sequence[str]) -> Iterator[Tuple[bool, List[Tuple[int, str]]]]:
-    """(opted out, [(line number, text)]) of each paragraph of a commentary div."""
+def _paragraphs(lines: Sequence[str]) -> List[List[Tuple[int, str]]]:
+    """[(line number, text)] of each paragraph of a commentary div with no opt-out."""
     stack: List[bool] = []
     fence = ""
     in_comment = False
-    opted_out = False
+    div = 0
+    opted_out: Set[int] = set()
+    found: List[Tuple[int, List[Tuple[int, str]]]] = []
     para: List[Tuple[int, str]] = []
     for number, raw in enumerate(lines, start=1):
         code = None if in_comment else CODE_FENCE_RE.match(raw)
@@ -60,7 +62,7 @@ def _paragraphs(lines: Sequence[str]) -> Iterator[Tuple[bool, List[Tuple[int, st
         boundary = (not raw.strip() or bool(code) or line.startswith((":::", "#", "|", "$$"))
                     or re.match(r"(?:[-*+]|\d+[.)])\s", line) is not None)
         if boundary and para:
-            yield opted_out, para
+            found.append((div, para))
             para = []
         if code:
             fence = code.group(1)
@@ -71,16 +73,18 @@ def _paragraphs(lines: Sequence[str]) -> Iterator[Tuple[bool, List[Tuple[int, st
             continue
         if DIV_OPEN_RE.match(line):
             if not any(stack):
-                opted_out = False
+                div += 1
             stack.append(bool(COMMENTARY_DIV_RE.match(line)))
             continue
         if not any(stack):
             continue
-        opted_out = opted_out or bool(OPT_OUT_RE.search(raw))
+        if OPT_OUT_RE.search(raw):
+            opted_out.add(div)
         if line and not line.startswith(("#", "|", "$$")):
             para.append((number, line))
     if para:
-        yield opted_out, para
+        found.append((div, para))
+    return [para for div, para in found if div not in opted_out]
 
 
 def find_commentary_rules(
@@ -91,8 +95,8 @@ def find_commentary_rules(
     ``added`` limits the findings to paragraphs with an added line.
     """
     found: List[Tuple[int, str, str]] = []
-    for opted_out, para in _paragraphs(lines):
-        if opted_out or (added is not None and not any(n in added for n, _ in para)):
+    for para in _paragraphs(lines):
+        if added is not None and not any(n in added for n, _ in para):
             continue
         text = "\n".join(t for _, t in para)
 

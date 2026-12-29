@@ -104,6 +104,12 @@ def test_opt_out_covers_its_div_only():
         (13, "term-in-commentary")]
 
 
+def test_opt_out_after_the_text_covers_the_whole_div():
+    allow = "<!-- check-informal-definitions: allow: reason -->"
+    body = f"It is called *memoization*.\n\n{allow}"
+    assert rules(div("rem", body)) == []
+
+
 def test_only_paragraphs_with_an_added_line():
     assert rules(RULE, {11}) == []
     assert rules(RULE, {7}) == [(5, "rule-in-commentary")]
