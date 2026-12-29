@@ -468,13 +468,14 @@ def _matches(exp: Expansion, math: str) -> Iterator["re.Match[str]"]:
         m = exp.regex.search(math, at)
         if m is None:
             return
-        tries = [m]
+        start = m.start()
         if not _holds_pairs(exp, math, m):
-            shorter = (exp.regex.match(math, m.start(), end) for first, _ in exp.paired
-                       for _, end in _scripts_around(math, m, first))
-            tries = [s for s in shorter if s and _holds_pairs(exp, math, s)]
-        yield from tries[:1]
-        at = tries[0].end() if tries else m.start() + 1
+            shorter = [exp.regex.match(math, start, end) for first, _ in exp.paired
+                       for _, end in _scripts_around(math, m, first)]
+            m = next((s for s in shorter if s and _holds_pairs(exp, math, s)), None)
+        if m:
+            yield m
+        at = m.end() if m else start + 1
 
 
 def load_bodies(path: str) -> Optional[Dict[str, str]]:
