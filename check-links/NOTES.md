@@ -30,7 +30,8 @@ On its own, it then gives three kinds of wrong result, each measured on 2026-12-
 So `quarto_anchor()` in `classify-lychee-results.py` drops the reports of the third kind,
 since lychee reads a link's target without the preprocessor.
 It goes by the extension in the link, so it does not cover a config that reaches a Quarto file
-through `fallback_extensions` or `index_files`; no lab repository had one on 2026-12-28.
+through `fallback_extensions` or `index_files`.
+GitHub code search found no lab repository with such a config on 2026-12-28.
 For the first two, `quarto-as-plain-text.sh` escapes the punctuation in those files, and lychee sees only text.
 With it, 0.25.0 found the same links on the same lines as 0.24.2 without it,
 in all of psw (694 links) and gha (1553 links).
