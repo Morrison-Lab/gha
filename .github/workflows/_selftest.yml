@@ -5246,7 +5246,7 @@ jobs:
 
       - name: Run sync pull request merge tests
         shell: bash
-        run: python3 -m pytest .github/workflows/scripts/tests/test_merge_sync_prs.py -q
+        run: python3 -m pytest .github/workflows/scripts/tests/test_merge_sync_prs.py .github/workflows/scripts/tests/test_held_prs_issue.py -q
 
       # claude-code-review.yml is exempt from the v2 comparison because it
       # reinstates checks: read as a breaking change for @v3 (gha#833).
