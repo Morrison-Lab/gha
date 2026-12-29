@@ -51,3 +51,9 @@ runs:
         R_VERSION: ${{ steps.lookup.outputs.version }}
         R_URL: ${{ steps.lookup.outputs.url }}
       run: bash "$GITHUB_ACTION_PATH/install-r.sh"
+
+    # R gives a download 60 seconds by default, and a slow one then stops the
+    # job with "there is no package called 'pak'" (gha#3150).
+    - name: Give R more time for each download
+      shell: bash
+      run: echo "R_DEFAULT_INTERNET_TIMEOUT=${R_DEFAULT_INTERNET_TIMEOUT:-300}" >> "$GITHUB_ENV"

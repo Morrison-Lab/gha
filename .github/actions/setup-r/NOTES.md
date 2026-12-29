@@ -15,4 +15,6 @@
   because a failed step leaves an error annotation that fails the caller's annotation gate.
 - Only Linux has the second source.
   macOS and Windows runners go straight to `setup-r`.
+- The last step raises R's limit for one download from 60 to 300 seconds (gha#3150).
+  A caller that sets `R_DEFAULT_INTERNET_TIMEOUT` keeps its own value.
 - A selftest job sets `SETUP_R_LOOKUP_URL` to a port where nothing listens and installs R for real.

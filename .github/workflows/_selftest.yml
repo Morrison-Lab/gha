@@ -4000,6 +4000,7 @@ jobs:
           set -euo pipefail
           case "$INSTALLED" in 4.5.*) ;; *) echo "::error::installed R '$INSTALLED', expected 4.5.x"; exit 1 ;; esac
           Rscript -e 'stopifnot(as.character(getRversion()) == Sys.getenv("INSTALLED"))'
+          Rscript -e 'stopifnot(getOption("timeout") == 300)'
           Rscript -e 'install.packages("jsonlite", quiet = TRUE)' 2>&1 | tee install.log
           Rscript -e 'stopifnot(startsWith(find.package("jsonlite"), Sys.getenv("R_LIBS_USER")))'
           if grep -q 'gcc' install.log; then echo "::error::jsonlite was compiled from source"; exit 1; fi
