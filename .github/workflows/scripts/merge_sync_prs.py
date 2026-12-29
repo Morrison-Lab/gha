@@ -18,7 +18,7 @@ A pull request merges only when all of these hold:
 3. its newest commit is SETTLE_MINUTES old, so its checks have all started;
 4. every check run on that commit is done and green or skipped, and the review's
    `require-clean-verdict` passed;
-5. it changes none of HOLD_FILES, and does not carry the `hold-sync` label.
+5. it does not carry the `hold-sync` label.
 
 Anything else is a hold, printed with its reason, and the pull request waits for
 the next run or a person. Only a failed request to GitHub fails the run.
@@ -40,7 +40,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_slide_readiness as readiness  # noqa: E402
@@ -54,10 +54,6 @@ SYNC_MESSAGE = "chore: sync vendored fragments from "
 VERDICT = "require-clean-verdict"
 HOLD_LABEL = "hold-sync"
 SETTLE_MINUTES = 15
-# A site's build does not run this script in a browser, so a version that builds
-# and misbehaves would pass every check. It waits for a person until gha tests it
-# in one (gha#3009).
-HOLD_FILES = {"dependency-graph.js"}
 
 Fetch = Callable[[str], object]
 
@@ -112,8 +108,6 @@ def unexpected_files(files: list[dict], manifest: dict) -> str:
         path = changed["filename"]
         if path.startswith(".github/workflows/"):
             return f"it changes the workflow {path}"
-        if PurePosixPath(path).name in HOLD_FILES:
-            return f"it changes {path}, which no browser test covers yet"
         # The sync deletes a file that its repository dropped, and its record goes too.
         if path not in listed and changed["status"] != "removed":
             return f"its manifest does not list {path}"

@@ -40,4 +40,5 @@
   and GitHub's own auto-merge waits only for required checks, which several sites do not have.
   The job knows the sync's commits by their author and message, which git does not prove.
   Someone who can push to a site could forge both, but could also change the site directly.
-  A pull request that changes `dependency-graph.js` still waits for a person, until gha tests that script in a browser.
+  A site's checks do not run `dependency-graph.js`,
+  so gha's own selftest draws every site's published graph in a browser before a change to that script can reach the sites.

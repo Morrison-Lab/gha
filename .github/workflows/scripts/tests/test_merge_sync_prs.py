@@ -64,7 +64,6 @@ def test_a_ready_sync_may_merge():
     (a_pull(), {"commits": [a_commit(minutes=5)]}, "under 15 minutes old"),
     (a_pull(), {"files": ["offwhite.scss", "index.qmd"]}, "does not list index.qmd"),
     (a_pull(), {"files": [".github/workflows/x.yml"], "listed": [".github/workflows/x.yml"]}, "changes the workflow"),
-    (a_pull(), {"files": ["chapters/dependency-graph.js"], "listed": ["chapters/dependency-graph.js"]}, "no browser test"),
     (a_pull(), {"runs": [BUILD_RUN]}, "no clean review"),
     (a_pull(), {"runs": [BUILD_RUN, VERDICT_RUN | {"conclusion": "skipped"}]}, "no clean review"),
     (a_pull(), {"runs": [VERDICT_RUN, BUILD_RUN | {"conclusion": "failure"}]}, "build / build is failure"),
