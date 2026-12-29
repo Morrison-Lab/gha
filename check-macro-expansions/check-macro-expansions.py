@@ -427,6 +427,14 @@ def _is_one_call(script: str) -> bool:
     return m is not None and at >= len(script)
 
 
+def _scripts_around(math: str, m: "re.Match[str]", name: str) -> Iterator[Tuple[int, int]]:
+    """Start and end of what each braced script in the match that holds a capture contains."""
+    for script in re.finditer(r"[_^]\s*\{", math):
+        end = _group_end(math, script.end() - 1)
+        if m.start() <= script.start() and script.end() <= m.start(name) < end:
+            yield script.end(), end
+
+
 def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool:
     r"""Whether one braced script inside the match holds both captures.
 
@@ -435,12 +443,38 @@ def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool
     ``c_{\clusterassignf{x}}`` has one index, a macro with its argument, and not
     the two indices ``\clusterassignf`` and ``x`` (gha#3211).
     """
-    for script in re.finditer(r"[_^]\s*\{", math):
-        end = _group_end(math, script.end() - 1)
-        if (m.start() <= script.start() and script.end() <= m.start(first)
-                and m.end(last) <= end):
-            return not _is_one_call(math[script.end():end])
+    for start, end in _scripts_around(math, m, first):
+        if m.end(last) <= end:
+            return not _is_one_call(math[start:end])
     return False
+
+
+def _holds_pairs(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
+    """Whether each script of the body that holds two placeholders holds both captures."""
+    return all(_in_one_script(math, m, *pair) for pair in exp.paired)
+
+
+def _matches(exp: Expansion, math: str) -> Iterator["re.Match[str]"]:
+    r"""The matches of an expansion whose paired captures share one script.
+
+    The pattern is greedy, so in ``a_{ij} x`` it first takes ``ij`` and ``x`` as the
+    two indices.  Such a match is tried again on the text up to the end of the
+    script, which gives ``i`` and ``j`` (gha#3215).  When that fails too, the search
+    goes on just after the start of the match, so in ``b_k b_{ij}`` the entry after
+    the product's first factor is still found.
+    """
+    at = 0
+    while True:
+        m = exp.regex.search(math, at)
+        if m is None:
+            return
+        tries = [m]
+        if not _holds_pairs(exp, math, m):
+            shorter = (exp.regex.match(math, m.start(), end) for first, _ in exp.paired
+                       for _, end in _scripts_around(math, m, first))
+            tries = [s for s in shorter if s and _holds_pairs(exp, math, s)]
+        yield from tries[:1]
+        at = tries[0].end() if tries else m.start() + 1
 
 
 def load_bodies(path: str) -> Optional[Dict[str, str]]:
@@ -583,7 +617,7 @@ def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
         if any("\\" + n in (line or math) for n in exp.names):
             continue
         check_start = _opens_on_factor(exp.body)
-        for m in exp.regex.finditer(math):
+        for m in _matches(exp, math):
             if check_start and _mid_product(math, m):
                 continue
             if exp.sequence and not _whole_groups(math, m.start(), m.end()):
@@ -592,8 +626,6 @@ def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
             # body closes, so its "_i" is not the subscript of \underbrace.
             if exp.closes_first and _closes_first_group(
                     math[m.start():], m.end() - m.start()) is False:
-                continue
-            if not all(_in_one_script(math, m, *pair) for pair in exp.paired):
                 continue
             if exp.body == _INDEXED_BODY and m.group("a2") not in _ITERATION_INDICES:
                 continue

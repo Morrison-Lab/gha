@@ -23,4 +23,9 @@
   Over the whole of rme, all 21 were event counts in a file that does not.
   `\genent`, `\genentb`, and `\genentc` have no such rule.
   Over lads, pds, mcs, mds, rme, lds, and psw, the rule would have removed 60 suggestions, most of them real matrix entries.
+  `_matches` tries a greedy match that runs past its script again, on the text up to the end of that script (gha#3215).
+  So the check finds the entry in `a_{ij} x_j`, and the one in `b_k b_{ij}`.
+  A body that goes on after a script with two placeholders would not get that second try;
+  the macros file had none on 2026-12-29.
+  Over lads, pds, mcs, mds, rme, lds, sds, and psw that day, the change added 39 suggestions (35 in lads) and removed none.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow: <reason> -->`) first.

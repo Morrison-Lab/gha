@@ -39,6 +39,8 @@ and `\tp{X} W X` as `\qform`.
   so `\sum_{ i = 1 }^{ n }` matches too.
   The braces of a script that holds two arguments are the exception:
   `b_{i j}` matches a body `b_{#1 #2}`, and the product `b_i c_j` does not.
+  What follows the script does not matter,
+  so both entries in the product `a_{ij} b_{jk}` are reported.
   A script that is one macro with its argument in braces holds one index,
   so `c_{\clusterassignf{x}}` does not match `c_{#1 #2}`.
 - Several macros with one expansion are reported together
