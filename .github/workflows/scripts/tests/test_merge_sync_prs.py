@@ -89,6 +89,11 @@ def test_a_held_pull_request_is_stuck_a_day_after_it_opened(opened, labels, stuc
     assert msp.is_stuck(a_pull(opened=opened, labels=labels), NOW) is stuck
 
 
+def one_of_three(number):
+    labels = {8: ["hold-sync"], 9: ["it waits"]}.get(number, [])
+    return a_pull(labels=labels, opened="2026-12-01T03:00:00Z") | {"number": number}
+
+
 @pytest.fixture
 def run(monkeypatch, tmp_path, capsys):
     """Run main() over three pull requests: 7 is ready, 8 has the hold label, and 9 is held.
@@ -116,11 +121,11 @@ def run(monkeypatch, tmp_path, capsys):
             return [{"full_name": REPO, "archived": False}, {"full_name": "Morrison-Lab/old", "archived": True}]
         if "/pulls?" in url:
             assert url == f"{msp.API}/repos/{REPO}/pulls?state=open&head=Morrison-Lab:{msp.BRANCH}"
-            return [{"number": 7}, {"number": 8}, {"number": 9}]
-        labels = {"8": ["hold-sync"], "9": ["it waits"]}.get(url[-1], [])
-        return a_pull(labels=labels, opened="2026-12-01T03:00:00Z")
+            return [one_of_three(n) for n in (7, 8, 9)]
+        return one_of_three(int(url[-1]))
 
     monkeypatch.setattr(msp, "request", fake_request)
+    monkeypatch.setattr(msp.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(msp, "hold_reason", lambda repo, pull, now, fetch: "it waits" if pull["labels"] else "")
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
     monkeypatch.setenv("ISSUE_TOKEN", "built-in")
@@ -167,19 +172,25 @@ def test_a_failure_to_write_the_issue_keeps_the_record_of_the_merge(run, capsys,
     assert f"- {REPO}#7: merged." in (tmp_path / "summary").read_text()
 
 
-def test_a_failed_request_about_one_pull_request_does_not_stop_the_others(run, monkeypatch):
-    judge = msp.hold_reason
+@pytest.mark.parametrize("error, reason", [
+    (urllib.error.HTTPError("u", 404, "no", {}, BytesIO(b'{"message": "Not Found"}')), "GitHub answered 404 to u: Not Found"),
+    (urllib.error.URLError("no route"), "it could not be judged: <urlopen error no route>"),
+    (TimeoutError("timed out"), "it could not be judged: timed out"),
+    (json.JSONDecodeError("Bad", "x", 0), "it could not be judged: Bad"),
+])
+def test_a_failure_on_one_pull_request_does_not_stop_the_others(run, monkeypatch, error, reason):
+    answer = msp.request
 
-    def refuse_the_ready_one(repo, pull, now, fetch):
-        if not pull["labels"]:
-            raise urllib.error.HTTPError("u", 404, "no", {}, BytesIO(b'{"message": "Not Found"}'))
-        return judge(repo, pull, now, fetch)
+    def fail_on_the_ready_one(url, *args):
+        if url.endswith("/pulls/7"):
+            raise error
+        return answer(url, *args)
 
-    monkeypatch.setattr(msp, "hold_reason", refuse_the_ready_one)
+    monkeypatch.setattr(msp, "request", fail_on_the_ready_one)
     run.exit_code = 1
     out, merges, [(_, _, body)] = run()
-    assert not merges and "::error::GitHub refused a request about 1 pull request(s)." in out
-    assert f"{REPO}#7, open since 2026-12-01 03:00 UTC: GitHub answered 404 to u: Not Found." in body["body"]
+    assert not merges and "::error::A request failed for 1 pull request(s)." in out
+    assert f"{REPO}#7, open since 2026-12-01 03:00 UTC: {reason}" in body["body"]
     assert f"{REPO}#9, open since" in body["body"]
 
 
@@ -196,6 +207,7 @@ def test_no_token_is_an_error(monkeypatch, capsys, missing):
     monkeypatch.setenv("GITHUB_TOKEN", "secret")
     monkeypatch.setenv("ISSUE_TOKEN", "built-in")
     monkeypatch.delenv(missing)
+    monkeypatch.setattr(msp, "request", None)
     monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
     assert msp.main() == 1
     assert f"{missing} is not set" in capsys.readouterr().out
@@ -220,7 +232,7 @@ def test_a_refusal_names_the_address_and_the_reason(body, reason):
     assert msp.explain(error) == f"GitHub answered 403 to https://api.github.com/x: {reason}"
 
 
-@pytest.mark.parametrize("codes, tries, passes", [([], 1, True), ([403, 502], 3, True), ([403, 403, 403], 3, False), ([401], 1, False)])
+@pytest.mark.parametrize("codes, tries, passes", [([], 1, True), ([403, 502], 3, True), ([403] * 5, 5, False), ([401], 1, False)])
 def test_a_read_waits_out_a_passing_refusal(monkeypatch, codes, tries, passes):
     left, calls, waits = list(codes), [], []
 
@@ -233,8 +245,23 @@ def test_a_read_waits_out_a_passing_refusal(monkeypatch, codes, tries, passes):
     monkeypatch.setattr(msp, "request", answer)
     monkeypatch.setattr(msp.time, "sleep", waits.append)
     if passes:
-        assert msp.read("u", "t") == "ok"
+        assert msp.read("u", "t", iter(msp.WAITS)) == "ok"
     else:
         with pytest.raises(urllib.error.HTTPError):
-            msp.read("u", "t")
+            msp.read("u", "t", iter(msp.WAITS))
     assert len(calls) == tries and waits == list(msp.WAITS[: tries - 1])
+
+
+def test_a_run_shares_its_waits_between_all_its_reads(run, monkeypatch):
+    answer, waits = msp.request, []
+
+    def refuse_each_pull_request(url, *args):
+        if url[-2:] in ("/7", "/8", "/9"):
+            raise urllib.error.HTTPError(url, 503, "no", {}, BytesIO(b"{}"))
+        return answer(url, *args)
+
+    monkeypatch.setattr(msp, "request", refuse_each_pull_request)
+    monkeypatch.setattr(msp.time, "sleep", waits.append)
+    run.exit_code = 1
+    out, _, _ = run()
+    assert waits == list(msp.WAITS) and "::error::A request failed for 3 pull request(s)." in out

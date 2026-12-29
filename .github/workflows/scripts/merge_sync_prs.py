@@ -21,7 +21,8 @@ A pull request merges only when all of these hold:
 5. it does not carry the `hold-sync` label.
 
 Anything else is a hold, printed with its reason, and the pull request waits for
-the next run or a person. Only a failed request to GitHub fails the run.
+the next run or a person. Only a failed request or an unreadable answer fails the
+run, and one about a single pull request does so after the others are judged.
 A pull request still held STUCK_HOURS after it opened is listed in one gha issue
 (held_prs_issue.py), unless it carries the `hold-sync` label.
 
@@ -43,7 +44,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -64,7 +65,9 @@ SETTLE_MINUTES = 15
 STUCK_HOURS = 24
 # What GitHub answers when it is busy, or limits an account for a short while.
 PASSING = {403, 429, 500, 502, 503, 504}
-WAITS = (20, 60)
+# One run shares these waits between all its reads, so an outage cannot use up the
+# job's 10 minutes.
+WAITS = (20, 60, 60, 60)
 
 Fetch = Callable[[str], object]
 
@@ -80,16 +83,16 @@ def request(url: str, token: str, method: str = "GET", body: dict | None = None)
         return json.load(response)
 
 
-def read(url: str, token: str) -> object:
+def read(url: str, token: str, waits: Iterator[int]) -> object:
     """A read that waits out a passing refusal, which would otherwise turn main red."""
-    for wait in WAITS:
+    while True:
         try:
             return request(url, token)
         except urllib.error.HTTPError as error:
-            if error.code not in PASSING:
+            wait = next(waits, None) if error.code in PASSING else None
+            if wait is None:
                 raise
-            time.sleep(wait)
-    return request(url, token)
+        time.sleep(wait)
 
 
 def all_pages(url: str, fetch: Fetch) -> list[dict]:
@@ -103,8 +106,8 @@ def all_pages(url: str, fetch: Fetch) -> list[dict]:
         page += 1
 
 
-def sync_pull_requests(fetch: Fetch) -> tuple[list[tuple[str, int]], int]:
-    """Every open sync pull request, as (repository, number), and how many repositories were read.
+def sync_pull_requests(fetch: Fetch) -> tuple[list[tuple[str, dict]], int]:
+    """Every open sync pull request, as (repository, pull request), and how many repositories were read.
 
     One list per repository instead of one search: GitHub allows far fewer searches.
     """
@@ -112,12 +115,14 @@ def sync_pull_requests(fetch: Fetch) -> tuple[list[tuple[str, int]], int]:
     found = []
     for repo in repos:
         pulls = fetch(f"{API}/repos/{repo}/pulls?state=open&head={ORG}:{BRANCH}")
-        found += [(repo, pull["number"]) for pull in pulls]  # type: ignore[attr-defined]
+        found += [(repo, pull) for pull in pulls]  # type: ignore[attr-defined]
     return found, len(repos)
 
 
-def explain(error: urllib.error.HTTPError) -> str:
-    """What GitHub refused and why: the bare status does not tell a rate limit from missing access."""
+def explain(error: Exception) -> str:
+    """What failed and why. For a refusal, the bare status does not tell a rate limit from missing access."""
+    if not isinstance(error, urllib.error.HTTPError):
+        return f"it could not be judged: {error}"
     try:
         reason = json.load(error).get("message", error.reason)
     except ValueError:
@@ -212,7 +217,7 @@ def merge(repo: str, pull: dict, token: str) -> str:
     return ""
 
 
-def report_stuck(stuck: dict[str, str], token: str, dry_run: bool) -> str:
+def report_stuck(stuck: dict[str, str], token: str, waits: Iterator[int], dry_run: bool) -> str:
     """Bring gha's issue about stuck pull requests up to date, and say what was done."""
     if dry_run:
         return f"{len(stuck)} pull request(s) held for over {STUCK_HOURS} hours. A dry run leaves the issue alone."
@@ -221,31 +226,34 @@ def report_stuck(stuck: dict[str, str], token: str, dry_run: bool) -> str:
     def send(method: str, path: str, body: dict) -> object:
         return request(f"{base}/{path}", token, method, body)
 
-    open_issues = all_pages(f"{base}/issues", lambda url: read(url, token))
+    open_issues = all_pages(f"{base}/issues", lambda url: read(url, token, waits))
     return held_prs_issue.update(stuck, open_issues, send)
 
 
-def settle(repo: str, pull: dict, now: datetime, token: str, dry_run: bool) -> tuple[str, bool]:
+def settle(repo: str, number: int, now: datetime, token: str, fetch: Fetch, dry_run: bool) -> tuple[str, bool]:
     """Merge a pull request that is ready. Return why it is still open, or '', and whether a request failed.
 
-    A failed request holds only this pull request, so the others are still judged.
+    A failed request or an unreadable answer holds only this pull request, so the others are still judged.
     """
     try:
-        reason = hold_reason(repo, pull, now, lambda url: read(url, token))
+        # Read again: a person may have added the label since the list was read.
+        pull = fetch(f"{API}/repos/{repo}/pulls/{number}")
+        reason = hold_reason(repo, pull, now, fetch)  # type: ignore[arg-type]
         if not reason and not dry_run:
-            reason = merge(repo, pull, token)
-    except urllib.error.HTTPError as error:
+            reason = merge(repo, pull, token)  # type: ignore[arg-type]
+    # Every failure to reach GitHub is an OSError; unreadable JSON is a ValueError.
+    except (OSError, ValueError) as error:
         return explain(error), True
     return reason, False
 
 
-def report(lines: list[str]) -> None:
-    """Show the lines in the log and the job summary."""
+def report(line: str) -> None:
+    """Show a line in the log and the job summary, at once, so a run that dies later keeps it."""
     # Plain lines, not ::notice::, since a hold is the usual state while checks run.
-    print("\n".join(lines), flush=True)
+    print(line, flush=True)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as handle:
-            handle.write("\n".join([*lines, ""]))
+            handle.write(f"{line}\n")
 
 
 def main() -> int:
@@ -261,27 +269,26 @@ def main() -> int:
         print("::error::ISSUE_TOKEN is not set. It needs write access to gha's issues.")
         return 1
 
+    waits = iter(WAITS)
+
     def fetch(url: str) -> object:
-        return read(url, token)
+        return read(url, token, waits)
 
     pulls, searched = sync_pull_requests(fetch)
-    lines = [f"{len(pulls)} open sync pull request(s) in {searched} repositories."]
+    report(f"{len(pulls)} open sync pull request(s) in {searched} repositories.\n")
     stuck, failed = {}, 0
     now = datetime.now(timezone.utc)
-    for repo, number in pulls:
-        pull = fetch(f"{API}/repos/{repo}/pulls/{number}")
-        reason, broke = settle(repo, pull, now, token, dry_run)  # type: ignore[arg-type]
+    for repo, pull in pulls:
+        name = f"{repo}#{pull['number']}"
+        reason, broke = settle(repo, pull["number"], now, token, fetch, dry_run)
         failed += broke
-        if reason and is_stuck(pull, now):  # type: ignore[arg-type]
-            opened = timestamp(pull["created_at"])  # type: ignore[index]
-            stuck[held_prs_issue.entry(f"{repo}#{number}", opened)] = reason
+        if reason and is_stuck(pull, now):
+            stuck[held_prs_issue.entry(name, timestamp(pull["created_at"]))] = reason
         done = "would merge" if dry_run else "merged"
-        lines.append(f"- {repo}#{number}: " + (f"held, because {reason}." if reason else f"{done}."))
-    # Before the issue, so a failure there does not lose the record of a merge.
-    report([lines[0], "", *lines[1:]])
-    report(["", report_stuck(stuck, issue_token, dry_run)])
+        report(f"- {name}: " + (f"held, because {reason}." if reason else f"{done}."))
+    report("\n" + report_stuck(stuck, issue_token, waits, dry_run))
     if failed:
-        print(f"::error::GitHub refused a request about {failed} pull request(s). Each line above says why.")
+        print(f"::error::A request failed for {failed} pull request(s). Each one's line above says why.")
     return 1 if failed else 0
 
 
