@@ -1,0 +1,50 @@
+name: Check synced files
+description: >-
+  Fails when a change edits or deletes a file that the shared-file sync
+  (`vendor-shared-files`) copied into the repository (ai-config#6964). It
+  compares each copy the change touches with the sha256 the sync recorded in
+  its manifest, so a sync's own pull request passes. With no manifest it
+  examines nothing. Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA whose merge base with HEAD is compared with the working
+      tree. On a pull request the reusable workflow passes `HEAD^1`, the base
+      tip GitHub built the merge ref on. This needs the base commit in history
+      (checkout with fetch-depth: 0); with no base-ref, or a merge base git
+      cannot read, the check is skipped.
+    default: ''
+  manifest:
+    description: >-
+      Path of the manifest the sync writes. A repository without the file is
+      not checked.
+    default: '.github/site-scaffolding.json'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) of copies that
+      are not checked. Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail the action when a copy is edited or deleted (else non-blocking).
+      Defaults to 'true': agents ignore warnings.
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check synced files
+      shell: bash
+      env:
+        SYNCED_FILES_BASE_REF: ${{ inputs.base-ref }}
+        SYNCED_FILES_MANIFEST: ${{ inputs.manifest }}
+        SYNCED_FILES_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        SYNCED_FILES_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-synced-files.py"
