@@ -8,6 +8,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkPage, checkSite, readPage, stripDelimiters } from '../check_equations_static.mjs';
+import { stripComments } from '../math_comments.mjs';
 
 const page = (body) => `<!DOCTYPE html><html><head><title>t</title></head><body>${body}</body></html>`;
 const inline = (tex) => `<span class="math inline">\\(${tex}\\)</span>`;
@@ -52,6 +53,33 @@ test('a macro used before it is defined is reported', () => {
 test('HTML entities inside a formula are decoded before parsing', () => {
   assert.deepEqual(errorsOn(`<p>${inline('a &lt; b')}</p>`), []);
   assert.equal(errorsOn(`<p>${inline('\\frac{a &lt; b')}</p>`).length, 1);
+});
+
+// Pandoc escapes the < and > of a formula.
+const allow = '% &lt;!-- check-index-parens: allow: an order statistic --&gt;';
+
+test('a comment between two arguments is reported', () => {
+  // The formula of Morrison-Lab/rme#2055.
+  const errors = errorsOn(`<div id="eq-w">${display(`W = \\frac{a^2} ${allow}\n{b},`)}</div>`);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].anchorId, 'eq-w');
+  assert.match(errors[0].message, /% comment shows .*order statistic/);
+});
+
+test('a comment that MathJax drops passes', () => {
+  assert.deepEqual(errorsOn(display(`a &= b ${allow}\n\\\\ {c} &= d`).replaceAll('&', '')), []);
+  assert.deepEqual(errorsOn(display(`\\frac{a}{b} ${allow}\n+ c`)), []);
+  assert.deepEqual(errorsOn(display(`\\frac{a}{b} ${allow}\n{c}`)), []);
+  assert.deepEqual(errorsOn(display(`\\label{eq-x} x ${allow}\n+ y`)), []);
+});
+
+test('a percent sign is not a comment', () => {
+  assert.equal(stripComments('50\\% {x} \\\\% note\ny'), '50\\% {x} \\\\\ny');
+  assert.deepEqual(errorsOn(display('\\frac{50\\%}{x}')), []);
+});
+
+test('a formula with a comment and an error is reported once', () => {
+  assert.equal(errorsOn(display(`\\foo ${allow}\n{x}`)).length, 1);
 });
 
 test('math outside span.math is not read', () => {

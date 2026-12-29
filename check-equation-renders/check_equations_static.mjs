@@ -17,7 +17,8 @@
 //   - a parse error (a missing brace, a wrong argument count, ...);
 //   - an undefined macro, which the browser renders as red literal text: the
 //     `noundefined` and `noerrors` packages are left out, so MathJax raises
-//     "Undefined control sequence" instead.
+//     "Undefined control sequence" instead;
+//   - a `%` comment that MathJax typesets (math_comments.mjs).
 // It cannot see a page whose MathJax failed to load from the CDN, since it
 // loads none; that failure belongs to the browser and is not about the TeX.
 
@@ -31,7 +32,9 @@ import { liteAdaptor } from 'mathjax-full/js/adaptors/liteAdaptor.js';
 import { RegisterHTMLHandler } from 'mathjax-full/js/handlers/html.js';
 import { AllPackages } from 'mathjax-full/js/input/tex/AllPackages.js';
 import { STATE } from 'mathjax-full/js/core/MathItem.js';
+import { SerializedMmlVisitor } from 'mathjax-full/js/core/MmlTree/SerializedMmlVisitor.js';
 import { escapeProperty } from "../check-common/annotations.mjs";
+import { commentMessage, differ, versions } from './math_comments.mjs';
 import { pageMacros } from './page_macros.mjs';
 
 // Left out so that MathJax raises an error rather than hiding it, as the
@@ -132,10 +135,20 @@ export function checkPage({ formulas, macros }) {
     },
   });
   const document = mathjax.document('', { InputJax: tex });
+  const visitor = new SerializedMmlVisitor();
+  const convert = (source) => document.convert(source, {
+    display: current.display || current.displayClass, end: STATE.CONVERT,
+  });
   for (const formula of formulas) {
     current = formula;
+    const before = errors.length;
     try {
-      document.convert(formula.tex, { display: formula.display || formula.displayClass, end: STATE.CONVERT });
+      convert(formula.tex);
+      const sources = errors.length > before ? null : versions(formula.tex);
+      if (!sources) continue;
+      const shows = differ(...sources.map((source) => visitor.visitTree(convert(source))));
+      errors.length = before; // Drop the errors of the two comparison runs.
+      if (shows) errors.push({ anchorId: formula.anchorId, message: commentMessage(formula.tex) });
     } catch (err) {
       errors.push({ anchorId: formula.anchorId, message: `${err.message}: ${formula.tex.trim().slice(0, 120)}` });
     }

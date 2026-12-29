@@ -4100,11 +4100,19 @@ jobs:
       # so MathJax never finds the formula and leaves it as raw TeX with no
       # error node. The fixture writes formulas the way Pandoc does, in
       # `span.math`; the good page is the control that a typeset span passes.
-      - name: Generate fixtures with an untypeset formula and a typeset one
+      # gha#3170: MathJax prints a comment that stands between two arguments of
+      # a macro. The good page holds a comment that MathJax drops.
+      - name: Generate fixtures with an untypeset formula, a printed comment, and typeset formulas
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p _ci-equation-fixture-untypeset _ci-equation-fixture-typeset
+          mkdir -p _ci-equation-fixture-untypeset _ci-equation-fixture-comment _ci-equation-fixture-typeset
+          cat > _ci-equation-fixture-comment/comment.html <<'EOF'
+          <!doctype html>
+          <html><head><script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script></head>
+          <body><p id="eq-comment"><span class="math display">\[\frac{a} % note
+          {b}\]</span></p></body></html>
+          EOF
           cat > _ci-equation-fixture-untypeset/untypeset.html <<'EOF'
           <!doctype html>
           <html><head><script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script></head>
@@ -4114,7 +4122,8 @@ jobs:
           <!doctype html>
           <html><head><script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script></head>
           <body><p id="eq-typeset"><span class="math display">\[\frac{1}{a + b} \tag{1}\]</span>
-          and <span class="math inline">\(x^2\)</span></p></body></html>
+          and <span class="math inline">\(x^2 % note
+          + 50\%\)</span></p></body></html>
           EOF
       - name: Check equation renders on the untypeset fixture (expect failure)
         id: check-untypeset
@@ -4122,16 +4131,23 @@ jobs:
         uses: ./check-equation-renders
         with:
           site-dir: _ci-equation-fixture-untypeset
+      - name: Check equation renders on the printed-comment fixture (expect failure)
+        id: check-comment
+        continue-on-error: true
+        uses: ./check-equation-renders
+        with:
+          site-dir: _ci-equation-fixture-comment
       - name: Check equation renders on the typeset fixture (expect success)
         id: check-typeset
         continue-on-error: true
         uses: ./check-equation-renders
         with:
           site-dir: _ci-equation-fixture-typeset
-      - name: Assert only the untypeset formula was caught
+      - name: Assert only the untypeset formula and the printed comment were caught
         shell: bash
         env:
           UNTYPESET: ${{ steps.check-untypeset.outcome }}
+          COMMENT: ${{ steps.check-comment.outcome }}
           TYPESET: ${{ steps.check-typeset.outcome }}
         run: |
           set -euo pipefail
@@ -4139,11 +4155,15 @@ jobs:
             echo "::error::check-equation-renders should have failed on a formula MathJax left as raw TeX (outcome=$UNTYPESET)"
             exit 1
           fi
+          if [ "$COMMENT" != "failure" ]; then
+            echo "::error::check-equation-renders should have failed on a comment that MathJax prints (outcome=$COMMENT)"
+            exit 1
+          fi
           if [ "$TYPESET" != "success" ]; then
             echo "::error::check-equation-renders should have passed typeset span.math formulas (outcome=$TYPESET)"
             exit 1
           fi
-          echo "check-equation-renders caught the untypeset formula and passed the typeset ones."
+          echo "check-equation-renders caught the untypeset formula and the printed comment, and passed the typeset ones."
       # gha#2108: the static engine starts no browser, so it can run on a
       # self-hosted runner. Its unit tests come first, then the same two
       # span.math fixtures through the composite with `engine: static`.
