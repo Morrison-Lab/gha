@@ -2248,3 +2248,24 @@ def test_composite_passes_the_excluded_nodes():
     run_env = action["runs"]["steps"][0]["env"]
     assert run_env["CONDOR_EXCLUDE_NODES"] == "${{ inputs.exclude-nodes || env.CONDOR_EXCLUDE_NODES }}"
     assert action["inputs"]["exclude-nodes"]["default"] == ""
+
+
+def test_every_cluster_job_reads_the_excluded_nodes_variable():
+    import yaml
+
+    found = []
+    for path in sorted((ACTION.parents[2] / "workflows").glob("*.yml")):
+        doc = yaml.safe_load(path.read_text())
+        if "workflow_call" not in (doc.get(True) or {}):
+            continue
+        for name, job in doc["jobs"].items():
+            steps = job.get("steps", [])
+            if any("/condor-batch@" in s.get("uses", "")
+                   or {"cluster-render", "cluster-build"} & set(s.get("with") or {}) for s in steps):
+                found.append(f"{path.stem}/{name}")
+                assert (job.get("env") or {}).get("CONDOR_EXCLUDE_NODES") == (
+                    "${{ vars.CI_CLUSTER_EXCLUDE_NODES }}"), found[-1]
+    assert found == [
+        "pkgdown/build", "preview/build", "preview/parts", "quarto-publish/build",
+        "r-cmd-check/R-CMD-check-cluster", "test-coverage/test-coverage-cluster",
+    ]
