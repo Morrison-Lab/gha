@@ -35,6 +35,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -53,6 +54,9 @@ SYNC_MESSAGE = "chore: sync vendored fragments from "
 VERDICT = "require-clean-verdict"
 HOLD_LABEL = "hold-sync"
 SETTLE_MINUTES = 15
+# What GitHub answers when it is busy, or limits an account for a short while.
+PASSING = {403, 429, 500, 502, 503, 504}
+WAITS = (20, 60)
 
 Fetch = Callable[[str], object]
 
@@ -66,6 +70,18 @@ def request(url: str, token: str, method: str = "GET", body: dict | None = None)
     )
     with urllib.request.urlopen(call, timeout=30) as response:  # noqa: S310
         return json.load(response)
+
+
+def read(url: str, token: str) -> object:
+    """A read that waits out a passing refusal, which would otherwise turn main red."""
+    for wait in WAITS:
+        try:
+            return request(url, token)
+        except urllib.error.HTTPError as error:
+            if error.code not in PASSING:
+                raise
+            time.sleep(wait)
+    return request(url, token)
 
 
 def all_pages(url: str, fetch: Fetch) -> list[dict]:
@@ -181,7 +197,7 @@ def main() -> int:
         return 1
 
     def fetch(url: str) -> object:
-        return request(url, token)
+        return read(url, token)
 
     pulls, searched = sync_pull_requests(fetch)
     lines = [f"{len(pulls)} open sync pull request(s) in {searched} repositories."]
