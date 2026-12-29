@@ -25,7 +25,7 @@ Also flagged: a sentence that narrates how a source's materials are laid
 out, such as "Hastie and Tibshirani open their slides on this topic with"
 (Ezra, 2026-11-24: "too much meta-discussion of materials; just block quote
 them and move on"). Quote the source as a block quote with its citation.
-Rule text: psw, ``chapters/citations-evidence.qmd``, "Put the content
+Rule text: psw, ``chapters/quoting-and-crediting.qmd``, "Put the content
 first".
 
 Also flagged: a possessive of a structural noun after "this" or "these", such
