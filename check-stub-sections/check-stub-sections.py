@@ -241,8 +241,9 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
                 continue
+            # Losing its indent can make a line a stub section (gha#3175).
             wanted[rel] = {n for n, text in numbered.items()
-                           if text.strip() and text not in deleted}
+                           if text.strip() and not deleted.at_same_indent(text)}
 
     findings: List[Tuple[str, Finding]] = []
     files = lines = 0

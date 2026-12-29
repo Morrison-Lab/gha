@@ -252,6 +252,7 @@ def test_link_forms_that_only_relink_are_moved(old, new):
     ("    See [x](a.qmd) y.", "  See [x](b.qmd) y.", True),
     # An indented line can nest a list or a div that stood alone.
     ("- An item.", "  - An item.", False),
+    ("  - An item.", "\t- An item.", False),
     ("  A line.", "Another line.", False),
 ])
 def test_a_line_that_only_lost_indentation_is_moved(old, new, moved):

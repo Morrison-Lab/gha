@@ -236,13 +236,18 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if diff is None:
             return Report([], 0, 0, True)
         added, deleted = parse_diff(diff)
+        moved = deleted.__contains__
         if getattr(scan, "judges_links", False):
-            deleted = set(deleted)  # a plain set does not look past a line's links
+            # The links count here, and the indent does not (gha#3175).
+            as_written = {text.lstrip() for text in deleted}
+
+            def moved(text):
+                return text.lstrip() in as_written
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
                 continue
             wanted[rel] = {n for n, text in numbered.items()
-                           if not (text.strip() and text in deleted)}
+                           if not (text.strip() and moved(text))}
 
     findings: List[Tuple[str, Finding]] = []
     nearby: List[Tuple[str, Finding]] = []

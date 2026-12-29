@@ -186,8 +186,8 @@ def strip_links(text: str) -> str:
 
 
 def indent_of(text: str) -> int:
-    """How many whitespace characters ``text`` starts with."""
-    return len(text) - len(text.lstrip())
+    """How many columns ``text`` is indented by, with a tab stop every four."""
+    return len(text[:len(text) - len(text.lstrip())].expandtabs(4))
 
 
 class DeletedTexts(set):
@@ -199,7 +199,9 @@ class DeletedTexts(set):
     check should read the line as moved, not as new text.  The same holds for
     a list item that becomes a section, since its lines lose the list's indent.
     A line that gained indentation is new, because indenting can bring in a
-    fault, such as one list nested in another.  The set's own contents stay the
+    fault, such as one list nested in another.  A check of nesting or section
+    structure, which losing the indent can break too, asks ``at_same_indent``
+    instead of ``in``.  The set's own contents stay the
     deleted texts as written; the link-free forms and their indents are kept
     beside them and consulted only by ``in`` and ``at_same_indent``.
     """
