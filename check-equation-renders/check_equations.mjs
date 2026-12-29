@@ -10,7 +10,8 @@
 // typeset. Only a real browser run of MathJax reveals the failure.
 //
 // MathJax signals a broken formula two different ways, both checked here,
-// and a third failure leaves no signal at all (see untypeset below):
+// and two more failures leave no signal at all (see untypeset and
+// scanComments below):
 //   1. A hard parse error (unmatched braces, wrong argument count, ...)
 //      inserts an `[data-mjx-error]` node carrying the message.
 //   2. An undefined macro (e.g. a custom command from a macro file that
@@ -39,6 +40,7 @@ import { createServer } from 'node:http';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, relative } from 'node:path';
 import { escapeProperty } from "../check-common/annotations.mjs";
+import { commentMessage, differ, versions } from './math_comments.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -174,7 +176,8 @@ async function scanLoadedPage(page) {
   }
   await page.waitForTimeout(250); // let post-promise DOM mutations (error node insertion) settle
 
-  const domErrors = await page.evaluate((mathJaxRan) => {
+  const mathJaxRan = referencesMathJax && mathJaxReady && !startupError;
+  const domErrors = await page.evaluate((ran) => {
     const anchorIdOf = (node) => node.closest('[id]')?.id ?? null;
 
     // A formula MathJax never found stays raw TeX, with no error node: a
@@ -183,7 +186,7 @@ async function scanLoadedPage(page) {
     // where two dropped braces passed this check). Pandoc and Quarto wrap
     // every formula in a `span.math`, so one with no MathJax output inside it
     // was never typeset. Only judged when MathJax ran on the page.
-    const untypeset = mathJaxRan
+    const untypeset = ran
       ? Array.from(document.querySelectorAll('span.math'))
           .filter((node) => !node.querySelector('mjx-container'))
           .map((node) => ({
@@ -216,7 +219,9 @@ async function scanLoadedPage(page) {
       seen.add(key);
       return true;
     });
-  }, referencesMathJax && mathJaxReady && !startupError);
+  }, mathJaxRan);
+
+  const commentErrors = mathJaxRan ? await scanComments(page) : [];
 
   const loadErrors = [];
   if (referencesMathJax && !mathJaxReady) {
@@ -231,7 +236,34 @@ async function scanLoadedPage(page) {
     loadErrors.push({ anchorId: null, message: `MathJax startup failed: ${startupError}` });
   }
 
-  return [...loadErrors, ...domErrors];
+  return [...loadErrors, ...domErrors, ...commentErrors];
+}
+
+// Formulas whose `%` comments show (math_comments.mjs). The page's own MathJax
+// typesets each such formula with and without its comments. The TeX comes from
+// MathJax's list of formulas, since the page no longer holds it.
+async function scanComments(page) {
+  const formulas = await page.evaluate(() => {
+    if (typeof window.MathJax.tex2mml !== 'function') return [];
+    return Array.from(window.MathJax.startup.document?.math ?? [])
+      .filter((item) => item.math.includes('%'))
+      .map((item) => ({
+        anchorId: item.typesetRoot?.closest?.('[id]')?.id ?? null,
+        tex: item.math,
+        display: item.display,
+      }));
+  });
+  const errors = [];
+  for (const { anchorId, tex, display } of formulas) {
+    const sources = versions(tex);
+    if (!sources) continue;
+    const [shown, wanted] = await page.evaluate(
+      ([texts, isDisplay]) => texts.map((text) => window.MathJax.tex2mml(text, { display: isDisplay })),
+      [sources, display],
+    );
+    if (differ(shown, wanted)) errors.push({ anchorId, message: commentMessage(tex) });
+  }
+  return errors;
 }
 
 async function runWithConcurrency(items, limit, worker) {
