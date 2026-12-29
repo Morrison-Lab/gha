@@ -77,6 +77,16 @@ inputs:
       on every head. Empty uses the CONDOR_EXCLUDE_NODES environment
       variable, and with neither the job may run on any node.
     default: ''
+  github-token:
+    description: >-
+      GitHub token that the steps get as the environment variable GITHUB_PAT,
+      on the cluster and on the runner alike, for steps that call the GitHub
+      API, such as an R package install. Without one, every job on the
+      cluster shares GitHub's limit of 60 anonymous requests an hour
+      (gha#2306). Every step can read the token, so pass one that can only
+      read, such as `github.token` in a job with `contents: read`. Empty
+      passes none.
+    default: ''
   allow-local-fallback:
     description: >-
       'false' fails the step on a self-hosted runner instead of running the
@@ -103,6 +113,7 @@ runs:
         # A caller's own RSYNC_EXCLUDE environment variable still applies.
         RSYNC_EXCLUDE: ${{ inputs.exclude || env.RSYNC_EXCLUDE }}
         CONDOR_EXCLUDE_NODES: ${{ inputs.exclude-nodes || env.CONDOR_EXCLUDE_NODES }}
+        CONDOR_GITHUB_TOKEN: ${{ inputs.github-token }}
         CONDOR_STATE_DIR: ${{ runner.temp }}/condor-batch-state
         WORKDIR: ${{ inputs.working-directory }}
         ALLOW_LOCAL_FALLBACK: ${{ inputs.allow-local-fallback }}
@@ -124,6 +135,7 @@ runs:
           # shellcheck source=/dev/null
           source "$SLOT_SCRIPT" && acquire_render_slot
           cd "$WORKDIR"
+          [ -z "${CONDOR_GITHUB_TOKEN:-}" ] || export GITHUB_PAT="$CONDOR_GITHUB_TOKEN"
           while IFS= read -r cmd <&3; do
             [ -n "${cmd//[[:space:]]/}" ] || continue
             bash -c "$cmd" < /dev/null || exit $?

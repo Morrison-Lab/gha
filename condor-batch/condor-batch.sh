@@ -57,6 +57,11 @@
 # spaces, commas or line breaks, that the job must not run on, for a node where
 # jobs start and then hang (gha#2312). Each is a full machine name, such as
 # c-0-0.cluster.cs.wwu.edu, and the list applies on every head),
+# CONDOR_GITHUB_TOKEN (default none: a GitHub token that the steps get as
+# GITHUB_PAT, for a step that calls the GitHub API, such as an R package install.
+# The nodes share one public address, so without a token they share GitHub's limit
+# of 60 anonymous requests an hour (gha#2306). It travels as an owner-only file,
+# never on a command line, which other users of the machine could read),
 # CONDOR_STATE_DIR (default none: a directory on the runner where the run's
 # head and run directory are recorded while its job may be on the cluster, for
 # the --cancel form),
@@ -597,6 +602,11 @@ echo "condor-batch: checkout tarball $(( tar_kib / 1024 )) MiB, $(( raw_kib / 10
 # sent owner-only. The remote script then sets the run directory's mode outright,
 # since a default ACL on the root would override the umask.
 private=('--rsync-path=umask 077 && rsync' '--chmod=D700,F600')
+token_file=
+if [ -n "${CONDOR_GITHUB_TOKEN:-}" ]; then
+  token_file="$pack_dir/github-token"
+  (umask 077; printf '%s\n' "$CONDOR_GITHUB_TOKEN" > "$token_file")
+fi
 stall_secs="${CONDOR_STALL_SECONDS:-300}"
 [[ "$stall_secs" =~ ^[1-9][0-9]{0,5}$ ]] || stall_secs=300
 send=(rsync -a "--timeout=$stall_secs" "${private[@]}" -e "ssh ${ssh_opts[*]}")
@@ -606,6 +616,7 @@ for attempt in 1 2; do
   copy_rc=0
   "${send[@]}" --mkpath "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
     "${send[@]}" --mkpath "$steps" "$head_host:$root/$run/.condor-steps" &&
+    { [ -z "$token_file" ] || "${send[@]}" "$token_file" "$head_host:$root/$run/.github-token"; } &&
     { [ -z "$image_file" ] || "${send[@]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; } || copy_rc=$?
   if [ "$copy_rc" = 0 ]; then
     copied=1
@@ -691,6 +702,7 @@ if [ "$desktop" = 1 ]; then extra_attr='+CSCI_GrpDesktop = True'; fi
 req_attr=
 if [ "$avoid" != True ]; then req_attr="requirements = $avoid"; fi
 if [ "$sent_image" != . ]; then image=$sent_image; extra_input=", $dir/$sent_image"; fi
+if [ -s .github-token ]; then extra_input+=", $dir/.github-token"; fi
 out_attr='transfer_output_files = ""' env_attr=
 if [ "$out" != . ]; then
   out_attr='transfer_output_files = output.tar.gz'
@@ -718,6 +730,14 @@ if ! tar -xzf checkout.tar.gz -C "$scratch/work"; then
 fi
 # The tarball counts against the disk request, and the steps never read it.
 rm -f checkout.tar.gz
+# Give the steps the caller's GitHub token. Apptainer passes an APPTAINERENV_
+# variable into the container even under --containall, and, unlike --env, that
+# keeps the token out of the process list.
+if [ -s .github-token ]; then
+  GITHUB_PAT=$(cat .github-token)
+  export GITHUB_PAT APPTAINERENV_GITHUB_PAT="$GITHUB_PAT"
+  rm -f .github-token
+fi
 export TMPDIR="$scratch/.tmp"; cd "$scratch/work"; rc=0; i=0
 # uv's Python directory must have /uv/python/ in its path: that is how reticulate
 # knows a downloaded Python. Elsewhere it downloads the next older Python for
@@ -970,6 +990,8 @@ if [ -n "$late" ] && [ -s .cluster-id ]; then
   esac
 fi
 echo "job did not end normally (condor_wait status $wait_rc): see $dir/condor.log" >&2
+# The directory stays for its log, so remove the token from it.
+rm -f .github-token
 if [ -z "$late" ]; then
   # A hold reason, such as exceeding the disk request, is in the log's last events.
   [ ! -f condor.log ] || { echo "--- tail of condor.log"; tail -n 25 condor.log; } >&2 || true

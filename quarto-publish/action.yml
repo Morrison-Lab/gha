@@ -737,6 +737,7 @@ runs:
         image-file: ${{ inputs.cluster-image-file }}
         steps: ${{ steps.cluster-plan.outputs.steps }}
         output: ${{ inputs.path }}/${{ inputs.output-dir }},${{ inputs.path }}/_freeze,${{ inputs.path }}/.quarto
+        github-token: ${{ github.token }}
         allow-local-fallback: 'false'
 
     - name: Save Quarto freeze

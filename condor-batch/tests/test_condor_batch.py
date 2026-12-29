@@ -69,6 +69,7 @@ cp .condor.sub "$STUB_LOG.sub"
 cp .condor-run.sh "$STUB_LOG.run"
 stat -c '%a %n' . .. .condor.sub .condor-run.sh .head > "$STUB_LOG.modes"
 tar -tzf checkout.tar.gz > "$STUB_LOG.tar"
+[ ! -e .github-token ] || echo "$(stat -c %a .github-token) $(cat .github-token)" > "$STUB_LOG.token"
 if [ -n "${STUB_QUEUE_LOG:-}" ]; then
   echo "000 (077.000.000) 2026-11-17 10:00:00 Job submitted from host: <1.2.3.4>" >> condor.log
   echo "001 (077.000.000) 2026-11-17 10:03:20 Job executing on host: <5.6.7.8>" >> condor.log
@@ -351,7 +352,7 @@ def _run_job_script(tmp_path: Path, tarball_ok: bool, steps: str, env: dict | No
     """Run the generated .condor-run.sh in a scratch dir, as an execute node would."""
     _run(tmp_path, ["a", "b"], STUB_RV="0")
     work = tmp_path / "work"
-    work.mkdir()
+    work.mkdir(exist_ok=True)
     (work / ".condor-steps").write_text(steps)
     if tarball_ok:
         seed = tmp_path / "seed"
@@ -2274,3 +2275,97 @@ def test_every_cluster_job_reads_the_excluded_nodes_variable():
         "pkgdown/build", "preview/build", "preview/parts", "quarto-publish/build",
         "r-cmd-check/R-CMD-check-cluster", "test-coverage/test-coverage-cluster",
     } <= set(found)
+
+
+TOKEN = "ghs_faketoken"
+
+
+def test_the_token_reaches_the_job_as_an_owner_only_file(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_GITHUB_TOKEN=TOKEN)
+    assert proc.returncode == 0, proc.stderr
+    run_dir = tmp_path / "ci" / "42"
+    inputs = next(line for line in _submit_lines(tmp_path) if line.startswith("transfer_input_files"))
+    assert inputs.endswith(f"/.condor-steps, {run_dir}/.github-token")
+    assert (tmp_path / "calls.log.token").read_text() == f"600 {TOKEN}\n"
+    # A command line, a log or a submit file would show the token to others.
+    for text in ["\n".join(calls), proc.stdout, proc.stderr, "\n".join(_submit_lines(tmp_path)),
+                 (tmp_path / "calls.log.run").read_text()]:
+        assert TOKEN not in text
+
+
+def test_a_desktop_job_gets_the_image_and_the_token(tmp_path):
+    proc, _ = _desktop_run(tmp_path, CONDOR_GITHUB_TOKEN=TOKEN)
+    assert proc.returncode == 0, proc.stderr
+    inputs = next(line for line in _submit_lines(tmp_path) if line.startswith("transfer_input_files"))
+    names = [part.rsplit("/", 1)[-1] for part in inputs.split(", ")]
+    assert names == ["checkout.tar.gz", ".condor-steps", "lds-ci.sif", ".github-token"]
+
+
+def test_no_token_file_without_a_token(tmp_path):
+    proc, calls = _run(tmp_path, ["a", "b"], STUB_RV="0", CONDOR_GITHUB_TOKEN="")
+    assert proc.returncode == 0, proc.stderr
+    assert not any(".github-token" in c for c in calls)
+    assert not any(".github-token" in line for line in _submit_lines(tmp_path))
+
+
+def test_the_token_is_removed_from_a_run_directory_that_is_kept(tmp_path):
+    proc, _ = _run(tmp_path, ["a", "b"], CONDOR_GITHUB_TOKEN=TOKEN)
+    assert proc.returncode == 70, proc.stderr
+    assert (tmp_path / "ci" / "42" / "checkout.tar.gz").exists()
+    assert not (tmp_path / "ci" / "42" / ".github-token").exists()
+
+
+def test_the_next_head_gets_the_token_too(tmp_path):
+    proc, calls = _run(
+        tmp_path, ["a", "b"], CONDOR_HEAD="h1 h2", CONDOR_IDLE_MINUTES="1",
+        STUB_WAIT_RC="1", STUB_Q_STATUS="1", CONDOR_GITHUB_TOKEN=TOKEN,
+    )
+    assert proc.returncode == 70, proc.stderr
+    assert _count(calls, "condor_submit") == 2
+    assert any("-h2/.github-token" in line for line in _submit_lines(tmp_path))
+
+
+def test_the_job_gives_its_steps_the_token_and_deletes_the_file(tmp_path):
+    (tmp_path / "work").mkdir()
+    (tmp_path / "work" / ".github-token").write_text(TOKEN + "\n")
+    step = 'echo "$GITHUB_PAT $APPTAINERENV_GITHUB_PAT" > got.txt; ls -A .. > files.txt\n'
+    proc, work = _run_job_script(tmp_path, True, step)
+    assert proc.returncode == 0, proc.stderr
+    assert (work / "got.txt").read_text() == f"{TOKEN} {TOKEN}\n"
+    assert ".github-token" not in (work / "files.txt").read_text()
+    assert TOKEN not in proc.stdout + proc.stderr
+
+
+def test_composite_gives_the_token_to_a_local_fallback(tmp_path):
+    import yaml
+
+    action = yaml.safe_load(ACTION.read_text())
+    assert action["runs"]["steps"][0]["env"]["CONDOR_GITHUB_TOKEN"] == "${{ inputs.github-token }}"
+    assert action["inputs"]["github-token"]["default"] == ""
+    for name, given, expected in [("with", TOKEN, TOKEN), ("without", "", "callers-own")]:
+        case_dir = tmp_path / name
+        case_dir.mkdir()
+        got = case_dir / "got.txt"
+        code, _ = _run_action(case_dir, 70, STEPS=f'echo "$GITHUB_PAT" > {got}\ntrue',
+                              CONDOR_GITHUB_TOKEN=given, GITHUB_PAT="callers-own")
+        assert code == 0
+        assert got.read_text() == expected + "\n"
+
+
+def test_cluster_jobs_that_install_packages_pass_a_read_only_token():
+    import yaml
+
+    repo = ACTION.parents[3]
+    composites = {name: repo / name / "action.yml" for name in ("pkgdown", "preview", "quarto-publish")}
+    direct = {name: repo / f".github/workflows/{name}.yml" for name in ("r-cmd-check", "test-coverage")}
+    for name, path in composites.items():
+        batch = [s for s in yaml.safe_load(path.read_text())["runs"]["steps"]
+                 if "/condor-batch@" in s.get("uses", "")]
+        assert [s["with"]["github-token"] for s in batch] == ["${{ github.token }}"], name
+    for path in [*direct.values(), *(repo / f".github/workflows/{name}.yml" for name in composites)]:
+        for job_name, job in yaml.safe_load(path.read_text())["jobs"].items():
+            uses = {s.get("uses", "").split("@")[0].rsplit("/", 1)[-1]: s for s in job.get("steps", [])}
+            if "condor-batch" in uses:
+                assert uses["condor-batch"]["with"]["github-token"] == "${{ github.token }}", job_name
+            if uses.keys() & {"condor-batch", *composites}:
+                assert job["permissions"] == {"contents": "read"}, f"{path.stem}/{job_name}"

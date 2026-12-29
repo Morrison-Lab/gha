@@ -203,6 +203,7 @@ jobs:
           image: ${{ inputs.cluster-image || vars.CI_CLUSTER_RPKG_IMAGE }}
           image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_RPKG_IMAGE_FILE }}
           output: coverage
+          github-token: ${{ github.token }}
           steps: |
             mkdir -p .gha-rlib coverage && R_LIBS="$PWD/.gha-rlib" Rscript -e 'remotes::install_deps("${{ inputs.path }}", dependencies = TRUE, upgrade = "never"); remotes::install_cran(c("covr", "xml2", "testthat"))'
             R_LIBS="$PWD/.gha-rlib" Rscript -e 'cov <- covr::package_coverage("${{ inputs.path }}"); covr::to_cobertura(cov, filename = "coverage/cobertura.xml"); writeLines(format(covr::percent_coverage(cov), digits = 4), "coverage/percent.txt")'
