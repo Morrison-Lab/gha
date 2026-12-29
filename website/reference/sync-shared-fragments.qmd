@@ -41,7 +41,7 @@ A bundle cannot write under `.github/workflows/`.
 | `quarto-extensions` | The lab's Quarto extensions, such as `Morrison-Lab/qwx`. Every other bundle brings this one in.        |
 | `site-includes`    | Page includes that only some sites use, such as `tabset-code-in-tabs.html`. Every other bundle brings this one in. |
 
-The shared file lists.
+Bundles that `sync-shared-fragments.yml` can name.
 
 :::
 
