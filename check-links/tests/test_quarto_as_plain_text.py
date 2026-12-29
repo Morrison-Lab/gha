@@ -44,6 +44,13 @@ def test_every_ascii_mark_is_escaped(tmp_path):
     assert out == "".join("\\" + mark for mark in string.punctuation)
 
 
+def test_a_curly_quote_is_not_escaped(tmp_path):
+    """Markdown would print the backslash, right after the address."""
+    page = tmp_path / "a.qmd"
+    page.write_text("x\u201d", encoding="utf-8")
+    assert run(page, LC_ALL="C.UTF-8").stdout.decode() == "x\u201d"
+
+
 @pytest.mark.parametrize("name", ["a.md", "a.qmd"])
 def test_a_file_that_is_not_utf8_prints_nothing(tmp_path, name):
     """lychee would report an error for it, and it skips the file on its own."""
