@@ -225,6 +225,29 @@ def report_stuck(stuck: dict[str, str], token: str, dry_run: bool) -> str:
     return held_prs_issue.update(stuck, open_issues, send)
 
 
+def settle(repo: str, pull: dict, now: datetime, token: str, dry_run: bool) -> tuple[str, bool]:
+    """Merge a pull request that is ready. Return why it is still open, or '', and whether a request failed.
+
+    A failed request holds only this pull request, so the others are still judged.
+    """
+    try:
+        reason = hold_reason(repo, pull, now, lambda url: read(url, token))
+        if not reason and not dry_run:
+            reason = merge(repo, pull, token)
+    except urllib.error.HTTPError as error:
+        return explain(error), True
+    return reason, False
+
+
+def report(lines: list[str]) -> None:
+    """Show the lines in the log and the job summary."""
+    # Plain lines, not ::notice::, since a hold is the usual state while checks run.
+    print("\n".join(lines), flush=True)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write("\n".join([*lines, ""]))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true", help="say what would merge, and merge nothing")
@@ -243,25 +266,23 @@ def main() -> int:
 
     pulls, searched = sync_pull_requests(fetch)
     lines = [f"{len(pulls)} open sync pull request(s) in {searched} repositories."]
-    stuck = {}
+    stuck, failed = {}, 0
     now = datetime.now(timezone.utc)
     for repo, number in pulls:
         pull = fetch(f"{API}/repos/{repo}/pulls/{number}")
-        reason = hold_reason(repo, pull, now, fetch)  # type: ignore[arg-type]
-        if not reason and not dry_run:
-            reason = merge(repo, pull, token)  # type: ignore[arg-type]
+        reason, broke = settle(repo, pull, now, token, dry_run)  # type: ignore[arg-type]
+        failed += broke
         if reason and is_stuck(pull, now):  # type: ignore[arg-type]
             opened = timestamp(pull["created_at"])  # type: ignore[index]
             stuck[held_prs_issue.entry(f"{repo}#{number}", opened)] = reason
         done = "would merge" if dry_run else "merged"
         lines.append(f"- {repo}#{number}: " + (f"held, because {reason}." if reason else f"{done}."))
-    lines.append(f"- {report_stuck(stuck, issue_token, dry_run)}")
-    # Plain lines, not ::notice::, since a hold is the usual state while checks run.
-    print("\n".join(lines))
-    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(summary, "a", encoding="utf-8") as handle:
-            handle.write("\n".join([lines[0], "", *lines[1:], ""]))
-    return 0
+    # Before the issue, so a failure there does not lose the record of a merge.
+    report([lines[0], "", *lines[1:]])
+    report(["", report_stuck(stuck, issue_token, dry_run)])
+    if failed:
+        print(f"::error::GitHub refused a request about {failed} pull request(s). Each line above says why.")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

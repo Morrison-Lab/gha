@@ -94,6 +94,7 @@ def run(monkeypatch, tmp_path, capsys):
     """Run main() over three pull requests: 7 is ready, 8 has the hold label, and 9 is held.
 
     Return its output, the merges, and the requests that change a gha issue.
+    The caller may set `open_issues`, `issue_error`, and `exit_code`.
     """
     merges, issue_calls = [], []
 
@@ -101,7 +102,10 @@ def run(monkeypatch, tmp_path, capsys):
         if "/repos/Morrison-Lab/gha/issues" in url:
             assert token == "built-in"
             if method == "GET":
-                return []
+                assert "state=all" not in url
+                return go.open_issues[:100] if url.endswith("&page=1") else go.open_issues[100:]
+            if go.issue_error:
+                raise urllib.error.HTTPError(url, 502, "Bad Gateway", {}, BytesIO(b"{}"))
             issue_calls.append((method, url, body))
             return {}
         assert token == "secret"
@@ -124,9 +128,10 @@ def run(monkeypatch, tmp_path, capsys):
 
     def go(*args):
         monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py", *args])
-        assert msp.main() == 0
+        assert msp.main() == go.exit_code
         return capsys.readouterr().out, merges, issue_calls
 
+    go.open_issues, go.issue_error, go.exit_code = [], False, 0
     return go
 
 
@@ -143,6 +148,39 @@ def test_main_lists_only_the_held_one_without_the_label_in_the_issue(run):
     assert f"- {REPO}#9, open since 2026-12-01 03:00 UTC: it waits." in body["body"]
     assert f"{REPO}#7" not in body["body"] and f"{REPO}#8" not in body["body"]
     assert "Opened an issue that lists 1 held pull request(s)." in out
+
+
+def test_main_updates_the_issue_that_is_already_open(run):
+    ours = {"number": 5, "title": msp.held_prs_issue.TITLE, "user": {"login": "github-actions[bot]"}, "body": "old"}
+    # On the second page of open issues, so the listing has to read them all.
+    run.open_issues = [ours | {"number": n, "title": "other"} for n in range(100, 200)] + [ours]
+    _, _, issue_calls = run()
+    issues = f"{msp.API}/repos/Morrison-Lab/gha/issues"
+    assert [call[:2] for call in issue_calls] == [("POST", f"{issues}/5/comments"), ("PATCH", f"{issues}/5")]
+
+
+def test_a_failure_to_write_the_issue_keeps_the_record_of_the_merge(run, capsys, tmp_path):
+    run.issue_error = True
+    with pytest.raises(urllib.error.HTTPError):
+        run()
+    assert f"- {REPO}#7: merged." in capsys.readouterr().out
+    assert f"- {REPO}#7: merged." in (tmp_path / "summary").read_text()
+
+
+def test_a_failed_request_about_one_pull_request_does_not_stop_the_others(run, monkeypatch):
+    judge = msp.hold_reason
+
+    def refuse_the_ready_one(repo, pull, now, fetch):
+        if not pull["labels"]:
+            raise urllib.error.HTTPError("u", 404, "no", {}, BytesIO(b'{"message": "Not Found"}'))
+        return judge(repo, pull, now, fetch)
+
+    monkeypatch.setattr(msp, "hold_reason", refuse_the_ready_one)
+    run.exit_code = 1
+    out, merges, [(_, _, body)] = run()
+    assert not merges and "::error::GitHub refused a request about 1 pull request(s)." in out
+    assert f"{REPO}#7, open since 2026-12-01 03:00 UTC: GitHub answered 404 to u: Not Found." in body["body"]
+    assert f"{REPO}#9, open since" in body["body"]
 
 
 def test_a_dry_run_merges_nothing_and_leaves_the_issue_alone(run, monkeypatch):

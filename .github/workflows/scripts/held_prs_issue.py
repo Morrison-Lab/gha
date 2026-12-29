@@ -18,7 +18,10 @@ from datetime import datetime
 TITLE = "Sync pull requests that have waited over a day to merge"
 AUTHOR = "github-actions[bot]"
 LABELS = ["P2"]
+# GitHub notifies the assignee of the issue and of each comment on it.
+ASSIGNEES = ["d-morrison"]
 FOOTER = "_Written by the [`merge-sync-prs.yml`](https://github.com/Morrison-Lab/gha/blob/main/.github/workflows/merge-sync-prs.yml) job._"
+NONE_HELD = "No sync pull request without the `hold-sync` label has waited over a day."
 
 # send(method, path under the gha repository, body)
 Send = Callable[[str, str, dict], object]
@@ -51,14 +54,14 @@ def update(held: dict[str, str], open_issues: list[dict], send: Send) -> str:
     found = [i for i in open_issues if i["title"] == TITLE and i["user"]["login"] == AUTHOR]
     if not found:
         if not held:
-            return "No pull request has been held for a day."
-        send("POST", "issues", {"title": TITLE, "body": issue_body(held), "labels": LABELS})
+            return NONE_HELD
+        send("POST", "issues", {"title": TITLE, "body": issue_body(held), "labels": LABELS, "assignees": ASSIGNEES})
         return f"Opened an issue that lists {len(held)} held pull request(s)."
     number, old = found[0]["number"], found[0]["body"] or ""
     if not held:
-        send("POST", f"issues/{number}/comments", {"body": f"No pull request has been held for a day now.\n\n{FOOTER}"})
+        send("POST", f"issues/{number}/comments", {"body": f"{NONE_HELD}\n\n{FOOTER}"})
         send("PATCH", f"issues/{number}", {"state": "closed", "state_reason": "completed"})
-        return f"Closed #{number}: no pull request has been held for a day."
+        return f"Closed #{number}. {NONE_HELD}"
     if joined := [f"{start}: {reason}." for start, reason in held.items() if start not in old]:
         send("POST", f"issues/{number}/comments", {"body": "\n".join(["Now held too:", "", *joined, "", FOOTER])})
     # Last, so a run that fails at the comment tries it again next time.

@@ -50,7 +50,8 @@ jobs:
         env:
           # The built-in token reaches only this repository.
           GITHUB_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
-          # Opens the issue as the Actions bot, so that Ezra is notified of it.
+          # Opens the issue as the Actions bot: GitHub does not notify a person
+          # of what their own token does.
           ISSUE_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
         # DRY_RUN is empty or one fixed word, so it may split.

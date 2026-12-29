@@ -27,12 +27,13 @@ def run(held, issues):
 
 
 def test_nothing_held_and_no_issue_sends_nothing():
-    assert run({}, []) == ("No pull request has been held for a day.", [])
+    assert run({}, []) == (hpi.NONE_HELD, [])
 
 
 def test_a_first_held_pull_request_opens_an_issue_with_its_reason():
     _, [(method, path, body)] = run({RME: "a check failed"}, [])
     assert (method, path, body["title"], body["labels"]) == ("POST", "issues", hpi.TITLE, ["P2"])
+    assert body["assignees"] == ["d-morrison"]
     assert "- Morrison-Lab/rme#20, open since 2026-12-28 04:05 UTC: a check failed." in body["body"]
 
 
