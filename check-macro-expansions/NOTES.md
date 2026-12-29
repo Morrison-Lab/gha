@@ -16,5 +16,5 @@
   That is a constant in the script, not a default of `exclude`: lds passes its own `exclude`, which replaces the default.
   `complement_hits` reports `\devof` with a first argument of `1` alone.
   On 2026-12-29, rme and lds used other numbers as observed values, as in `\devof{40}{...}` for an age minus the mean age, so those pass.
-  Of the 68 calls with a `1` there, three in rme's Cox and exponential regression examples subtract from an observed covariate value of 1, and take the `allow` comment.
+  Of the 68 calls with a `1` there, three in rme's Cox and exponential regression examples subtract from an observed covariate value of 1, and need the `allow` comment when a pull request edits them.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow: <reason> -->`) first.

@@ -596,6 +596,8 @@ def test_another_macro_with_the_form_of_devof_is_still_suggested(tmp_path):
     (r"$\devof{1}\prob_i$", [(1, r"\devof{1}\prob", r"\paren{1 - \prob}")]),
     (r"$\devof12$", [(1, r"\devof12", r"\paren{1 - 2}")]),
     (r"$\devof{1}$", [(1, r"\devof{1}", r"\paren{1 - ...}")]),
+    (r"$\devof{1}\,p$", [(1, r"\devof{1}", r"\paren{1 - ...}")]),
+    ("$$\n\\devof{1} % note\n{p}\n$$", [(2, r"\devof{1}", r"\paren{1 - ...}")]),
     # nested braces, and a call inside another macro
     (r"$\sqf{\devof{1}{\frac{a}{b}}}$", [(1, r"\devof{1}{\frac{a}{b}}", r"\paren{1 - \frac{a}{b}}")]),
     (r"$\devof{1}{p} \devof{1}{q}$", [(1, r"\devof{1}{p}", r"\paren{1 - p}"),
