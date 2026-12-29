@@ -5,7 +5,8 @@ description: >-
   expression: a chain of equalities, several display equations, or prose stating an
   equivalence.
   `<!-- def-equiv-ok: reason -->` exempts a definition.
-  It also warns about a definition that displays no equation at all.
+  It also warns about a definition that displays no equation at all, and about one
+  that says what its term does and never names its category.
 inputs:
   python-version:
     description: Python version to set up.
@@ -39,6 +40,14 @@ inputs:
       rule. `<!-- def-prose-ok: reason -->` exempts a term with no mathematical
       form.
     default: 'warn'
+  category:
+    description: >-
+      What a definition gets that says what its term does before it names the
+      term's category, such as "a truth table has one row for each ...". `warn`
+      annotates it without failing, `fail` lets the `fail` input decide, and
+      `off` skips the rule. `<!-- def-category-ok: reason -->` exempts a
+      definition.
+    default: 'warn'
   fail:
     description: >-
       Fail the action on a finding.
@@ -62,4 +71,5 @@ runs:
         DE_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         DE_FAIL: ${{ inputs.fail }}
         DE_PROSE_ONLY: ${{ inputs.prose-only }}
+        DE_CATEGORY: ${{ inputs.category }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-definition-equations.py"

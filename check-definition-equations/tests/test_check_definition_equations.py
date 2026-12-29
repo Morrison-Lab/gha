@@ -283,7 +283,7 @@ def git(repo, *args):
 def run_main(monkeypatch, capsys, repo, **env):
     monkeypatch.chdir(repo)
     for k in ("DE_BASE_REF", "DE_GLOBS", "DE_PATHS_IGNORE", "DE_FAIL", "DE_WHOLE_TREE",
-              "DE_PROSE_ONLY"):
+              "DE_PROSE_ONLY", "DE_CATEGORY"):
         monkeypatch.delenv(k, raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -347,6 +347,88 @@ def test_prose_only_default_agrees_in_script_action_and_workflow():
                  ".github/workflows/check-definition-equations.yml"):
         block = (root / path).read_text().split("prose-only:")[1]
         assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_PROSE_ONLY}'"), path
+
+
+# -- the category rule (gha#3185) ----------------------------------------------
+
+def verb(body: str, touched=None):
+    """The verb that the category rule names for a definition with this body, or None."""
+    found = de.check_category("p.qmd", div(body).split("\n"), touched)
+    return found[0].message.split('"')[1] if found else None
+
+
+# Each sentence stood in a definition on mcs, dsc, lads, sds, lds or dds on 2026-12-29.
+@pytest.mark.parametrize("body, expected", [
+    ("A **membership table** for [sets](#def-set) $A$ has one row for each way", "has"),
+    ("An **Euler diagram** of some [sets](#def-set) draws each set as a curve", "draws"),
+    ("A **[proof by cases](https://e.org/a)** [@wiki], also called a **proof by\n"
+     "exhaustion**, shows that a claim holds", "shows"),
+    ("A **graph invariant** assigns a value $I(G)$ to each graph", "assigns"),
+    ("A **directed graph**, or **digraph**, $G = (V, E)$ [@wiki] consists of\n\n- a set",
+     "consists"),
+    ("The **generalized cross-validation** (GCV) score replaces each entry", "replaces"),
+    ("A [tensor](#def-tensor)'s **shape** lists the size of each dimension.", "lists"),
+    ("The **softmax function** maps a vector to", "maps"),
+    ("**Prediction** (which is also\ncalled **modeling**) [estimates](e.html) $y$.", "estimates"),
+    ("The degree-$k$ **basis** has $k$ vectors.", "has"),
+    ("Solving a recurrence by **iteration** finds a closed form.", "finds"),
+    ("Let $x$ be a number. Its **rule** says so.", "says"),
+])
+def test_a_definition_that_says_what_the_term_does_is_flagged(body, expected):
+    assert verb(body) == expected
+
+
+@pytest.mark.parametrize("body", [
+    "A **truth table** is a table that has one row for each case.",
+    "A **graph** means a pair that contains two sets.",
+    "A set is **countable** if a list holds each element.",
+    "A function $f$ has a **limit** $L$, which gives its value.",
+    "An event **occurs** if the outcome is in it.",
+    "**Positivity** holds when each group has a treated person.",
+    "The [decision problem](#def-decision-problem) **CLIQUE** asks:",
+    "The word **range** has two meanings.",
+    "A **contingency table** of the counts of two variables: it has rows.",
+    "The **range** of the estimates of a mean.\n\nIt uses two numbers.",
+    "The **union**\n\n$$A \\cup B \\text{ contains } A$$",
+    "The **`has` operator** and `makes $x$`",
+    "Some text that has no bold term.",
+    "The **law** has two parts.\n<!-- def-category-ok: a statute, not an object -->",
+])
+def test_a_definition_that_names_a_category_or_a_property_passes(body):
+    assert verb(body) is None
+
+
+def test_the_category_exemption_needs_a_reason():
+    assert verb("The **law** has two parts.\n<!-- def-category-ok: -->") == "has"
+
+
+def test_the_category_rule_reads_only_the_defining_sentence():
+    # Lines: 1 fence, 3 title, 5 the term, 6 the verb, 7 the rest, 9 fence.
+    body = "The **law** of $x$\nhas two parts\nand a preamble."
+    assert verb(body, touched={7}) is None
+    assert verb(body, touched={5}) == verb(body, touched={6}) == "has"
+
+
+def test_category_levels(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div("A **table** has rows:\n\n$$\nT \\eqdef r\n$$"))
+    git(repo, "add", ".")
+    for env, code, level in [({}, 0, "warning"), ({"DE_CATEGORY": "fail"}, 1, "error"),
+                             ({"DE_CATEGORY": "fail", "DE_FAIL": "false"}, 0, "warning")]:
+        got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", **env)
+        assert got == code and f"::{level} file=b.qmd,line=5::" in out, env
+        assert "1 definition(s) with no category for the term." in out
+        assert "display equation." not in out and "more than the defining" not in out
+    got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_CATEGORY="off")
+    assert got == 0 and "::" not in out
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_CATEGORY="yes")[0] == 2
+
+
+def test_category_default_agrees_in_script_action_and_workflow():
+    root = Path(__file__).resolve().parents[2]
+    for path in ("check-definition-equations/action.yml",
+                 ".github/workflows/check-definition-equations.yml"):
+        block = (root / path).read_text().split("  category:")[1]
+        assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_CATEGORY}'"), path
 
 
 def test_def_id_in_a_quoted_attribute_is_not_a_definition():
