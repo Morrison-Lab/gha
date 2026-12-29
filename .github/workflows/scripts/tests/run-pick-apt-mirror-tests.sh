@@ -67,6 +67,14 @@ run '200 53200.7' '200 9000000' > "$tmp/out"
 grep -q '^http://azure.archive.ubuntu.com/ubuntu/: 53 kB/s$' "$tmp/out" || fail "report: $(cat "$tmp/out")"
 if grep -q security "$tmp/calls"; then fail "the security mirror was asked"; fi
 
+# A first mirror far below a runner's usual speed is compared too, though it is
+# not at a standstill (gha#3192: 596 and 1280 kB/s came before 12-minute installs).
+for sluggish in '200 596000' '200 1280000'; do
+  write_list
+  run "$sluggish" '200 60000000' > /dev/null
+  [ "$(cat "$list")" = "$swapped" ] || fail "sluggish first mirror ($sluggish): $(cat "$list")"
+done
+
 # One that doesn't answer at all does too, or answers with an error page.
 for dead in '000 0' '404 9000000' '' '200 fast'; do
   write_list
