@@ -7,14 +7,19 @@ div of its own, so no other block can link it (Ezra, 2026-12-29, on mcs#562;
 gha#3161).
 """
 
+import os
 import re
+import sys
 from typing import Iterator, List, Optional, Sequence, Set, Tuple
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                os.pardir, "check-common"))
+import mdmask  # noqa: E402
 
 COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exm|exr|sol|rem)-(?!source-)")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*[^:\s]")
 DIV_CLOSE_RE = re.compile(r"^:{3,}\s*$")
 CODE_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
-COMMENT_RE = re.compile(r"<!--.*?-->")
 OPT_OUT_RE = re.compile(
     r"<!--\s*check-informal-definitions:\s*(?:allow|ignore)\b.*?-->", re.IGNORECASE)
 
@@ -42,15 +47,17 @@ def _paragraphs(lines: Sequence[str]) -> Iterator[Tuple[bool, List[Tuple[int, st
     """(opted out, [(line number, text)]) of each paragraph of a commentary div."""
     stack: List[bool] = []
     fence = ""
+    in_comment = False
     opted_out = False
     para: List[Tuple[int, str]] = []
     for number, raw in enumerate(lines, start=1):
-        line = raw.strip()
-        code = CODE_FENCE_RE.match(raw)
+        code = None if in_comment else CODE_FENCE_RE.match(raw)
         if fence:
             fence = "" if code and code.group(1).startswith(fence) else fence
             continue
-        boundary = (not line or bool(code) or line.startswith((":::", "#", "|", "$$"))
+        text, in_comment = mdmask.strip_comments(raw, in_comment)
+        line = text.strip()
+        boundary = (not raw.strip() or bool(code) or line.startswith((":::", "#", "|", "$$"))
                     or re.match(r"(?:[-*+]|\d+[.)])\s", line) is not None)
         if boundary and para:
             yield opted_out, para
@@ -70,9 +77,8 @@ def _paragraphs(lines: Sequence[str]) -> Iterator[Tuple[bool, List[Tuple[int, st
         if not any(stack):
             continue
         opted_out = opted_out or bool(OPT_OUT_RE.search(raw))
-        text = COMMENT_RE.sub("", line)
-        if text and not line.startswith(("#", "|", "$$")):
-            para.append((number, text))
+        if line and not line.startswith(("#", "|", "$$")):
+            para.append((number, line))
     if para:
         yield opted_out, para
 

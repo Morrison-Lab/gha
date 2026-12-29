@@ -87,6 +87,11 @@ def test_a_code_block_is_not_read():
     assert rules(div("exm", "```\nit is called *x-ray*\n```")) == []
 
 
+def test_a_comment_over_several_lines_is_not_read():
+    body = "<!-- A set is finite when it is empty,\n:::\nand infinite otherwise. -->\n"
+    assert rules(div("exm", body + "It is sometimes called *finite*.")) == [(7, "term-in-commentary")]
+
+
 def test_a_nested_div_is_read_with_its_parent():
     body = "::: {.callout-note}\nIt is called *memoization*.\n:::"
     assert rules(div("rem", body)) == [(5, "term-in-commentary")]
