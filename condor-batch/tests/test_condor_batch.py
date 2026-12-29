@@ -43,6 +43,11 @@ args="$*"
 [ -z "${STUB_SSH_NO_READER:-}" ] || { exec 2> >(:); sleep 0.3; }
 # A call naming STUB_SSH_DROP_AFTER runs, then its connection drops.
 case " $args " in *" ${STUB_SSH_DROP_AFTER:-none-} "*) eval "$args"; exit 255 ;; esac
+# STUB_LOSE_OUTPUT: the first job's connection drops while its job is submitted,
+# so nothing reads what the remote shell prints.
+if [ -n "${STUB_LOSE_OUTPUT:-}" ] && [ ! -e "$STUB_LOG.lost" ]; then
+  touch "$STUB_LOG.lost"; exec > >(:); sleep 0.3; (eval "$args"); exit 255
+fi
 [ -n "${STUB_DROP:-}${STUB_DROP_IN_SLEEP:-}" ] || eval "exec $args"
 eval "$args"; rc=$?
 [ ! -e "$STUB_LOG.dropped" ] || { rm "$STUB_LOG.dropped"; exit 255; }
@@ -83,6 +88,7 @@ fi
 
 WAIT_STUB = """\
 echo "condor_wait $*" >> "$STUB_LOG"
+[ ! -e .github-token ] || echo token >> "$STUB_LOG.waited"
 [ -z "${STUB_WAIT_SLEEP:-}" ] || sleep "$STUB_WAIT_SLEEP"
 if [ -n "${STUB_DROP:-}" ]; then
   # The head goes down: the remote shell that waits here dies with it.
@@ -236,6 +242,9 @@ def _run(tmp_path: Path, steps: list[str], git_repo: bool = False, **extra_env: 
     if extra_env.pop("STUB_FLOCK_FAIL", ""):
         # A flock that cannot lock at all, as on an NFS root without locking.
         _stub(bin_dir / "flock", 'echo "flock: No locks available" >&2\nexit 1\n')
+    if extra_env.pop("STUB_HOSTNAME_FAIL", ""):
+        # The first command that writes on the head, as on a full disk.
+        _stub(bin_dir / "hostname", "exit 1\n")
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     if git_repo:
@@ -2314,6 +2323,7 @@ def test_no_exit_leaves_the_token_on_the_head(tmp_path):
     cases = {
         "ended abnormally": (70, {}),
         "checkout did not unpack": (70, {"STUB_RV": "74", "CONDOR_OUTPUT": "_site"}),
+        "head disk full": (1, {"STUB_HOSTNAME_FAIL": "1"}),
         "submission failed": (1, {"STUB_SUBMIT_FAIL_FROM": "1"}),
         "resubmission failed": (70, {
             "STUB_SUBMIT_FAIL_FROM": "2", "STUB_HOLD_WAITS": "1", "CONDOR_OUTPUT": "_site",
@@ -2330,6 +2340,15 @@ def test_no_exit_leaves_the_token_on_the_head(tmp_path):
         # The directory is kept, so only an explicit removal takes the token away.
         assert (run_dir / "checkout.tar.gz").exists(), (name, proc.stderr)
         assert not (run_dir / ".github-token").exists(), name
+
+
+def test_a_connection_lost_during_the_submission_keeps_the_token(tmp_path):
+    proc, calls = _run(
+        tmp_path, ["a", "b"], STUB_RV="0", STUB_LOSE_OUTPUT="1", STUB_SUBMIT_ONLY_LOG="1",
+        CONDOR_RECONNECT_MINUTES="1", CONDOR_GITHUB_TOKEN=TOKEN)
+    assert proc.returncode == 0, proc.stderr
+    assert _count(calls, "condor_submit") == 1
+    assert (tmp_path / "calls.log.waited").read_text() == "token\n"
 
 
 def test_the_token_is_sent_last_and_leaves_the_runner_first(tmp_path):

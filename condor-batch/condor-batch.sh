@@ -683,6 +683,8 @@ cd "$dir"
 dir=$PWD
 REMOTE
 IFS= read -r -d '' remote_submit <<'REMOTE' || true
+# A failure before the submission, on a full disk say, keeps the directory.
+trap 'rm -f "$dir/.github-token"' EXIT
 # A default ACL on the root overrides the umask, so set the mode outright: no
 # one else can then reach the logs, which hold the steps' output.
 chmod 700 .
@@ -835,18 +837,24 @@ echo "$$" > .waiter
 # connection dropped, so CONDOR_WAIT_MINUTES counts from the first submission.
 [ "$elapsed" != . ] || elapsed=0
 spent=$elapsed waiting_since=$SECONDS
+# A job in the queue still needs its token when this shell dies with the connection.
+trap - EXIT
 while :; do
   # The first submission fails with condor_submit's own code, as it always has.
   # A resubmission that fails is the cluster's trouble, not a step's.
   # After a dropped connection the job is already in the queue.
   if [ -z "$submitted" ]; then
-    condor_submit .condor.sub | tee .submit.out || {
+    # Written to a file, not through tee: when the connection drops here, tee
+    # fails, and an accepted job would lose its token as if it were refused.
+    condor_submit .condor.sub > .submit.out || {
       submit_rc=$?
       rm -f .github-token
+      cat .submit.out || true
       [ "$attempt" = 1 ] || { echo "condor-batch: resubmitting the job failed" >&2; exit 70; }
       exit "$submit_rc"
     }
     sed -n 's/.*submitted to cluster \([0-9][0-9]*\)\..*/\1/p' .submit.out > .cluster-id
+    cat .submit.out
   fi
   submitted=
   wait_rc=0 wait_args=() waited=0 late=

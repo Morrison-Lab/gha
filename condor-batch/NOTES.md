@@ -27,7 +27,7 @@
   The token travels as an owner-only file that HTCondor transfers with the job, never on a command line.
   The job deletes its copy before the first step.
   The runner deletes its copy once the head has one,
-  and the head deletes its copy when the job ends, when a submission fails, or when the run is cancelled.
+  and the head deletes its copy when the job ends, when it cannot be submitted, or when the run is cancelled.
   A head that stops answering can keep its copy until a later job's sweep.
   The token itself expires when the workflow job ends.
   A step can still read the token from its environment, so pass only a token that can read and not write.
