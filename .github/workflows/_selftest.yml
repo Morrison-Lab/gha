@@ -3967,6 +3967,44 @@ jobs:
             fi
           done
 
+  # setup-r (gha#3169): its unit tests, then a real install through the second
+  # source, with the version service replaced by a port where nothing listens.
+  setup-r-second-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      SETUP_R_LOOKUP_URL: http://127.0.0.1:9
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run the setup-r unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pytest .github/actions/setup-r/tests -q
+      - name: Pick a fast apt mirror
+        run: bash scripts/pick-apt-mirror.sh
+      - name: Set up R while the version service is down
+        id: r
+        uses: ./.github/actions/setup-r
+        with:
+          r-version: '4.5'
+      - name: Assert that this R runs and installs a compiled package
+        shell: bash
+        env:
+          INSTALLED: ${{ steps.r.outputs.installed-r-version }}
+        run: |
+          set -euo pipefail
+          case "$INSTALLED" in 4.5.*) ;; *) echo "::error::installed R '$INSTALLED', expected 4.5.x"; exit 1 ;; esac
+          Rscript -e 'stopifnot(as.character(getRversion()) == Sys.getenv("INSTALLED"))'
+          Rscript -e 'stopifnot(getOption("timeout") == 300)'
+          Rscript -e 'install.packages("jsonlite")' 2>&1 | tee install.log
+          Rscript -e 'stopifnot(startsWith(find.package("jsonlite"), Sys.getenv("R_LIBS_USER")))'
+          grep -qF 'installing *binary* package' install.log || { echo "::error::the package manager did not send a compiled jsonlite"; exit 1; }
+
   # check-equation-renders is brand new, so (like check-phi/quarto-publish above)
   # it isn't at the released tag the reusable workflow pins yet. Exercise the
   # local composite against a fixture with one good page and one page with two
