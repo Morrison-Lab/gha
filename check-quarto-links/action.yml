@@ -4,7 +4,7 @@ description: >-
   root-relative path, to a page (.qmd, .md, .Rmd, .ipynb) that does not
   exist. Quarto does not fail a render over such a link -- it prints
   "WARN: Unable to resolve link target" and publishes the page with a dead
-  link -- and check-links (lychee) reads .qmd as plain text, so it never
+  link -- and check-links has lychee read .qmd as plain text, so it never
   checks a relative link from one. Source level: nothing is rendered, and
   each finding names the source file and line. Include-aware: a link inside
   a file pulled in with {{< include >}} is resolved from the including

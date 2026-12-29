@@ -12,8 +12,10 @@ inputs:
     description: >-
       Arguments/globs passed to lychee (the --config flag is appended
       automatically). If empty, a sensible default glob set is used.
-      Do not pass --format or --output: the action sets both so it can
-      read lychee's JSON report.
+      Do not pass --format, --output, or --preprocess: the action sets the
+      first two to read lychee's JSON report, and the third so that lychee
+      reads a .qmd or .Rmd as plain text. The third also replaces a
+      preprocess setting in the config file.
     default: ''
   fail:
     description: Fail the action when broken links are found.
@@ -99,6 +101,8 @@ runs:
       if: steps.cached.outputs.installed != 'true'
       uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8  # v2.9.0
       with:
+        # The version install-lychee.sh installs by default, not the action's own.
+        lycheeVersion: v0.25.0
         args: --version
         fail: false
         failIfEmpty: false
@@ -123,7 +127,8 @@ runs:
         export PATH="$RUNNER_TEMP/lychee/bin:$PATH"
         source "$GITHUB_ACTION_PATH/../check-common/command_names.sh"
         set +e
-        without_commands eval lychee --format json --output "$LYCHEE_OUT" "$LYCHEE_ARGS"
+        without_commands eval lychee --format json --output "$LYCHEE_OUT" \
+          --preprocess "$GITHUB_ACTION_PATH/quarto-as-plain-text.sh" "$LYCHEE_ARGS"
         echo "exit_code=$?" >> "$GITHUB_OUTPUT"
 
     - name: Decide the link-check verdict

@@ -159,7 +159,7 @@ on:
         type: string
         default: ''
       lychee-args:
-        description: Additional command-line arguments to pass to lychee. Do not pass --format or --output, since check-links sets both to read its JSON report.
+        description: Additional command-line arguments to pass to lychee. Do not pass --format, --output, or --preprocess, since check-links sets them.
         type: string
         default: '--exclude-mail'
       check-quarto-links:

@@ -229,7 +229,7 @@ def cached_untrusted_certificate(key: str, entry: dict, untrusted_urls: set) -> 
     return is_cached_error and entry.get("url") in untrusted_urls
 
 
-# The wordings lychee 0.24.2 gives a connection that was not made or was cut,
+# The wordings lychee 0.25.0 gives a connection that was not made or was cut,
 # from its lychee-lib/src/utils/reqwest.rs. It names the operating system's
 # error by kind in "I/O error (...)" when it has no wording of its own for it.
 # "Permission denied", "Address already in use" and "Request interrupted" are
@@ -281,7 +281,7 @@ def _last_url(entry: dict) -> str:
 def missing_host(entry: dict) -> bool:
     """True for a "Connection failed" entry whose host name does not exist.
 
-    lychee 0.24.2 gives a failed name lookup the same words as a connection
+    lychee 0.25.0 gives a failed name lookup the same words as a connection
     that failed: Rust's lookup error has the kind Uncategorized, and lychee
     keeps "DNS resolution failed" for other kinds (gha#3121).
     """
@@ -324,6 +324,21 @@ def cached_unreachable_host(key: str, entry: dict, unreachable_urls: set) -> boo
     text = (entry.get("status") or {}).get("text") or ""
     is_cached_error = key == "error_map" and text.startswith("Error (cached)")
     return is_cached_error and entry.get("url") in unreachable_urls
+
+
+def quarto_anchor(entry: dict) -> bool:
+    """True for a link whose anchor lychee did not find in a Quarto file.
+
+    lychee 0.25.0 looks for the anchor of a ``page.qmd#fig-1`` link when the
+    config sets ``include_fragments``, but it knows only the ids that Markdown
+    gives, not those of Quarto's divs and figures (gha#3136).
+    ``check-quarto-links`` knows both, and checks them with ``check-fragments``.
+    """
+    text = (entry.get("status") or {}).get("text") or ""
+    if not text.startswith("Cannot find fragment"):
+        return False
+    url = urlsplit(entry.get("url") or "")
+    return url.scheme == "file" and url.path.lower().endswith((".qmd", ".rmd"))
 
 
 def classify(
@@ -460,7 +475,7 @@ def main() -> int:
             report = json.load(fh)
     except (OSError, ValueError) as exc:
         print(f"::error::cannot read lychee's JSON report {report_path!r}: {exc}. "
-              "Remove any --format or --output from lychee-args.")
+              "Remove any --format, --output, or --preprocess from lychee-args.")
         return 2
     try:
         if not isinstance(report, dict):
@@ -476,7 +491,11 @@ def main() -> int:
               "refusing to call the run clean.")
         return 2
 
-    blocking, demoted = classify(listed, _scope(base_ref))
+    links = [row for row in listed if not quarto_anchor(row[2])]
+    if len(links) < len(listed):
+        print(f"Not judged: {len(listed) - len(links)} link(s) to an anchor in a Quarto "
+              "file. Set check-fragments in check-quarto-links to check them.")
+    blocking, demoted = classify(links, _scope(base_ref))
     untrusted_urls = {
         e.get("url") for _, e in demoted if _UNTRUSTED_CERTIFICATE in _describe(e)
     }

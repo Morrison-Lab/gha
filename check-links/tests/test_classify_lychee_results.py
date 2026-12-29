@@ -221,6 +221,30 @@ def test_connection_failed_blocks_under_all(tmp_path):
     assert proc.returncode == 1
 
 
+def anchor(url):
+    """The shape lychee 0.25.0 reports for an anchor it does not find."""
+    return entry(url, None, 1, text="Cannot find fragment")
+
+
+def test_an_anchor_in_a_quarto_file_is_left_to_check_quarto_links(tmp_path):
+    rows = [anchor("file:///r/page.qmd#fig-1"), anchor("file:///r/a.Rmd#def-x")]
+    proc, _ = run(tmp_path, report({"in.md": rows}))
+    assert proc.returncode == 0, proc.stdout
+    assert "0 blocking failure(s), 0 demoted" in proc.stdout
+    assert "Not judged: 2 link(s) to an anchor in a Quarto file." in proc.stdout
+
+
+@pytest.mark.parametrize("bad", [
+    anchor("file:///r/other.md#nope"),
+    anchor("https://live.example/page.qmd#nope"),
+    entry("file:///r/page.qmd", None, 1, text="File not found. Check if file exists"),
+])
+def test_other_local_failures_still_fail(tmp_path, bad):
+    proc, _ = run(tmp_path, report({"in.md": [bad]}))
+    assert proc.returncode == 1, proc.stdout
+    assert "Not judged" not in proc.stdout
+
+
 # lychee 0.24.2's report of a host name that does not exist, 2026-12-28.
 NO_SUCH_HOST = entry(
     "https://no-such-host.example/b", None, 2,
@@ -294,7 +318,7 @@ def test_an_address_with_no_usable_host_does_not_crash(tmp_path, url):
 
 
 # The first two are the wordings of psw runs 52218153142 and 52370931775 on
-# 2026-12-28 (gha#3120); the rest are read from lychee 0.24.2's utils/reqwest.rs.
+# 2026-12-28 (gha#3120); the rest are read from lychee 0.25.0's utils/reqwest.rs.
 UNREACHABLE_WORDINGS = [
     "Connection refused - server may be down or port blocked",
     "Network unreachable. Check internet connection or VPN settings",
@@ -439,7 +463,7 @@ def test_missing_total_is_not_a_pass_under_fail_if_empty(tmp_path):
 def test_unreadable_report_is_an_error(tmp_path):
     proc, _ = run(tmp_path, "| Status | Count |\n", exit_code=2)
     assert proc.returncode == 2
-    assert "Remove any --format or --output" in proc.stdout
+    assert "Remove any --format, --output, or --preprocess" in proc.stdout
 
 
 def test_fail_if_empty(tmp_path):

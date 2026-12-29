@@ -84,7 +84,7 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
 - `check-quarto-links.yml` fails on a relative link from a `.qmd`, `.md`,
   or `.Rmd` source to a page that does not exist.
   Quarto only warns about such a link (`Unable to resolve link target`),
-  and lychee reads a `.qmd` as plain text, so `check-links.yml` never sees it.
+  and `check-links.yml` reads a `.qmd` as plain text, so it never sees the link.
   It reads the sources, so no render is needed, and it resolves a link in an
   included subfile from the page that includes it, as Quarto does.
 - `check-quarto-prose.yml` blocks a pull request that adds an idiom, cliche

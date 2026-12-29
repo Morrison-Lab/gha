@@ -3,9 +3,9 @@
 ## Design
 
   `check-quarto-links/` (Python, gha#960) exists because `check-links` cannot
-  do its job: lychee picks a parser by extension and reads a `.qmd` as plain
-  text, so a relative `[x](renamed.qmd)` is never extracted (lychee 0.24.2,
-  measured 2026-09-28), while Quarto only warns about it.
+  do its job: it has lychee read a `.qmd` as plain text,
+  so a relative `[x](renamed.qmd)` is never extracted,
+  while Quarto only warns about it.
   It is whole-tree like `check-junk-files`, and include-aware:
   a link in a `{{< include >}}`d subfile must resolve from the directory of
   every top-level page that renders it (nested includes resolve from the
