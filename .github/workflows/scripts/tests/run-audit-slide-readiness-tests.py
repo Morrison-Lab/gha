@@ -7,6 +7,7 @@ Cases:
 - the Dependabot updater run is exempt, pending or not (the 2026-10-28 rule)
 - a site-preview run is exempt, and its name matches its workflow's job id
 - a run GitHub left in progress after it ended is judged by its conclusion (gha#2485)
+- the sync-merge run is exempt, and its name matches its workflow's job id
 - a similarly named run is not exempt
 - a caller-named exemption (the slide job itself) is honoured
 - a listing shorter than total_count fails closed, as does an empty one
@@ -126,6 +127,18 @@ expected = [
     for callee in job_ids(callee_file)
 ]
 check("preview names match the workflows' job ids", sorted(readiness.PREVIEW_RUNS), sorted(expected))
+
+check("sync-merge name matches its workflow's job id", job_ids("merge-sync-prs.yml"), [readiness.SYNC_MERGE_RUN])
+check(
+    "the sync-merge run is exempt",
+    audit(green + [run("merge", "in_progress", None)], exempt=readiness.DEFAULT_EXEMPT),
+    0,
+)
+check(
+    "a called workflow's merge job still blocks",
+    audit(green + [run("preview / merge", "in_progress", None)], exempt=readiness.DEFAULT_EXEMPT),
+    1,
+)
 
 check("a short listing fails closed", audit(green, total=len(green) + 1), 2)
 check("no runs fails closed", audit([]), 2)

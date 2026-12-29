@@ -4,7 +4,7 @@
 `slide-major-tag.yml` tags `$GITHUB_SHA`, and the standing tag-slide policy in
 CLAUDE.md sets the readiness bar: every check run on that exact commit is
 green or skipped, none pending.
-Three kinds of run are exempt:
+Four kinds of run are exempt:
 
 - Dependabot updater runs, named `Dependabot`.
   They are not tests of the commit and can stay in progress for a long time
@@ -13,6 +13,9 @@ Three kinds of run are exempt:
 - The two site-preview jobs that `workflow_run` starts.
   GitHub records such a run against main's commit whatever pull request it
   serves, so it says nothing about the commit being tagged (gha#2631).
+- The job of `merge-sync-prs.yml`, which merges pull requests in other
+  repositories. It starts when `selftest` ends, as the automatic slide does,
+  so it held the slide each time `selftest` ended last (gha#3205).
 
 The check fails closed: a listing shorter than the API's `total_count`,
 or one with no runs at all, is an error, not a clean bill.
@@ -38,7 +41,9 @@ PREVIEW_RUNS = (
     "preview-deploy / gate",
     "preview-deploy / deploy",
 )
-DEFAULT_EXEMPT = ("Dependabot", *PREVIEW_RUNS)
+# Exact, so the `merge` job of a called workflow, "<caller> / merge", still counts.
+SYNC_MERGE_RUN = "merge"
+DEFAULT_EXEMPT = ("Dependabot", SYNC_MERGE_RUN, *PREVIEW_RUNS)
 PASSING = ("success", "skipped", "neutral")
 PAGE_SIZE = 100
 

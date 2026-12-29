@@ -55,7 +55,7 @@
   read from the paginated check-runs endpoint rather than `gh pr checks`.
   "Merged work that consumers need" is the motivation, not the gate.
   `slide-major-tag.yml` enforces this bar itself through `audit_slide_readiness.py`,
-  which exempts Dependabot updater runs and the site-preview jobs (neither tests the commit) and the slide job.
+  which exempts Dependabot updater runs, the site-preview jobs, and the sync-merge job (none of them tests the commit), and the slide job.
 
 - **Require that no independent review on the commits being slid is still pending.**
   And no review this session requested or is waiting on for the PRs that
