@@ -1072,7 +1072,7 @@ def test_unresolvable_site_reference_fails(project, sites, capsys, reference, me
     assert message in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("text", ["See @smith:some-key.", "See @smith:def-x.", "me@mcs:def-x"])
+@pytest.mark.parametrize("text", ["See @mcs:some-key.", "See @smith:def-x.", "me@mcs:def-x"])
 def test_citations_and_addresses_are_not_site_references(sites, text):
     assert student_qmd_links.resolve_line(text) == text
 

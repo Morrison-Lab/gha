@@ -1,3 +1,4 @@
+# check-one-function-per-file: allow-multiple
 """Fetch and read the anchor-index.json that a lab notes site publishes."""
 
 import json
