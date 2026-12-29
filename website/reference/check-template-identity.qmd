@@ -21,7 +21,8 @@ A line of a named file is reported when it holds any of these:
 - the template's repository URL, `github.com/<owner>/<name>`;
 - the template's Pages URL, `<owner>.github.io/<name>`;
 - a literal listed in `strings`, such as the template's title;
-- a `site-url:` on github.io, or a `repo-url:` on github.com, that names another repository.
+- a `site-url:` on github.io, or a `repo-url:` on github.com,
+  that names another repository.
 
 The last one catches a renamed repository.
 GitHub redirects its old repository URL, but not its old Pages URL,
