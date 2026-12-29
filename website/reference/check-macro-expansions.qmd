@@ -18,6 +18,8 @@ It also flags one expression that uses two macros which print the same symbol.
 
 ## What it flags
 
+### Math that spells out a macro
+
 The check reads the macros file (`macros-file`,
 default `latex-macros/macros.qmd`) and builds a table of expansions
 from every single-line `\providecommand`, `\newcommand`, `\renewcommand` or `\def`
@@ -84,7 +86,7 @@ and `\tp{X} W X` as `\qform`.
   Another index, as in `\matr{W}^{(1)}`, may name a layer or a class,
   so `\iterpoint` is not suggested for it.
 
-## Two macros that print one symbol
+### Two macros that print one symbol
 
 A theorem on a probability page read "Pr(ε ≤ ε)"
 ([gha#3128](https://github.com/Morrison-Lab/gha/issues/3128)).
