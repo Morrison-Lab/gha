@@ -75,7 +75,7 @@ def check(workflow: str, action: str) -> list[str]:
     want(all("Rscript .gha-pkgdown/" in line for line in batch["with"]["steps"].splitlines()),
          "a cluster step does not run a script from the checkout")
     for step in steps:
-        if "r-lib/actions" in step.get("uses", ""):
+        if any(name in step.get("uses", "") for name in ("r-lib/actions", "/actions/setup-r@")):
             want(step.get("if") == "inputs.cluster-build != 'true'",
                  f"{step['name']} would run on the cluster's runner")
     return problems
