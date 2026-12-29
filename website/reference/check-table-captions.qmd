@@ -4,7 +4,7 @@ title: "check-table-captions.yml"
 
 Diff-scoped check that every table has a numbered caption.
 The rule is in psw,
-["Captions are captions, not headings"](https://morrison-lab.github.io/psw/chapters/paper-organization.html#captions-are-captions-not-headings).
+["Captions are captions, not headings"](https://morrison-lab.github.io/psw/chapters/figures-and-tables.html#captions-are-captions-not-headings).
 Two bare tables once reached a practice midterm,
 because nothing looked for a caption
 ([gha#1948](https://github.com/Morrison-Lab/gha/issues/1948)).

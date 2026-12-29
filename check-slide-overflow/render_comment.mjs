@@ -38,7 +38,7 @@ export function renderComment({ findings: all = [], errors = [], partial = [], s
         : `**Slide overflow:** ${findings.length} slide(s) run past the bottom of the screen `,
     );
     lines[lines.length - 1] +=
-      '([psw: fit each slide on one screen](https://morrison-lab.github.io/psw/chapters/teaching.html#structure-slides-for-the-reader)).';
+      '([psw: fit each slide on one screen](https://morrison-lab.github.io/psw/chapters/teaching-layout.html#structure-slides-for-the-reader)).';
     lines.push(
       'Put a `{{< slidebreak >}}` between two blocks of each slide, or split its tallest box.',
       '',

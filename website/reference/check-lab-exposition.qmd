@@ -6,7 +6,7 @@ Diff-scoped, blocking check that flags expository content added to a lab page.
 A lab applies what the exposition pages teach,
 and introduces no new definitions or results
 (Ezra, 2026-11-19; psw's rule
-[Keep expository content out of labs](https://morrison-lab.github.io/psw/chapters/teaching.html#keep-expository-content-out-of-labs)).
+[Keep expository content out of labs](https://morrison-lab.github.io/psw/chapters/teaching-code.html#keep-expository-content-out-of-labs)).
 
 A lab page is a tracked file that the `pages` pathspecs match
 (default `*-lab.qmd`).

@@ -119,7 +119,7 @@ so it lists "Missing completely at random and missing at random" as strong.
 Put `<!-- check-and-in-titles: allow: <reason> -->` on a title's line
 to leave it out of this list and keep the other rules on it.
 
-[and-rule]: https://morrison-lab.github.io/psw/chapters/paper-organization.html#and-in-headings
+[and-rule]: https://morrison-lab.github.io/psw/chapters/organizing-a-document.html#and-in-headings
 
 ## Titles read
 
