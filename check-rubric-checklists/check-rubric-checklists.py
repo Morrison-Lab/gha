@@ -215,8 +215,9 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):
                 continue
+            # Losing its indent can cut a rubric off from its checklist (gha#3175).
             wanted[rel] = {n for n, text in numbered.items()
-                           if text.strip() and text not in deleted}
+                           if text.strip() and not deleted.at_same_indent(text)}
 
     findings: List[Tuple[str, int]] = []
     files = rubrics = 0

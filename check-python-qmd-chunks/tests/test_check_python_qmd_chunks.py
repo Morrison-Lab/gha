@@ -90,6 +90,16 @@ def test_only_added_lines_are_reported(repo):
     assert re.findall(r"file=(.*),line=(\d+)", out) == [("\u00e9t\u00e9 two.qmd", "14")]
 
 
+def test_a_line_that_lost_its_indent_is_judged(repo):
+    page = "```{python}\ndef f(x):\n    y = x\n    return y\n\n\nf(1)\n```\n"
+    write(repo, page)
+    git(repo, "commit", "-qm", "page")
+    write(repo, page.replace("    return y", "return y"))
+    git(repo, "commit", "-qm", "dedent")
+    code, out = run(repo, BASE_REF="HEAD~1")
+    assert code == 1 and "F706" in out
+
+
 def test_a_moved_line_is_not_new(repo):
     write(repo, BAD)
     git(repo, "commit", "-qm", "page")

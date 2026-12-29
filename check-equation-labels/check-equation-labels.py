@@ -207,8 +207,10 @@ def run_check(base_ref: str, globs: List[str], ignores: list,
         # so the moved-line test would let a removed label through. When the
         # diff deletes a labeled line that it does not add back, the label was
         # removed rather than moved, and added closing lines count as new.
-        added_texts = {t for numbered in added.values() for t in numbered.values()}
-        label_removed = any(LABELED_CLOSER_RE.search(t) and t not in added_texts
+        # Indentation is ignored: a label that leaves a list item keeps its
+        # equation (gha#3175).
+        added_texts = {t.strip() for numbered in added.values() for t in numbered.values()}
+        label_removed = any(LABELED_CLOSER_RE.search(t) and t.strip() not in added_texts
                             for t in _deleted_lines(diff))
         for rel, numbered in added.items():
             if diffscope.ignored(rel, ignores):

@@ -282,10 +282,10 @@ def linked_lines(diff: str) -> Dict[str, Set[int]]:
     added, deleted = diffscope.parse_diff(diff)
     before: Dict[str, int] = {}
     for text in deleted:
-        bare = diffscope.strip_links(text)
+        bare = diffscope.strip_links(text).lstrip()
         before[bare] = max(link_count(text), before.get(bare, 0))
     return {path: {n for n, text in lines.items()
-                   if link_count(text) > before.get(diffscope.strip_links(text), 0)}
+                   if link_count(text) > before.get(diffscope.strip_links(text).lstrip(), 0)}
             for path, lines in added.items()}
 
 

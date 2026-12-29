@@ -216,6 +216,15 @@ def test_moving_an_unlabeled_equation_does_not_flag_it(repo):
     assert _run("HEAD").findings == []
 
 
+def test_equations_that_leave_a_list_item_are_not_flagged(repo):
+    labeled, unlabeled = "$$\na = b\n$$ {#eq-a}\n", "$$\nc = d\n$$\n"
+    indented = "".join(f"  {line}\n" for line in (labeled + unlabeled).splitlines())
+    _commit(repo, "a.qmd", "- Item.\n\n" + indented)
+    _write(repo, "a.qmd", "- Item.\n")
+    _write(repo, "b.qmd", labeled + "\n" + unlabeled)
+    assert _run("HEAD").findings == []
+
+
 def test_changing_a_link_to_an_equation_does_not_flag_a_moved_one(repo):
     link = "See [the score](one.qmd#eq-score).\n"
     _commit(repo, "a.qmd", link + "\n" + UNLABELED)

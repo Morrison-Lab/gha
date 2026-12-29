@@ -133,7 +133,13 @@ def wanted_lines(base_ref: str, whole_tree: bool, globs: List[str]
         return None
     diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
                               base.strip(), "--", *globs])
-    return None if diff is None else dict(diffscope.new_lines(diff))
+    if diff is None:
+        return None
+    # The indent is part of Python's syntax, so a line that lost it is judged,
+    # a whole chunk that leaves a list item included (gha#3175).
+    added, deleted = diffscope.parse_diff(diff)
+    return {path: {n for n, text in numbered.items() if text.strip() and not deleted.at_same_indent(text)}
+            for path, numbered in added.items()}
 
 
 def main() -> int:

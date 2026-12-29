@@ -15,9 +15,11 @@
   entirely rather than falling back to a whole-tree scan when the diff can't
   be computed, since a whole-tree scan here would reflag a corpus's
   pre-existing long-line drift, which is exactly what the diff-scoping
-  exists to avoid; since gha#684 an added line whose exact text was also
+  exists to avoid; since gha#684 an added line whose text was also
   deleted in the same diff is exempted as moved-not-new, so a file split
   does not reflag relocated content either).
+  The comparison leaves out the indent, a larger one included,
+  since the indent changes nothing about how many sentences a line packs (gha#3175).
 
 ## Tests
 

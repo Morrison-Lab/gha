@@ -47,6 +47,26 @@ STANDS = {
     "check-restated-results": ("RR", SOLUTION.format(ask="Derive the [mean](a.qmd#x).", answer="$$\nx = 1\n$$")),
 }
 EVERY = {**SAYS, **STANDS}
+NOTE = "::: {{#def-a}}\n\n#### The {title}\n\nA sum.\n\n:::\n"
+# A check that passes a sample when it only leaves a list item.
+LEAVES_A_LIST = {
+    **SAYS,
+    "check-heading-titles": ("HTT", NOTE.format(title="[mean](a.qmd#x)")),
+    "check-notes-name-links": ("CNL", "- One.\n\n  See the DATA 471 notes.\n"),
+    "check-new-line-breaks": ("NLB", "- One.\n\n  One sentence is here. Another one follows it.\n"),
+}
+# check: (environment prefix, a page with no fault, that page after some lines lost their indent)
+DEDENT_IS_THE_FAULT = {
+    "check-tree-lists": ("TLS", "::: {#exm-t}\nA parse tree:\n\n  - r\n  - a\n    - b\n:::\n",
+                         "::: {#exm-t}\nA parse tree:\n\n- r\n  - a\n    - b\n:::\n"),
+    "check-stub-sections": ("CSS", "- I\n\n  ## Means\n\n  Means moved to [Means](m.qmd).\n",
+                            "- I\n\n## Means\n\nMeans moved to [Means](m.qmd).\n"),
+    "check-note-sheet-rows": ("NSR", "- [Mean](a.qmd#x): $m$\n  This is the usual average.\n",
+                              "- [Mean](a.qmd#x): $m$\n\nThis is the usual average.\n"),
+    "check-rubric-checklists": ("RCL", "- Part.\n\n  Grading (4 points):\n\n  One item per criterion.\n\n  - [ ] 4 points: slope\n",
+                                "- Part.\n\nGrading (4 points):\n\nOne item per criterion.\n\n- [ ] 4 points: slope\n"),
+}
+PREFIX = {check: row[0] for check, row in {**LEAVES_A_LIST, **DEDENT_IS_THE_FAULT, **EVERY}.items()}
 
 
 def git(repo: Path, *args: str) -> None:
@@ -63,7 +83,7 @@ def flags(repo: Path, check: str, before: dict[str, str], after: dict[str, str],
             (repo / name).write_text(f'---\ntitle: "T"\n---\n\n{text}')
         git(repo, "add", "-A")
         git(repo, "commit", "-q", "-m", "x")
-    prefix = EVERY[check][0]
+    prefix = PREFIX[check]
     env = {"PATH": os.environ["PATH"], f"{prefix}_BASE_REF": "HEAD^1", f"{prefix}_FAIL": "true",
            "INFORMAL_DEFS_DIFF_SCOPED": "true", **(settings or {})}
     result = subprocess.run([sys.executable, str(ROOT / check / f"{check}.py")], cwd=repo, env=env,
@@ -87,6 +107,46 @@ def test_a_sample_moved_to_another_page(tmp_path: Path, check: str) -> None:
     sample = EVERY[check][1]
     moved = flags(tmp_path, check, {OLD: sample, NEW: PLAIN}, {OLD: PLAIN, NEW: sample})
     assert moved == (check in STANDS)
+
+
+DEDENT = """\
+diff --git a/a.qmd b/a.qmd
+--- a/a.qmd
++++ b/a.qmd
+@@ -1,3 +1,4 @@
+-  see [x](a.qmd#x)
+-  plain
+-- item
++see [x](b.qmd#x)
++see x
++plain
++  - item
+"""
+
+
+def test_a_dedented_line_is_placed_and_not_new() -> None:
+    # Line 2 lost its link, and line 4 gained an indent.
+    assert diffscope.new_lines(DEDENT) == {"a.qmd": {2, 4}}
+    assert diffscope.placed_lines(DEDENT) == {"a.qmd": {1, 2, 3, 4}}
+
+
+ITEM = "- An item:\n\n"
+
+
+@pytest.mark.parametrize("check", LEAVES_A_LIST)
+@pytest.mark.parametrize("moved", [True, False])
+def test_a_sample_that_leaves_a_list_item(tmp_path: Path, check: str, moved: bool) -> None:
+    sample = LEAVES_A_LIST[check][1]
+    indented = "".join("  " + line if line.strip() else line for line in sample.splitlines(keepends=True))
+    old = ITEM + (indented if moved else "")
+    assert flags(tmp_path, check, {OLD: old, NEW: PLAIN}, {OLD: ITEM, NEW: sample},
+                 {"NLB_GLOBS": "*.qmd"}) != moved
+
+
+@pytest.mark.parametrize("check", DEDENT_IS_THE_FAULT)
+def test_a_dedent_that_brings_in_a_fault_is_flagged(tmp_path: Path, check: str) -> None:
+    _, before, after = DEDENT_IS_THE_FAULT[check]
+    assert flags(tmp_path, check, {OLD: before}, {OLD: after}, {"NSR_GLOBS": "*.qmd"})
 
 
 @pytest.mark.parametrize("check", [c for c, (_, sample) in EVERY.items() if "a.qmd#x" in sample])

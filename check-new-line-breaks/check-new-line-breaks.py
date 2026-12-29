@@ -1471,8 +1471,8 @@ def _added_line_numbers(
     are present.
 
     The deleted-contents set feeds the moved-content exemption (gha#684): an
-    added line whose exact text was also deleted somewhere in the same diff is
-    relocated content rather than new writing. Collecting it here costs no
+    added line whose text, up to its indent, was also deleted somewhere in the
+    same diff is relocated content rather than new writing. Collecting it here costs no
     extra git call, and keying the exemption on the diff's own deletions --
     rather than on membership anywhere in the base tree -- is what stops a
     genuinely new line that happens to duplicate untouched base content from
@@ -1537,7 +1537,7 @@ def _added_line_numbers(
             continue
         if raw.startswith("-"):
             if not old_ignored:
-                deleted[raw[1:]] += 1
+                deleted[raw[1:].lstrip()] += 1
             continue
         if raw.startswith("+"):
             if cur_path is not None:
@@ -1669,7 +1669,7 @@ def find_violations(
             if reason is not None:
                 preview = content if len(content) <= 80 else content[:77] + "..."
                 # Moved-content exemption (gha#684): an added line whose
-                # exact text was also deleted somewhere in this same diff is
+                # text was also deleted somewhere in this same diff is
                 # relocated rather than new, so it keeps whatever
                 # grandfathering it had. Keyed on the diff's own deletions,
                 # never on mere membership in the base tree, so a new line
@@ -1679,8 +1679,10 @@ def find_violations(
                 # exempting an identical addition in another is exactly what
                 # a split looks like, and even in the coincidental case the
                 # corpus's count of violating lines does not increase.
-                if deleted_contents[raw] > 0:
-                    deleted_contents[raw] -= 1
+                # The indent is left out: a list item that becomes a section
+                # loses it, and packs no more sentences than before (gha#3175).
+                if deleted_contents[raw.lstrip()] > 0:
+                    deleted_contents[raw.lstrip()] -= 1
                     exempted_moves += 1
                     continue
                 violations.append(Violation(rel_path, line_no, preview, reason))
