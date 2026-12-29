@@ -22,5 +22,5 @@
   On 2026-12-29, over the whole of lads, all 20 suggestions were matrix entries in a file that names `\matr{D}`.
   Over the whole of rme, all 21 were event counts in a file that does not.
   `\genent`, `\genentb`, and `\genentc` have no such rule.
-  Over lads, pds, mcs, mds, rme, lds, and psw, the rule would have removed 58 correct or arguable suggestions to stop two wrong ones.
+  Over lads, pds, mcs, mds, rme, lds, and psw, the rule would have removed 60 suggestions, most of them real matrix entries.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow: <reason> -->`) first.

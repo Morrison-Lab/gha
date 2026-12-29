@@ -417,8 +417,14 @@ def _script_pairs(body: str) -> Tuple[Tuple[str, str], ...]:
     return tuple(pairs)
 
 
-# A script that holds one macro and its arguments, and nothing else.
-ONE_CALL_RE = re.compile(r"\s*\\[A-Za-z]+(?:\s*\{(?:[^{}]|\{[^{}]*\})*\})+\s*")
+def _is_one_call(script: str) -> bool:
+    """Whether a script is one macro with its braced arguments, and nothing else."""
+    m = re.match(r"\s*\\[A-Za-z]+\s*(?=\{)", script)
+    at = m.end() if m else 0
+    while script[at:at + 1] == "{":
+        at = _group_end(script, at) + 1
+        at += len(script[at:]) - len(script[at:].lstrip())
+    return m is not None and at >= len(script)
 
 
 def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool:
@@ -433,7 +439,7 @@ def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool
         end = _group_end(math, script.end() - 1)
         if (m.start() <= script.start() and script.end() <= m.start(first)
                 and m.end(last) <= end):
-            return not ONE_CALL_RE.fullmatch(math[script.end():end])
+            return not _is_one_call(math[script.end():end])
     return False
 
 

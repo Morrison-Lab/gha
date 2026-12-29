@@ -484,6 +484,7 @@ def indexed(tmp_path):
     r"x_{b_k c_k}", r"\operatorname{err}_i, j",
     # one index: a macro with its argument (gha#3211)
     r"b_{\assignf{x}}", r"b_{ \assignf {\vecf{x}} }", r"b_{\assignf{x}{y}}",
+    r"b_{\assignf{\vecf{\tilde{x}}}}",
 ])
 def test_a_product_of_subscripted_letters_is_not_one_entry(indexed, math):
     assert cme.expansion_hits(math, indexed) == []
@@ -496,6 +497,7 @@ def test_a_product_of_subscripted_letters_is_not_one_entry(indexed, math):
     (r"b_{i {j}}", "genentb"),
     # one of the two indices is a macro with its argument
     (r"b_{\assignf{x} j}", "genentb"), (r"b_{j \assignf{x}}", "genentb"),
+    (r"b_{{i}{j}}", "genentb"),
     (r"\operatorname{err}_{1, 2}", "errf"),
 ])
 def test_two_indices_in_one_script_are_still_reported(indexed, math, name):
