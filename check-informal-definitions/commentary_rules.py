@@ -4,8 +4,10 @@
 An example, an exercise, a solution, and a remark apply or comment on what a
 definition or a result says. A term named there, or a rule stated there, has no
 div of its own, so no other block can link it (Ezra, 2026-12-29, on mcs#562;
-gha#3161). A theorem, lemma, corollary, or proposition may state a rule, but a new
-term in one has the same problem.
+gha#3161). An exercise that asks for a rule, and the solution that derives it, may
+state the rule, because the definition or result that holds it comes next. A
+theorem, lemma, corollary, or proposition may state a rule, but a new term in one
+has the same problem.
 """
 
 import itertools
@@ -18,7 +20,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import mdmask  # noqa: E402
 
-COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exm|exr|sol|rem)-(?!source-)")
+COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exm|rem)-(?!source-)")
+EXERCISE_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exr|sol)-(?!source-)")
 RESULT_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:thm|lem|cor|prp)-")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*[^:\s]")
 DIV_CLOSE_RE = re.compile(r"^:{3,}\s*$")
@@ -57,9 +60,11 @@ RULE_RE = re.compile(
 
 
 def _div_kind(line: str) -> str:
-    """"commentary", "result", or "" for any other div."""
+    """"commentary", "exercise", "result", or "" for any other div."""
     if COMMENTARY_DIV_RE.match(line):
         return "commentary"
+    if EXERCISE_DIV_RE.match(line):
+        return "exercise"
     return "result" if RESULT_DIV_RE.match(line) else ""
 
 
@@ -129,8 +134,9 @@ def find_commentary_rules(
             term = match.group("term")
             if kind == "result" and RESULT_NAME_RE.search(term):
                 continue
-            found.append((line_at(match.start("term")), f"term-in-{kind}", term))
-        if kind == "result":
+            rule = "term-in-result" if kind == "result" else "term-in-commentary"
+            found.append((line_at(match.start("term")), rule, term))
+        if kind != "commentary":
             continue
         start = 0
         for sentence in SENTENCE_RE.split(text):

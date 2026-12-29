@@ -94,6 +94,19 @@ def test_exactly_when_is_a_rule():
     assert rules(div("exm", body)) == [(4, "rule-in-commentary")]
 
 
+RULE_BODY = "Any set is small if it is empty, and big otherwise."
+
+
+@pytest.mark.parametrize("kind", ["exm", "rem"])
+def test_an_example_or_remark_states_no_rule(kind):
+    assert rules(div(kind, RULE_BODY)) == [(4, "rule-in-commentary")]
+
+
+@pytest.mark.parametrize("kind", ["exr", "sol"])
+def test_an_exercise_or_solution_may_lead_up_to_a_rule(kind):
+    assert rules(div(kind, RULE_BODY)) == []
+
+
 def test_the_rule_may_follow_another_sentence_on_its_line():
     assert rules(div("rem", "Look. Any set is small if it is empty, and big otherwise.")) == [
         (4, "rule-in-commentary")]

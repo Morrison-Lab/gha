@@ -78,6 +78,9 @@ and escape cross-repository consistency audits.
   ([gha#3161](https://github.com/Morrison-Lab/gha/issues/3161)).
   Give the term or the rule its own definition or result div,
   and link that div from the example or remark.
+  A rule in an exercise or its solution is not flagged,
+  since the pair may lead up to the definition or result
+  that states the rule.
   A linked term is not flagged,
   nor is a rule about one named object
   ("This implication is false when ...").

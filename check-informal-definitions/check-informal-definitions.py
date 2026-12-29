@@ -34,8 +34,9 @@ This check flags:
    (gha#3010).
 8. A new term ("is sometimes called *vacuously true*", `term-in-commentary`) or
    a general rule ("An implication is false when ..., and true otherwise",
-   `rule-in-commentary`) inside an example, exercise, solution, or remark div,
-   and a new term inside a theorem, lemma, corollary, or proposition
+   `rule-in-commentary`) inside an example or remark div, a new term inside an
+   exercise or solution div (`term-in-commentary`, since the pair may lead up to a
+   rule), and a new term inside a theorem, lemma, corollary, or proposition
    (`term-in-result`) (gha#3161). See `commentary_rules.py`.
 
 Opt-out directives:
@@ -857,7 +858,7 @@ COMMENTARY_ADVICE = {
         "term its own ::: {{#def-...}} div before the result, and link it here."
     ),
     "rule-in-commentary": (
-        "An example, exercise, solution, or remark states a general rule about '{0}'. "
+        "An example or remark states a general rule about '{0}'. "
         "Move the rule into its own definition or result div, and link it here."
     ),
 }
