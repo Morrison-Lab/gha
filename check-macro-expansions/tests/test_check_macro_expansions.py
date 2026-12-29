@@ -482,6 +482,9 @@ def indexed(tmp_path):
 @pytest.mark.parametrize("math", [
     r"b_k c_k", r"b_{k} c_k", r"b_{k} c_{k}", r"\frac{a_k d_k}{b_k c_k}",
     r"x_{b_k c_k}", r"\operatorname{err}_i, j",
+    # one index: a macro with its argument (gha#3211)
+    r"b_{\assignf{x}}", r"b_{ \assignf {\vecf{x}} }", r"b_{\assignf{x}{y}}",
+    r"b_{\assignf{\vecf{\tilde{x}}}}",
 ])
 def test_a_product_of_subscripted_letters_is_not_one_entry(indexed, math):
     assert cme.expansion_hits(math, indexed) == []
@@ -490,6 +493,11 @@ def test_a_product_of_subscripted_letters_is_not_one_entry(indexed, math):
 @pytest.mark.parametrize(("math", "name"), [
     (r"b_{i j}", "genentb"), (r"b_{ij}", "genentb"), (r"b_{ {i} {j} }", "genentb"),
     (r"x_{b_{i j}}", "genentb"), (r"c_k b_{k_1 j}", "genentb"),
+    (r"b_{\rowidx \colidx}", "genentb"), (r"b_{{\rowidx}{\colidx}}", "genentb"),
+    (r"b_{i {j}}", "genentb"),
+    # one of the two indices is a macro with its argument
+    (r"b_{\assignf{x} j}", "genentb"), (r"b_{j \assignf{x}}", "genentb"),
+    (r"b_{{i}{j}}", "genentb"),
     (r"\operatorname{err}_{1, 2}", "errf"),
 ])
 def test_two_indices_in_one_script_are_still_reported(indexed, math, name):
@@ -501,6 +509,90 @@ def test_an_index_used_before_the_script_does_not_hide_the_match(tmp_path):
     path.write_text("\\providecommand{\\again}[2]{{#1 b_{#1 #2}}}\n")
     hits = cme.expansion_hits(r"i b_{i j}", load(path, set()))
     assert [names for names, _ in hits] == [("again",)]
+
+
+# -- \genentd, in a file that names its matrix (gha#3211) --------------------
+
+ENTRY_MACROS = (
+    "\\providecommand{\\genent}[2]{{a_{#1 #2}}}\n"
+    "\\providecommand{\\genentb}[2]{{b_{#1 #2}}}\n"
+    "\\providecommand{\\genentd}[2]{{d_{#1 #2}}}\n"
+    "\\def\\genmatd{\\matr{D}}\n"
+    "\\def\\svdmid{\\matr{D}}\n"
+    "\\def\\middle{\\svdmid}\n"
+    "\\def\\dirmatrix{\\matr{E}}\n"
+)
+
+
+def entries(tmp_path, page, extra=""):
+    """The macros that a page's lines are told to use, by line number."""
+    path = tmp_path / "entries.qmd"
+    path.write_text(ENTRY_MACROS + extra)
+    bodies = cme.load_bodies(str(path))
+    lines = page.splitlines()
+    table = cme.for_file(cme.load_expansions(bodies, set()), lines,
+                         cme.matrix_patterns(bodies))
+    return [(f.line, f.names) for f in cme.scan_file(lines, table)[0]]
+
+
+@pytest.mark.parametrize("page", [
+    # the log-rank test's event counts, as rme writes them
+    r"Let $d_{gi}$ be the number of events in group $g$ at time $t_i$.",
+    # another matrix, a letter that is no matrix, a longer macro name
+    "$\\matr{A}$\n$d_{ij}$", "$D$\n$d_{ij}$", "$\\svdmidx$\n$d_{ij}$",
+    "$\\matr{Dx}$\n$d_{ij}$", "$\\dirmatrix$\n$d_{ij}$",
+    # named outside math
+    "<!-- $\\matr{D}$ -->\n$d_{ij}$", "`$\\matr{D}$`\n$d_{ij}$", "\\matr{D}\n$d_{ij}$",
+])
+def test_two_indices_are_no_matrix_entry_without_the_matrix(tmp_path, page):
+    assert entries(tmp_path, page) == []
+
+
+@pytest.mark.parametrize(("page", "expected"), [
+    ("$\\matr{D}$\n$d_{ij}$", [(2, ("genentd",))]),
+    ("$\\matr{ D }$\n$d_{ij}$", [(2, ("genentd",))]),
+    ("$\\genmatd$\n$d_{ij}$", [(2, ("genentd",))]),
+    # another macro for the same matrix, one step or two away
+    ("$\\svdmid$\n$d_{ij}$", [(2, ("genentd",))]),
+    ("$\\middle$\n$d_{ij}$", [(2, ("genentd",))]),
+    # named after the entry, and inside a display
+    ("$d_{ij}$\n\n$$\n\\inv{\\matr{D}}\n$$", [(1, ("genentd",))]),
+    # the other entry macros need no named matrix
+    ("$a_{ij} + b_{ij} + d_{ij}$", [(1, ("genent",)), (1, ("genentb",))]),
+])
+def test_a_matrix_entry_is_suggested_where_the_matrix_is_named(tmp_path, page, expected):
+    assert entries(tmp_path, page) == expected
+
+
+def test_another_macro_with_the_form_of_an_entry_is_still_suggested(tmp_path):
+    extra = "\\providecommand{\\nevents}[2]{{d_{#1 #2}}}\n"
+    assert entries(tmp_path, "$d_{gi}$", extra) == [(1, ("nevents",))]
+    assert entries(tmp_path, "$\\matr{D} d_{gi}$", extra) == [(1, ("genentd", "nevents"))]
+
+
+def test_no_suggestion_when_the_macros_file_defines_no_matrix(tmp_path):
+    path = tmp_path / "entries.qmd"
+    path.write_text("\\providecommand{\\genentd}[2]{{d_{#1 #2}}}\n")
+    bodies = cme.load_bodies(str(path))
+    table = cme.for_file(cme.load_expansions(bodies, set()), ["$\\matr{D}$"],
+                         cme.matrix_patterns(bodies))
+    assert table == []
+
+
+def test_a_run_reads_the_whole_file_for_the_matrix(repo, tmp_path):
+    """The matrix may be named on a line that the pull request does not change."""
+    macros = tmp_path / "entries.txt"
+    macros.write_text(ENTRY_MACROS)
+    old = tmp_path / "old.qmd"
+    old.write_text("$\\matr{D}$\n")
+    _git(tmp_path, "commit", "-q", "-am", "name the matrix")
+    _git(tmp_path, "branch", "-f", "main")
+    old.write_text("$\\matr{D}$\n$d_{ij}$\n")
+    (tmp_path / "new.qmd").write_text("$d_{gi}$\n")
+    _git(tmp_path, "commit", "-q", "-am", "entry and count")
+    report = cme.run_check("main", ["*.qmd"], [], cme.load_bodies(str(macros)), set(), False)
+    assert [(rel, f.line, f.names) for rel, f in report.findings] == [
+        ("old.qmd", 2, ("genentd",))]
 
 
 # -- two macros that print one symbol (gha#3128) -----------------------------

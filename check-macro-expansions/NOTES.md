@@ -17,4 +17,10 @@
   `complement_hits` reports `\devof` with a first argument of `1` alone.
   On 2026-12-29, rme and lds used other numbers as observed values, as in `\devof{40}{...}` for an age minus the mean age, so those pass.
   Of the 68 calls with a `1` there, three in rme's Cox and exponential regression examples subtract from an observed covariate value of 1, and need the `allow` comment when a pull request edits them.
+  `\genentd` is suggested only in a file whose math names its matrix, `\matr{D}` (gha#3211).
+  `for_file` drops the macro from the table for a file that does not.
+  On 2026-12-29, over the whole of lads, all 20 suggestions were matrix entries in a file that names `\matr{D}`.
+  Over the whole of rme, all 21 were event counts in a file that does not.
+  `\genent`, `\genentb`, and `\genentc` have no such rule.
+  Over lads, pds, mcs, mds, rme, lds, and psw, the rule would have removed 60 suggestions, most of them real matrix entries.
   Measure a repository with `whole-tree: true` before turning `fail` on, and fix or mark the existing hits (`<!-- check-macro-expansions: allow: <reason> -->`) first.

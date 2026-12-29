@@ -39,6 +39,8 @@ and `\tp{X} W X` as `\qform`.
   so `\sum_{ i = 1 }^{ n }` matches too.
   The braces of a script that holds two arguments are the exception:
   `b_{i j}` matches a body `b_{#1 #2}`, and the product `b_i c_j` does not.
+  A script that is one macro with its argument in braces holds one index,
+  so `c_{\clusterassignf{x}}` does not match `c_{#1 #2}`.
 - Several macros with one expansion are reported together
   (`\sumin or \sumto`).
   When matches overlap, the longest one is reported.
@@ -86,6 +88,13 @@ and `\tp{X} W X` as `\qform`.
   one of the iteration indices `t` and `\iter`.
   Another index, as in `\matr{W}^{(1)}`, may name a layer or a class,
   so `\iterpoint` is not suggested for it.
+- `\genentd`, for a matrix entry `d_{ij}`,
+  is suggested only in a source file whose math names the matrix:
+  `\matr{D}`, or a macro without arguments that is defined as it,
+  such as `\genmatd`.
+  In another file, `d` with two indices is often something else,
+  such as the number of events `d_{gi}` in a log-rank test
+  ([gha#3211](https://github.com/Morrison-Lab/gha/issues/3211)).
 
 ### Two macros that print one symbol
 
@@ -166,6 +175,13 @@ and how many macros it read.
 - Two macros that take arguments and print the same symbol are not compared.
 - An iterate with another index, such as `\vcoef^{(0)}` or `\vcoef^{(k)}`, is missed,
   because the index alone does not tell a step from a layer.
+- An entry whose two indices share one font command,
+  such as `a_{\mathit{i j}}`, is missed.
+- An entry `d_{ij}` is missed
+  when its own source file never names the matrix in math.
+  The check does not read the files that include it or that it includes.
+- An event count `d_{gi}` is still reported
+  in a source file that names a matrix `\matr{D}`.
 - A product with a two-argument macro as a factor,
   such as `\tp{\vx} \frac{\vy}{2}`, is missed.
 - The table cannot tell whether a hit is the concept the macro names.
