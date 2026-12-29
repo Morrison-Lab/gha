@@ -2323,6 +2323,7 @@ def test_no_exit_leaves_the_token_on_the_head(tmp_path):
     cases = {
         "ended abnormally": (70, {}),
         "checkout did not unpack": (70, {"STUB_RV": "74", "CONDOR_OUTPUT": "_site"}),
+        "record not written": (1, {"CONDOR_STATE_DIR": "/dev/null/state"}),
         "head disk full": (1, {"STUB_HOSTNAME_FAIL": "1"}),
         "submission failed": (1, {"STUB_SUBMIT_FAIL_FROM": "1"}),
         "resubmission failed": (70, {

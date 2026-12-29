@@ -614,13 +614,11 @@ stall_secs="${CONDOR_STALL_SECONDS:-300}"
 send=(rsync -a "--timeout=$stall_secs" "${private[@]}" -e "ssh ${ssh_opts[*]}")
 hung="stalled for ${stall_secs}s; the head's disk may be hung"
 copied=0
-# The token goes last, so a failed copy of the others leaves none on the head.
 for attempt in 1 2; do
   copy_rc=0
   "${send[@]}" --mkpath "$pack_dir/checkout.tar.gz" "$head_host:$root/$run/checkout.tar.gz" &&
     "${send[@]}" --mkpath "$steps" "$head_host:$root/$run/.condor-steps" &&
-    { [ -z "$image_file" ] || "${send[@]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; } &&
-    { [ -z "$token_file" ] || "${send[@]}" "$token_file" "$head_host:$root/$run/.github-token"; } || copy_rc=$?
+    { [ -z "$image_file" ] || "${send[@]}" "$image_file" "$head_host:$root/$run/$(basename "$image_file")"; } || copy_rc=$?
   if [ "$copy_rc" = 0 ]; then
     copied=1
     break
@@ -638,8 +636,6 @@ for attempt in 1 2; do
   case "$sweep_rc" in 124|137) transfer_failed "removing old run directories on $head_host $hung" ;; esac
 done
 [ "$copied" = 1 ] || transfer_failed
-# The runner outlives the job, and a killed script may skip its cleanup.
-[ -z "$token_file" ] || rm -f "$token_file"
 
 # Record the run until its job is known to be gone, so the action's always()
 # step can remove the job if this script is killed (see --cancel).
@@ -654,6 +650,12 @@ fi
 # 2026-11-03). On SIGTERM, SIGINT or SIGHUP, remove the job and the directory.
 # shellcheck disable=SC2090
 trap 'printf "%s\n" "$clean_script" | ssh "${ssh_opts[@]}" "$head_host" bash -s -- "$root/$run" report || true; rm -rf "$pack_dir"; exit 143' TERM INT HUP
+# The token goes last: every exit from here on removes it from the head, or keeps
+# the record that --cancel reads. The runner outlives the job, so drop its copy.
+if [ -n "$token_file" ]; then
+  "${send[@]}" "$token_file" "$head_host:$root/$run/.github-token" || transfer_failed
+  rm -f "$token_file"
+fi
 
 # The remote script runs on the head, in three parts: remote_start, then
 # remote_submit (which writes the job) or, after a dropped connection,

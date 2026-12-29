@@ -85,7 +85,7 @@ inputs:
       cluster shares GitHub's limit of 60 anonymous requests an hour
       (gha#2306). Every step can read the token, so pass one that can only
       read, such as `github.token` in a job with `contents: read`. Empty
-      passes none.
+      sends none, and a local fallback keeps the caller's own GITHUB_PAT.
     default: ''
   allow-local-fallback:
     description: >-

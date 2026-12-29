@@ -25,11 +25,13 @@
   so without a token all the lab's jobs share GitHub's limit of 60 anonymous requests an hour,
   and `remotes::install_deps()` fails for a package that names GitHub packages under `Remotes:`.
   The token travels as an owner-only file that HTCondor transfers with the job, never on a command line.
-  The job deletes its copy before the first step.
+  The job deletes its copy before the first step,
+  and HTCondor deletes the job's scratch directory when the job ends.
   The runner deletes its copy once the head has one,
   and the head deletes its copy when the job ends, when it cannot be submitted, or when the run is cancelled.
   A head that stops answering can keep its copy until a later job's sweep.
-  The token itself expires when the workflow job ends.
+  A `github.token` expires when the workflow job ends, and a personal access token does not,
+  so do not pass a personal one.
   A step can still read the token from its environment, so pass only a token that can read and not write.
   `r-cmd-check.yml`, `test-coverage.yml`, `pkgdown`, `preview`, and `quarto-publish` pass `github.token`,
   since the reusable workflows' cluster jobs hold only `contents: read`.
