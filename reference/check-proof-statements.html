@@ -1790,24 +1790,31 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped, failing-by-default check for three of the lab’s proof rules (<a href="https://github.com/Morrison-Lab/psw/pull/426">psw#426</a>, <a href="https://github.com/Morrison-Lab/gha/issues/1351">gha#1351</a>, <a href="https://github.com/Morrison-Lab/gha/issues/3181">gha#3181</a>).</p>
+<p>Diff-scoped, failing-by-default check for four of the lab’s proof rules (<a href="https://github.com/Morrison-Lab/psw/pull/426">psw#426</a>, <a href="https://github.com/Morrison-Lab/gha/issues/1351">gha#1351</a>, <a href="https://github.com/Morrison-Lab/gha/issues/3181">gha#3181</a>, <a href="https://github.com/Morrison-Lab/gha/issues/3182">gha#3182</a>).</p>
 <section id="rules" class="level2">
 <h2 class="anchored" data-anchor-id="rules">Rules</h2>
 <ul>
 <li><strong>Proof hidden from slides.</strong> A proof div inside <code>::: {.content-hidden when-format="revealjs"}</code> (or <code>.content-visible unless-format="revealjs"</code>) is flagged on the proof’s opening line. An include of a <code>_prf-</code> or <code>_proof-</code> subfile there is flagged on the include line. Every proof is shown on slides. The finding is reported when the pull request adds any line to the file, not only the proof’s own lines.</li>
 <li><strong>Proof nested in its theorem.</strong> A proof div inside a <code>#thm-</code>, <code>#lem-</code>, <code>#cor-</code>, or <code>#prp-</code> div, or an include of a <code>_prf-</code> or <code>_proof-</code> subfile there, is flagged on its opening line, because it prints as part of the statement. Close the result’s div first, and put the proof after it. The finding is reported when the pull request adds any line to the file. When the pull request only deletes or moves lines of the file, the finding is reported if the file at the merge base did not have it (<a href="https://github.com/Morrison-Lab/gha/issues/3196">gha#3196</a>).</li>
 <li><strong>Reasoning in a theorem statement.</strong> “so”, “because”, “hence”, “therefore”, “thus” or “since”, or an aside such as “without loss of generality”, “moreover” or “furthermore”, on an added line inside a <code>#thm-</code>, <code>#lem-</code>, <code>#cor-</code> or <code>#prp-</code> div, outside the proof the div holds. A statement gives the result and its hypotheses; the proof gives the reasoning. Heuristic: “so that” and “so-called” pass, and words inside math are not read.</li>
+<li><strong>Page-wide notation in a proof.</strong> “In this chapter”, “on this page”, “throughout this section”, “from here on”, or “the … notation … means” on an added line inside a proof div. A reader who skips the folded proof never sees the notation, so define it before the result. Notation for the proof alone (“let”, “in this proof”) passes. The check reads only this wording, so a reviewer judges the rest.</li>
 </ul>
 <p>The check does not read a code fence or code span, an HTML comment, YAML front matter, or a line carrying, or following, <code>&lt;!-- check-proof-statements: allow --&gt;</code>.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>There is no sweep: a file the pull request does not change is never reported, and the statement rule reports only lines the pull request adds. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
+<p>There is no sweep: a file the pull request does not change is never reported, and the statement and notation rules report only lines the pull request adds. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
 <p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose.</p>
 <p>Every run prints how many lines and files it examined.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
+<div id="tbl-check-proof-statements-inputs" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-tbl figure">
+<figcaption class="quarto-float-caption-top quarto-float-caption quarto-float-tbl" id="tbl-check-proof-statements-inputs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Table&nbsp;1: Inputs of <code>check-proof-statements.yml</code>.
+</figcaption>
+<div aria-describedby="tbl-check-proof-statements-inputs-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <table class="caption-top table">
 <thead>
 <tr class="header">
@@ -1834,7 +1841,7 @@ cookieconsent.run({
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
-<td>Fail the workflow when a hidden or nested proof or statement reasoning is found. Set <code>false</code> for warnings only.</td>
+<td>Fail the workflow when a hidden or nested proof, statement reasoning, or page-wide notation in a proof is found. Set <code>false</code> for warnings only.</td>
 </tr>
 <tr class="even">
 <td><code>whole-tree</code></td>
@@ -1856,6 +1863,9 @@ cookieconsent.run({
 </tr>
 </tbody>
 </table>
+</div>
+</figure>
+</div>
 </section>
 <section id="permissions" class="level2">
 <h2 class="anchored" data-anchor-id="permissions">Permissions</h2>
