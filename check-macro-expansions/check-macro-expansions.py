@@ -77,6 +77,11 @@ complement such as ``1 - p`` is not a deviation, and ``\paren{1 - p}`` says so.
 Other numbers pass, since ``\devof{40}{\smean{x}}`` is an observed value minus a
 mean.
 
+A macro for a matrix entry, such as ``\genentd`` for ``d_{ij}``, is suggested only
+on a page whose math names that matrix, ``\matr{D}`` (gha#3211).  A letter with two
+indices is also how a page writes an event count, ``d_{gi}``, or a term of a
+sequence, and the printed form cannot tell them apart.
+
 What is not flagged:
 
 - code fences and code spans, HTML comments, and YAML front matter;
@@ -202,6 +207,11 @@ DEVIATION = "devof"
 # \devof with a first argument of 1: a complement, not a deviation.  Without
 # braces TeX takes one character, so \devof1{p} is the same call.
 COMPLEMENT_RE = re.compile(r"\\" + DEVIATION + r"\s*(?:\{\s*1\s*\}|1)\s*")
+# Each macro for an entry of a matrix, and the macro for the matrix it belongs to.
+# d_{ij} is an entry on a page that names \matr{D}, and an event count or
+# something else on a page that does not.
+MATRIX_OF_ENTRY = {"genent": "genmat", "genentb": "genmatb",
+                   "genentc": "genmatc", "genentd": "genmatd"}
 # An argument without braces: one command or one character.
 BARE_ARG_RE = re.compile(r"\\[A-Za-z]+|[^\s\\{}%]")
 
@@ -409,11 +419,15 @@ def _script_pairs(body: str) -> Tuple[Tuple[str, str], ...]:
 
 
 def _in_one_script(math: str, m: "re.Match[str]", first: str, last: str) -> bool:
-    """Whether one braced script inside the match holds both captures.
+    r"""Whether one braced script inside the match holds both captures.
 
     In ``b_k c_k`` and ``b_{k} c_k`` the script closes before ``c_k``, so the
     text is a product and not an entry of ``b`` with two indices (gha#2996).
+    ``c_{\clusterassignf{x}}`` has one index, a macro with its argument, and not
+    the two indices ``\clusterassignf`` and ``x`` (gha#3211).
     """
+    if NAME_RE.fullmatch(m.group(first)) and re.match(r"\s*\{", math[m.end(first):]):
+        return False
     return any(script.end() <= m.start(first)
                and m.end(last) <= _group_end(math, script.end() - 1)
                for script in re.finditer(r"[_^]\s*\{", math)
@@ -447,6 +461,11 @@ def _alias_root(name: str, bodies: Dict[str, str]) -> str:
     return name
 
 
+def _printed(body: str, bodies: Dict[str, str]) -> str:
+    """The tokens of a body, once every argument-free macro in it is expanded."""
+    return " ".join(TOKEN_RE.findall([body, *_expand_nested(body, bodies)][-1]))
+
+
 _OPERATOR_RE = re.compile(r"\\(?:" + _NOT_ARGS + r")")
 
 
@@ -460,8 +479,7 @@ def shared_symbols(bodies: Dict[str, str], exclude: Set[str]) -> Dict[str, str]:
     for name, body in bodies.items():
         if name in exclude or "#" in body:
             continue
-        spelled = [body, *_expand_nested(body, bodies)][-1]
-        symbol = " ".join(TOKEN_RE.findall(spelled))
+        symbol = _printed(body, bodies)
         if symbol and not _OPERATOR_RE.fullmatch(symbol):
             printed[name] = symbol
     counts = Counter(printed.values())
@@ -508,6 +526,36 @@ def load_expansions(bodies: Dict[str, str], exclude: Set[str]) -> List[Expansion
     return [Expansion(tuple(names), key, _to_regex(key), closing.get(key, False), key in sequences,
                       paired.get(key, ()))
             for key, names in by_body.items()]
+
+
+def matrix_patterns(bodies: Dict[str, str]) -> Dict[str, "re.Pattern[str]"]:
+    """What names the matrix of each macro in ``MATRIX_OF_ENTRY``.
+
+    ``\\matr{D}`` written out, or any argument-free macro that prints it.  A macro
+    whose matrix the file does not define gets no pattern.
+    """
+    printed = {name: _printed(body, bodies)
+               for name, body in bodies.items() if "#" not in body}
+    patterns: Dict[str, "re.Pattern[str]"] = {}
+    for entry, matrix in MATRIX_OF_ENTRY.items():
+        if matrix not in printed:
+            continue
+        names = [name for name, symbol in printed.items() if symbol == printed[matrix]]
+        patterns[entry] = re.compile(
+            _to_regex(printed[matrix]).pattern
+            + r"|\\(?:" + "|".join(names) + r")(?![A-Za-z])")
+    return patterns
+
+
+def for_page(expansions: List[Expansion], lines: List[str],
+             matrices: Dict[str, "re.Pattern[str]"]) -> List[Expansion]:
+    """The table without the entry macros whose matrix this page never names."""
+    math = "\n".join(span for line in _math_lines(lines) for span in line.spans)
+    unnamed = {entry for entry in MATRIX_OF_ENTRY
+               if entry not in matrices or not matrices[entry].search(math)}
+    table = [exp._replace(names=tuple(n for n in exp.names if n not in unnamed))
+             for exp in expansions]
+    return [exp for exp in table if exp.names]
 
 
 # The math-span scanner lives in check-common (shared with check-precedence-parens).
@@ -726,6 +774,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
 
     expansions = load_expansions(bodies, exclude)
     symbols = shared_symbols(bodies, exclude)
+    matrices = matrix_patterns(bodies)
     findings: List[Tuple[str, Finding]] = []
     files = lines = 0
     for rel in sorted(wanted):
@@ -735,7 +784,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
-        by_line = scan_file(content, expansions)[0]
+        by_line = scan_file(content, for_page(expansions, content, matrices))[0]
         if DEVIATION not in exclude:
             by_line += complement_hits(content)
         for finding in by_line:

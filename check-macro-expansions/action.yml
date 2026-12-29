@@ -12,7 +12,9 @@ description: >-
   or following, `<!-- check-macro-expansions: allow: <reason> -->`. Scoped to lines a
   diff adds (an added line whose exact text was also deleted in the same diff
   counts as moved). Also flags a complement written as a deviation,
-  `\devof{1}{p}`, and never suggests `\devof` itself. Warn-only by default.
+  `\devof{1}{p}`, and never suggests `\devof` itself. Suggests a macro for a
+  matrix entry, such as `\genentd` for `d_{ij}`, only on a page whose math names
+  that matrix. Warn-only by default.
 inputs:
   python-version:
     description: Python version to set up.
