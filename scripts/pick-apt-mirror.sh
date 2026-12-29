@@ -21,14 +21,16 @@
 #   APT_MIRROR_LIST       the list to read and rewrite
 #                         (default: /etc/apt/apt-mirrors.txt)
 #   APT_MIRROR_MIN_SPEED  bytes per second that counts as fast enough
-#                         (default: 500000)
+#                         (default: 5000000). A healthy mirror gives a runner
+#                         10 to 105 MB/s. Two that the probe measured at 0.6
+#                         and 1.3 MB/s then took minutes to install (gha#3192).
 #   APT_MIRROR_SECONDS    longest time to spend on one mirror (default: 5)
 #   APT_MIRROR_PROBE      path to download below each mirror
 #                         (default: the release's package index)
 set -uo pipefail
 
 list="${APT_MIRROR_LIST:-/etc/apt/apt-mirrors.txt}"
-min_speed="${APT_MIRROR_MIN_SPEED:-500000}"
+min_speed="${APT_MIRROR_MIN_SPEED:-5000000}"
 seconds="${APT_MIRROR_SECONDS:-5}"
 
 if [ "${RUNNER_ENVIRONMENT:-}" = "self-hosted" ]; then
