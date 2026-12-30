@@ -10,13 +10,14 @@ function, so a reader sees the surface the level curves slice.
 
 A contour call is one of ``geom_contour``, ``geom_contour_filled``,
 ``stat_contour``, ``add_contour``, ``contour(`` (base R, matplotlib's
-``.contour(`` and ``.contourf(``), ``Plot.contour`` or a plotly
-``type = "contour"``, inside a code fence.
+``.contour(`` and ``.contourf(``), ``Plot.contour``, ``go.Contour`` or a plotly
+``type = "contour"`` (``type: "contour"`` in JavaScript), inside a code fence.
 
 A file has a 3D plot when any of these holds:
 
 - it holds a 3D call in a code fence (``add_surface``, ``plot_surface``,
-  ``plot_trisurf``, ``persp``, ``persp3d``, ``type = "surface"``);
+  ``plot_trisurf``, ``persp``, ``persp3d``, ``go.Surface``, ``type = "surface"``,
+  or ``type: "surface"`` in JavaScript);
 - it includes a 3D figure subfile (``{{< include ..._3d.qmd >}}`` or
   ``...-3d.qmd``);
 - a sibling subfile named ``<stem>-3d.qmd`` sits beside it;
@@ -147,14 +148,16 @@ CONTOUR_RES = [re.compile(p) for p in (
     r"(?<![\w.])filled\.contour\s*\(",
     r"\.contourf?\s*\(",
     r"\bPlot\.contour\b",
-    r"\btype\s*=\s*[\"']contour[\"']",
+    r"\btype[\"']?\s*[=:]\s*[\"']contour[\"']",
+    r"\bgo\.Contour\b",
 )]
 SURFACE_RES = [re.compile(p) for p in (
     r"\badd_surface\s*\(",
     r"\bplot_surface\s*\(",
     r"\bplot_trisurf\s*\(",
     r"\bpersp3?d?\s*\(",
-    r"\btype\s*=\s*[\"']surface[\"']",
+    r"\btype[\"']?\s*[=:]\s*[\"']surface[\"']",
+    r"\bgo\.Surface\b",
 )]
 INCLUDE_3D_RE = re.compile(r"\{\{<\s*include\s+\S*[-_]3d\.qmd")
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+[\"']?([^\s\"'>]+)")
