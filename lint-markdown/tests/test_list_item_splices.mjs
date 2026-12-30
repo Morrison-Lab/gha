@@ -83,6 +83,11 @@ Introductory paragraph line directly preceding a list item.
   const frontMatter = '---\nname: x\nallowed-tools:\n  - Bash\n---\n\n';
   assert.match(runAll('front_matter.md', `${frontMatter}Prose.\n`), /No list-item merge splices found/);
   assert.match(runAll('front_matter_splice.md', `${frontMatter}Prose.\n- Item.\n`), /splice\.md,line=8/);
+  // A front matter list is no list that the body's prose continues.
+  assert.match(
+    runAll('dots_then_splice.md', '---\ntags:\n  - x\n...\nProse.\n- Item.\n'),
+    /splice\.md,line=6/
+  );
   assert.match(runAll('rule_then_splice.md', '---\n\nProse.\n- Item.\n'), /splice\.md,line=4/);
 
   // Positive control 3: paragraph following spaced thematic break spliced onto list item

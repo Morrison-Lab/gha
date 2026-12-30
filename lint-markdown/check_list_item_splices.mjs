@@ -113,7 +113,8 @@ function findListItemSplices(path, addedLinesSet) {
   let prevLine = null;
   let prevLineNo = 0;
 
-  for (let i = bodyStart(lines); i < lines.length; i++) {
+  const start = bodyStart(lines);
+  for (let i = start; i < lines.length; i++) {
     const lineNo = i + 1;
     const line = lines[i];
     const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
@@ -152,7 +153,7 @@ function findListItemSplices(path, addedLinesSet) {
 
         const isIndented = (str) => /^(?:\s{2,}|\t)/.test(str);
 
-        for (let j = i - 2; j >= 0; j--) {
+        for (let j = i - 2; j >= start; j--) {
           const candidate = lines[j];
           const boundary = classifyBoundary(candidate);
 
