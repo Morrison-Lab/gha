@@ -5581,7 +5581,27 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --quiet pytest==9.1.1
-          python3 -m pytest vendor-shared-files/tests/ -q
+          python3 -m pytest vendor-shared-files/tests/ .github/workflows/scripts/tests/test_choose_push_token.py -q
+
+      - name: Choose the push token with a token that works
+        id: token-works
+        uses: ./.github/actions/choose-push-token
+        with:
+          workflow-token: ${{ github.token }}
+
+      - name: Choose the push token with no token
+        id: token-none
+        uses: ./.github/actions/choose-push-token
+
+      - name: Assert which token each one chose
+        shell: bash
+        env:
+          WORKS: ${{ steps.token-works.outputs.use-workflow-token }}
+          NONE: ${{ steps.token-none.outputs.use-workflow-token }}
+        run: |
+          set -euo pipefail
+          test "$WORKS" = true
+          test "$NONE" = false
 
       - name: Copy the dependency-graph bundle
         id: copy
