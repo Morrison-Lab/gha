@@ -57,9 +57,10 @@ so the test errs toward passing.
 Writers: when a pull request adds a `def-lhs-ok` comment,
 name it and its reason in the pull request's description.
 The comment shows only in the source,
-so the check fails when the description does not contain `def-lhs-ok`
+so the check fails when the description does not show `def-lhs-ok`
 ([gha#3252](https://github.com/Morrison-Lab/gha/issues/3252)).
-A comment that the pull request only moves needs no mention.
+A mention inside an HTML comment does not count, since GitHub hides it.
+A comment that the pull request only moves, or that sits on a line it edits, needs no mention.
 After you edit the description, re-run the job.
 In a private repository, whose job token cannot read the edited description,
 push a commit instead.

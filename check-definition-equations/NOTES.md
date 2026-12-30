@@ -18,7 +18,9 @@
 - The rule on unreported `def-lhs-ok` comments (gha#3252) looks for that word alone in the pull request's description,
   since no pattern can judge the reason.
   It follows `fail` rather than a level of its own, because one line in the description clears it.
-  It reads the comment only where the comment has an effect: inside a definition div, or in a table row.
+  It reads a definition div and any line with a `|`, which covers each table row without finding the table first.
+  It compares comments, not lines, with what the diff removed, so an edit beside an exemption is not a new one.
+  An exemption that moves to another definition with the same reason therefore passes.
 - The table rule reads pipe tables only, and only cells that are one formula,
   because a cell of prose that mentions an expression defines nothing with it.
   A row whose other cells include one that is only math passes: a "Symbol" column gives the left-hand side.

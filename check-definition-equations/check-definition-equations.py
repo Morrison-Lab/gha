@@ -141,6 +141,8 @@ ID_RE = re.compile(r"#(def-[A-Za-z0-9_-]+)")
 QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 ALLOW_RE = re.compile(r"<!--\s*def-equiv-ok\b", re.IGNORECASE)
 LHS_ALLOW_RE = re.compile(r"<!--\s*def-lhs-ok\b", re.IGNORECASE)
+# The whole comment, or its first line when it runs on.
+LHS_COMMENT_RE = re.compile(r"<!--\s*def-lhs-ok\b(?:(?!-->).)*", re.IGNORECASE)
 PROSE_ALLOW_RE = re.compile(r"<!--\s*def-prose-ok:\s*(?!-->)\S", re.IGNORECASE)
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s")
 # Pandoc's rule: no space inside the dollars, and no digit after the closing one.
@@ -605,10 +607,39 @@ def check_category(path: str, lines: List[str],
     return findings
 
 
-def check_unreported(path: str, lines: List[str], touched: Set[int],
-                     body: str) -> List[Finding]:
-    """Touched ``def-lhs-ok`` comments, when ``body`` does not mention that word."""
-    if not body.strip() or "def-lhs-ok" in body.lower():
+def lhs_comments(text: str) -> Set[str]:
+    """The ``def-lhs-ok`` comments of a line, each with its reason."""
+    return {found.strip() for found in LHS_COMMENT_RE.findall(text)}
+
+
+def removed_comments(diff: str) -> Set[str]:
+    """The ``def-lhs-ok`` comments on the lines that the diff deletes."""
+    _added, deleted = diffscope.parse_diff(diff)
+    return {comment for text in deleted for comment in lhs_comments(text)}
+
+
+def shown_in(body: str) -> str:
+    """``body`` without its HTML comments, which GitHub hides.
+
+    A comment quoted in a code span is shown, so it stays.
+    """
+    out: List[str] = []
+    in_comment = False
+    for raw in body.splitlines():
+        text, in_comment = mdmask.strip_comments(raw, in_comment)
+        out.append(text)
+    return "\n".join(out)
+
+
+def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
+                     removed: Container[str] = ()) -> List[Finding]:
+    """New ``def-lhs-ok`` comments, when ``body`` does not show that word.
+
+    A comment on a touched line is new unless it is in ``removed``, the comments
+    that the diff takes off other lines, since an edit beside one, or a move, adds
+    no exemption. GitHub hides an HTML comment in ``body``, so none counts.
+    """
+    if not body.strip() or "def-lhs-ok" in shown_in(body).lower():
         return []
     in_div = {n for d in find_divs(lines) for n in range(d.start, d.end + 1)}
     in_row = {n for n, text in enumerate(visible_lines(lines)) if "|" in text}
@@ -619,7 +650,7 @@ def check_unreported(path: str, lines: List[str], touched: Set[int],
         "Write the symbol, or name the exemption and its reason in the description, "
         "as in \"def-lhs-ok on #def-term: the display is an example\".")
         for n in sorted(in_div | in_row)
-        if n + 1 in touched and LHS_ALLOW_RE.search(lines[n])]
+        if n + 1 in touched and any(c not in removed for c in lhs_comments(lines[n]))]
 
 
 # -- Git plumbing ------------------------------------------------------------
@@ -672,6 +703,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     touched: Optional[Dict[str, Set[int]]] = None
     carried: Container[str] = ()
     reworded: Dict[str, Set[int]] = {}
+    removed: Set[str] = set()
     if not whole_tree:
         if not base_ref:
             return Report([], True)
@@ -684,6 +716,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         touched = parse_diff(diff)
         carried = carried_over(base.strip(), globs, ignores, faults)
         reworded = reworded_lines(diff)
+        removed = removed_comments(diff)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):
@@ -700,7 +733,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
             findings.extend(check_category(
                 rel, content, None if touched is None else reworded[rel]))
         if touched is not None:
-            findings.extend(check_unreported(rel, content, reworded[rel], pr_body))
+            findings.extend(check_unreported(rel, content, touched[rel], pr_body, removed))
     return Report(sorted(findings), False)
 
 

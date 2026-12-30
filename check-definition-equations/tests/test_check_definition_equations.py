@@ -558,6 +558,30 @@ def test_only_an_added_exemption_needs_a_mention(repo, monkeypatch, capsys):
     assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="x")[0] == 0
 
 
+def test_a_hidden_mention_does_not_count(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div(EXEMPT))
+    git(repo, "add", ".")
+    for body in ("Adds a term. <!-- def-lhs-ok: an example -->", "Adds a term.\n<!-- def-lhs-ok\n"):
+        got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY=body)
+        assert got == 1, body
+    got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD",
+                      DE_PR_BODY="Adds `<!-- def-lhs-ok: an example -->` to #def-a.")
+    assert got == 0
+
+
+def test_an_edit_beside_an_exemption_adds_none(repo, monkeypatch, capsys):
+    row = table(r"$a - b$").replace("text |", "text <!-- def-lhs-ok: x --> |")
+    (repo / "b.qmd").write_text(row)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "row")
+    for new, code in [(row.replace("a residual", "an error"), 0),
+                      (row.replace("def-lhs-ok: x", "def-lhs-ok: y"), 1)]:
+        assert new != row
+        (repo / "b.qmd").write_text(new)
+        got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="body")
+        assert got == code, (new, out)
+
+
 def test_the_mention_rule_reads_divs_and_table_rows_only():
     comment = "<!-- def-lhs-ok: x -->"
     row = table(r"$a - b$").replace("text |", f"text {comment} |")
