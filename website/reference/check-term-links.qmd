@@ -44,11 +44,11 @@ The check learns them from the files it scans, so it needs no list:
   and only their terms of two or more words are learned,
   such as "diagonal matrix"
   ([gha#2397](https://github.com/Morrison-Lab/gha/issues/2397)).
-  A term that stops at a preposition is left out too,
-  since its title went on in math, as "matrix of $A$" does.
-  Over the whole of pds, sds, lds, and rme (2026-12-29),
-  reading lads and vcods this way added 141 findings,
-  and reading all of their terms added 2733.
+  A term that stops at a preposition, such as "matrix of", is left out too,
+  since its title went on in math.
+  Reading lads and vcods this way added 141 findings
+  over the whole of pds, sds, lds, and rme (2026-12-29).
+  Reading all of their terms added 2733.
 
 A term is one to five words of letters, at least three characters, and not
 a label such as "note" or "example".
