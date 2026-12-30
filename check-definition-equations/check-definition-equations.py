@@ -619,12 +619,13 @@ def removed_comments(diff: str) -> Set[str]:
 
 
 def mentions_exemption(body: str) -> bool:
-    """True when ``body`` names ``def-lhs-ok`` other than as the comment itself.
+    """True when ``body`` names ``def-lhs-ok`` outside every HTML comment.
 
-    GitHub hides a pasted comment, so ``<!-- def-lhs-ok`` never counts, quoted or
-    not. One accepted form needs no reading of the body's Markdown.
+    GitHub hides a comment, so none counts, quoted or not, and neither does an
+    unclosed ``<!-- def-lhs-ok``. That needs no reading of the body's Markdown.
     """
-    return "def-lhs-ok" in LHS_ALLOW_RE.sub("", body).lower()
+    shown = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
+    return "def-lhs-ok" in LHS_ALLOW_RE.sub("", shown).lower()
 
 
 def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
@@ -633,7 +634,8 @@ def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
 
     A comment on a touched line is new unless it is in ``removed``, the comments
     that the diff takes off other lines, since an edit beside one, or a move, adds
-    no exemption.
+    no exemption. A quoted or fenced comment inside a div counts, because
+    ``reasons`` reads the raw body and honors it.
     """
     if not body.strip() or mentions_exemption(body):
         return []
