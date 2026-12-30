@@ -48,6 +48,15 @@ reads the raw line, because the masking blanks code spans and would make
 ``1. `(+ 1 2)``` look bare. It moved here from mcsg's
 ``tools/check_bare_number_answers.py`` (Morrison-Lab/mcsg#452).
 
+Also flagged: a line whose text opens with a cross-reference written as
+``(@sec-foo)``, ``@sec-foo.``, or ``@sec-foo)`` and followed by a space or the
+end of the line, in a list item or at the start of a block. Pandoc reads it as
+the marker of a numbered example, such as ``(@good)``, so it starts a list
+there, and every other use of that label on the page prints a bare number
+(gha#3236). Only Quarto's cross-reference prefixes count, so a real example
+list passes. Pandoc reads the same text as a reference inside an ordinary
+paragraph, and before a comma or any other character, so those pass.
+
 Limitations: a list inside a blockquote is not read, and neither is a marker of
 one kind inside an item of a list of another kind, such as ``(ii)`` under
 ``a)``.
@@ -84,7 +93,9 @@ _DEFAULT_FAIL = True
 # The reason after "allow:" is required.
 ALLOW_RE = re.compile(r"<!--\s*check-list-markers:\s*allow:\s*[^\s>-][^>]*-->")
 
-LABEL = r"[A-Za-z]|[ivxlcdm]+|[IVXLCDM]+"
+# A roman numeral takes two or more letters here, so that each label matches in
+# one way only: CROSSREF_MARKER_RE repeats it, and would backtrack otherwise.
+LABEL = r"[A-Za-z]|[ivxlcdm]{2,}|[IVXLCDM]{2,}"
 MARKER_RE = re.compile(
     r"^\s*(?:"
     rf"\((?P<paren>{LABEL})\)\s"  # (A)  (c)  (ii)
@@ -93,9 +104,32 @@ MARKER_RE = re.compile(
     r"|(?P<upper>[A-Z]|[IVXLCDM]+)\.\s{2}"  # C.<two spaces>
     r")"
 )
+# The same markers, without the space that follows.
+LETTERED = (
+    rf"(?:\((?:{LABEL})\)|(?:{LABEL})\)"
+    r"|(?:[a-z]|[ivxlcdm]{2,})\.|(?:[A-Z]|[IVXLCDM]{2,})\.(?=\s{2}))"
+)
 FIRST_LABELS = {"a", "A", "i", "I"}
-# A bullet, a number, "#.", an example list's "(@)", or a definition list's ":".
-ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)]|\(\d+\)|#\.|\(@[\w-]*\)|:)\s")
+# Quarto crossref prefixes.
+CROSSREF_PREFIXES = (
+    "fig tbl lst sec eq def thm lem cor prp cnj exm exr sol rem alg nte tip "
+    "wrn imp cau apx ch vid dat".split()
+)
+# A label Pandoc accepts for a numbered example: words joined by one "-" or "_".
+CROSSREF = rf"@(?i:{'|'.join(CROSSREF_PREFIXES)})-[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*"
+# A bullet, a number, "#.", or an example list's "(@)".
+LIST_MARKER = r"(?:[-*+]|\d+[.)]|\(\d+\)|#\.|\(@[\w-]*\))"
+ITEM_RE = re.compile(rf"^\s*{LIST_MARKER}\s")
+# A definition list's ":", right under its term. Elsewhere ":" opens a caption.
+DEFINITION_RE = re.compile(r"^\s*:\s")
+# A cross-reference read as an example's marker, after any markers of the items
+# that open on the same line.
+CROSSREF_MARKER_RE = re.compile(
+    rf"^\s*(?:(?:{LIST_MARKER}|:|{LETTERED})\s+(?:\[[ xX]\]\s+)?)*"
+    rf"(?P<marker>\({CROSSREF}\)|{CROSSREF}[.)])(?!\S)"
+)
+# Outside a list item, Pandoc reads a line indented this far as code.
+CODE_INDENT_RE = re.compile(r"^(?: {4}| {0,3}\t)")
 INDENTED_RE = re.compile(r"^(?: {2,}|\t)\s*\S")
 # A blank line, a div fence, or a heading ends a run of lines.
 BREAK_RE = re.compile(r"^\s*(?:$|:{3,}|#{1,6}\s)")
@@ -125,11 +159,21 @@ MESSAGE = (
     "<!-- check-list-markers: allow: <reason> -->."
 )
 
+CROSSREF_MESSAGE = (
+    "This line opens with '{marker}', so Pandoc reads the cross-reference as "
+    "the marker of a numbered example: it starts a list here, and every other "
+    "use of the label prints a bare number (gha#3236). Break the line "
+    "elsewhere, so that a word comes before the reference. Mark a deliberate "
+    "use with <!-- check-list-markers: allow: <reason> -->."
+)
+
+MESSAGES = {"wrapped": MESSAGE, "bare": BARE_MESSAGE, "crossref": CROSSREF_MESSAGE}
+
 
 class Finding(NamedTuple):
     line: int
     marker: str
-    bare: bool = False
+    kind: str = "wrapped"  # a key of MESSAGES
 
 
 def opens_math(run: List[str]) -> bool:
@@ -147,6 +191,16 @@ def misread(line: str, run: List[str]) -> bool:
         return False
     label = next(text for text in marker.groups() if text)
     return label not in FIRST_LABELS or not SENTENCE_END_RE.search(run[-1])
+
+
+def crossref_marker(line: str, raw: str) -> str:
+    """The cross-reference that Pandoc would read as ``line``'s list marker, or ""."""
+    # Both, since the masking blanks a code span before the reference, and
+    # the raw line may hold one that a comment hides.
+    if not CROSSREF_MARKER_RE.match(line):
+        return ""
+    marker = CROSSREF_MARKER_RE.match(raw)
+    return marker.group("marker") if marker else ""
 
 
 def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
@@ -171,10 +225,24 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
         # Only at the start of a block: inside a paragraph Pandoc reads the
         # line as text.
         if bare and not run:
-            found.append(Finding(number, bare.group("marker"), bare=True))
+            found.append(Finding(number, bare.group("marker"), "bare"))
+        # The raw line above decides whether a block starts here: a comment's
+        # line is blank once masked, but it does not end a paragraph.
+        starts_block = not run and (
+            number == 1 or bool(BREAK_RE.match(lines[number - 2])))
         # After a blank line, only an indented line continues an item.
-        in_item = bool(ITEM_RE.match(line)) or (
-            in_item and (bool(run) or bool(INDENTED_RE.match(line))))
+        in_item = in_item and (bool(run) or bool(INDENTED_RE.match(line)))
+        defines = bool(run) and bool(DEFINITION_RE.match(line)) \
+            and not run[-1].lstrip().startswith("|")
+        crossref = crossref_marker(line, lines[number - 1])
+        if crossref and not opens_math(run) and (
+                in_item or defines
+                or (starts_block and not CODE_INDENT_RE.match(line))):
+            found.append(Finding(number, crossref, "crossref"))
+            in_item = True
+        # Inside an ordinary paragraph, Pandoc reads an item's marker as text.
+        in_item = in_item or defines or (
+            not run and bool(ITEM_RE.match(line) or MARKER_RE.match(line)))
         if in_item and not bare and misread(line, run):
             found.append(Finding(number, line.split()[0]))
         run.append(line)
@@ -182,15 +250,14 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
 
 
 def format_message(finding: Finding) -> str:
-    template = BARE_MESSAGE if finding.bare else MESSAGE
-    return template.format(marker=finding.marker)
+    return MESSAGES[finding.kind].format(marker=finding.marker)
 
 
 def main() -> int:
     os.environ.setdefault("CLM_GLOBS", DEFAULT_GLOBS)
     return engine.main(
         scan=scan_file, prefix="CLM_", name="list-markers",
-        clean="No wrapped line opens with a list marker.",
+        clean="No line opens with a marker that Pandoc misreads.",
         summary="open with a marker that Pandoc reads as a new list.",
         format_finding=format_message, default_fail=_DEFAULT_FAIL)
 

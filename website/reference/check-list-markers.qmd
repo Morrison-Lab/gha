@@ -3,7 +3,8 @@ title: "check-list-markers.yml"
 ---
 
 Diff-scoped check that flags a wrapped line of a list item
-that opens with a lettered or roman list marker.
+that opens with a lettered or roman list marker,
+or a line that opens with a cross-reference Pandoc misreads.
 Inside a list item,
 Pandoc reads a line that opens with `(A)`, `C)`, `c.`, `(ii)`, or `iv)`
 as the start of a new list, even in the middle of a sentence,
@@ -59,6 +60,23 @@ since Pandoc reads it there as text.
 The rule reads the raw line,
 so a list item whose text is all code, such as ``1. `(+ 1 2)` ``, passes.
 
+It also flags a line whose text opens with a cross-reference
+written as `(@sec-foo)`, `@sec-foo.`, or `@sec-foo)`
+and followed by a space or the end of the line,
+when the line is in a list item or starts a block.
+Pandoc reads such a reference as the marker of a
+[numbered example](https://pandoc.org/MANUAL.html#numbered-example-lists).
+It starts a list there,
+and every other use of that label on the page prints a bare number,
+such as "See (1)." for `See (@sec-foo).`
+([gha#3236](https://github.com/Morrison-Lab/gha/issues/3236)).
+Break the line elsewhere, so that a word comes before the reference:
+
+```markdown
+- The methods are described above (@sec-foo)
+  and in the appendix.
+```
+
 GitHub's own Markdown has no lettered lists,
 so add `*.md` to `globs` only where Quarto renders the `.md` files.
 
@@ -66,6 +84,10 @@ so add `*.md` to `globs` only where Quarto renders the `.md` files.
 
 - a lettered list, whether it follows a blank line
   or sits right under an item such as `1. Do these steps:`;
+- a numbered example with a label of its own, such as `(@good)`;
+- a cross-reference inside an ordinary paragraph,
+  or one before a comma or any other character, such as `(@sec-foo),`,
+  since Pandoc reads both as references;
 - a line inside math that an earlier line opened;
 - code fences, HTML comments, and YAML front matter;
 - a line carrying, or following,
@@ -74,6 +96,8 @@ so add `*.md` to `globs` only where Quarto renders the `.md` files.
 
 Writers: when a sentence names choices such as (A) and (B),
 break its lines at other places, or write the choices as a list.
+Do not start a line with a cross-reference in parentheses,
+or with one that ends its sentence.
 Reviewers: the check passes a list that starts at its first marker
 after a finished sentence, so read whether the writer meant a list there.
 
@@ -82,6 +106,9 @@ after a finished sentence, so read whether the writer meant a list there.
 - A list inside a blockquote is not read.
 - A marker inside an item of another lettered list, such as `(ii)` under `a)`,
   is not reported.
+- A citation key that opens a line, such as `(@smith2020)`,
+  is misread in the same way but not reported,
+  since it looks the same as the label of a numbered example.
 
 ## Scope
 
@@ -100,6 +127,7 @@ found no hits on 2026-12-22,
 and passed the 64 lettered choices on csci201's practice midterms.
 A scan of mcs, dsc, ifp, csci201, csci201g, and acc
 found no line that is only a marker on 2026-12-26.
+A scan of psw found no misread cross-reference on 2026-12-30.
 
 ## Inputs
 
