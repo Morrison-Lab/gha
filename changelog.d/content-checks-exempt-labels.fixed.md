@@ -3,5 +3,6 @@
   The reusable workflow passes the PR's labels from the event payload as the new `pr-labels` input, a JSON array,
   and `run-content-checks.py` sets `exempt=true` for a check whose label is among them.
   The workflow needs no new permission, since widening permissions breaks callers.
-  The payload freezes the labels, so a reopen or a push refreshes them, and a label added afterwards waits for one of those.
+  In a private repository the labels come from the event payload,
+  so a label added afterwards needs a new event, such as a push, a reopen, or a label event.
   A top-level `exempt-labels:` mapping in `.github/content-checks.yml` renames a check's label.
