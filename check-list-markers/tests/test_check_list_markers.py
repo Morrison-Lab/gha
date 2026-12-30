@@ -13,6 +13,7 @@ The script's name has a hyphen, so load it by path.
 import importlib.util
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,8 @@ def test_each_marker_form_is_flagged_in_an_item(marker):
     ("1.  Item\n\n    Text here\n    (C) either", 4),
     ("- Item text wraps\n  onto two and\n  (C) either", 3),
     ("Term\n:   text\n    (C) either", 3),
+    ("Term\n\n:   text\n    (C) either", 4),
+    ("<div>\n- text\n  (C) either\n</div>", 3),
     ("- We choose\n  (a) this or that", 2),
     ("- Finished sentence.\n  (c) not a first marker", 2),
 ])
@@ -97,7 +100,7 @@ def test_code_front_matter_and_comments_are_skipped(text):
 @pytest.mark.parametrize("marker", ["10.", "10)", "(10)", "a.", "(b)", "ii.", "IV)"])
 def test_a_line_that_is_only_a_marker_is_flagged(marker):
     findings, _ = clm.scan_file(f"::: {{.sol}}\n{marker}\nBecause 2 + 8 = 10.\n:::".split("\n"))
-    assert [(f.line, f.marker, f.bare) for f in findings] == [(2, marker, True)]
+    assert [(f.line, f.marker, f.kind) for f in findings] == [(2, marker, "bare")]
     assert f"is only '{marker}'" in clm.format_message(findings[0])
 
 
@@ -116,7 +119,181 @@ def test_a_line_that_is_only_a_marker_is_flagged(marker):
     "10. <!-- check-list-markers: allow: an empty item on purpose -->",
 ])
 def test_markers_with_text_or_skipped_lines_pass(text):
-    assert [f for f in clm.scan_file(text.split("\n"))[0] if f.bare] == []
+    assert [f for f in clm.scan_file(text.split("\n"))[0] if f.kind == "bare"] == []
+
+
+@pytest.mark.parametrize("marker", [
+    "(@sec-foo)", "@sec-foo.", "@sec-foo)", "(@Fig-a_b-2)", "(@eq-1)"])
+@pytest.mark.parametrize("rest", [" and more", "\tmore", ""])
+def test_a_crossref_that_opens_a_wrapped_item_line_is_flagged(marker, rest):
+    findings, _ = clm.scan_file(f"- Some text\n  {marker}{rest}".split("\n"))
+    assert [(f.line, f.marker, f.kind) for f in findings] == [(2, marker, "crossref")]
+    message = clm.format_message(findings[0])
+    assert f"opens with '{marker}'" in message and "numbered example" in message
+
+
+@pytest.mark.parametrize("prefix", clm.CROSSREF_PREFIXES)
+def test_each_crossref_prefix_is_flagged(prefix):
+    assert lines_found(f"- Some text\n  (@{prefix}-foo) and more") == [2]
+
+
+@pytest.mark.parametrize("text, line", [
+    # In a list item.
+    ("- Some text\n(@sec-foo) more", 2),
+    ("1. Some text\n   (@sec-foo) more", 2),
+    ("- Item\n\n  Text here\n  (@sec-foo) more", 4),
+    ("- Item\n\n  (@sec-foo) more", 3),
+    ("- a finished $x$ sentence.\n  @sec-foo.", 2),
+    ("- as in\n  $$\n  x\n  $$\n  (@sec-foo) more", 5),
+    ("Term\n:   text\n    (@sec-foo) more", 3),
+    ("a. Some text\n   (@sec-foo) more", 2),
+    ("(b) Some text\n(@sec-foo) more", 2),
+    ("(@good) A real example\n    (@sec-foo) more", 2),
+    # Right after the item's own marker.
+    ("- (@sec-foo) more", 1),
+    ("- - (@sec-foo) more", 1),
+    ("- [ ] task\n  (@sec-foo) more", 2),
+    ("- [ ] task\n\n  text\n  (@sec-foo) more", 4),
+    ("(@good) An example\n\n    (@sec-foo) more", 3),
+    ("- a\n\n  | a |\n  |---|\n  | 1 |\n  (@sec-foo) more", 6),
+    ("- - a\n\n  text\n  (@sec-foo) more", 4),
+    ("b. (@sec-foo) more", 1),
+    ("C.  (@sec-foo) more", 1),
+    ("Term\n:   (@sec-foo) more", 2),
+    ("Term\n\n:   (@sec-foo) more", 3),
+    ("Term\n\n:   text\n    (@sec-foo) more", 4),
+    ("Term\n:   text\n\n    text\n    (@sec-foo) more", 5),
+    ("Term\n\n:   a\n    b\n\n:   c\n    (@sec-foo) more", 7),
+    ("Term\n:   a\n    b\n\n:   c\n    (@sec-foo) more", 6),
+    ("- a\n  - b\n\n  text\n  (@sec-foo) more", 5),
+    # At the start of a block.
+    ("(@sec-foo) more", 1),
+    ("Text.\n\n@sec-foo. More", 3),
+    ("Text.\n\n   (@sec-foo) more", 3),
+    ("::: {.callout-note}\n(@sec-foo) more\n:::", 2),
+    ("## Heading\n(@sec-foo) more", 2),
+    ("```r\nx\n```\n(@sec-foo) more", 4),
+    ("---\ntitle: x\n---\n(@sec-foo) more", 4),
+    ("Text.\n\n<!-- a comment -->\n(@sec-foo) more", 4),
+    ("Text.\n\n<!-- `f` -->\n(@sec-foo) more", 4),
+    ("Text.\n\n<!--\nb\n-->\n(@sec-foo) more", 6),
+    ("::: {.callout-note}\nText.\n:::\n(@sec-foo) more", 4),
+])
+def test_a_crossref_in_an_item_or_at_a_block_start_is_flagged(text, line):
+    assert lines_found(text) == [line]
+
+
+def test_findings_of_all_rules_are_in_line_order():
+    assert lines_found("- a\n  (@sec-foo) b\n\n10.\n") == [2, 4]
+
+
+def test_a_long_row_of_markers_is_read_quickly():
+    for marker in ("i. ", "c) ", "(v) ", "- ", "C.  "):
+        start = time.monotonic()
+        assert lines_found(marker * 60 + "text") == []
+        assert time.monotonic() - start < 1
+
+
+def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
+    assert lines_found("- a\n  (@sec-foo) b\n  (@sec-bar) c") == [2, 3]
+    assert lines_found("Text.\n\n@sec-foo. b\n(@sec-bar) c") == [3, 4]
+    assert lines_found("Text.\n\n@sec-foo.\n(@sec-bar) c") == [3, 4]
+
+
+@pytest.mark.parametrize("text", [
+    # A real example list, and a citation key.
+    "(@good) An example\n\n(@) Another",
+    "- Some text\n  (@smith2020) and more",
+    # Followed by another character, Pandoc reads a reference.
+    "- Some text\n  (@sec-foo), and more",
+    "- Some text\n  (@sec-foo).",
+    "- Some text\n  (@sec-foo; @sec-bar) and more",
+    "- Some text\n  (@sec-foo, p. 3) and more",
+    "- Some text\n  [@sec-foo] and more",
+    "- Some text\n  (-@sec-foo) and more",
+    "- Some text\n  @sec-foo and more",
+    "- Some text\n  (@lds:sec-foo) and more",
+    # Not a label Pandoc accepts.
+    "- Some text\n  (@sec-foo--bar) and more",
+    "- Some text\n  (@sec-foo.bar) and more",
+    # After a task's box, or indented far past the item's text.
+    "- [ ] (@sec-foo) more",
+    "1. [x] (@sec-foo) more",
+    "- [ ] task\n      (@sec-foo) more",
+    "1. item\n        (@sec-foo) more",
+    "(@good) An example\n        (@sec-foo) more",
+    # In an ordinary paragraph.
+    "Some text\n(@sec-foo) more\n(@sec-bar) again",
+    "Some text\n- foo\n(@sec-foo) more",
+    "C. Smith wrote\n(@sec-foo) more",
+    "C. (@sec-foo) more",
+    "p. 5 of the book lists them\n(@sec-foo) more",
+    "Some text\n- (@sec-foo) more",
+    "- item\n\nSome text\n(@sec-foo) more",
+    "Some text\n<!-- a comment -->\n(@sec-foo) more",
+    "$$\nx\n$$\n(@sec-foo) more",
+    "Some text\n# 3 of them\n(@sec-foo) more",
+    "Text.\n\n`f`\n(@sec-foo) more",
+    "Some text <!-- check-list-markers: allow: x -->\nmore\n(@sec-foo) more",
+    # In a paragraph that an item's indent does not reach.
+    "1. a\n\n  text\n(@sec-foo) more",
+    "-   a\n\n  text\n(@sec-foo) more",
+    "- a\n\n## Heading\n  text\n  (@sec-foo) more",
+    # In a table's caption.
+    "+---+\n| a |\n+---+\n: A caption\n(@sec-foo) more",
+    "a | b\n--|--\nc | d\n\n: A caption\n(@sec-foo) more",
+    "| a |\n|---|\n| b |\n\n: A caption\n(@sec-foo) more",
+    "| a |\n|---|\n| b |\n: A caption\n(@sec-foo) more",
+    # Not at the start of the line's text.
+    "- Some text\n  `f` (@sec-foo) more",
+    "| (@sec-foo) x | y |",
+    # In a table without a "|" at the start of its rows.
+    "(@fig-a) x | y\n-----------|---\n1 | 2",
+    "- a\n\n  (@fig-a) x | y\n  -----------|---\n  1 | 2",
+    "- a\n\n  x | y\n  ---|---\n  (@fig-a) x | y",
+    "(@fig-a) x    more\n----------   -----\n1            2",
+    # In a caption right under a table with such a row.
+    "(@fig-a) x | y\n---|---\n1 | 2\n: A caption\n(@sec-foo) more",
+    "- (@fig-a) x | y\n  ---|---\n  1 | 2",
+    "- a\n\n  x         y\n  -----     -----\n  (@fig-a) x    more\n  c         d",
+    # In a table that dashes open and end, whose rows stand apart.
+    "Text\n\n---------------\nFigure    Note\n-----     -----\na         b\n\n(@fig-a) x    more\n\nc         d\n---------------\n",
+    "-----     -----\na         b\n\n(@fig-a) x    more\n-----     -----",
+    # Code, math, a comment, and an allowed line.
+    "- a <!-- b\n  (@sec-foo) c --> more",
+    "Text.\n\n    (@sec-foo) more",
+    "- a\n\n      (@sec-foo) more",
+    "- a\n\n<!-- a comment -->\n    (@sec-foo) more",
+    "- a\n\n`f`\n(@sec-foo) more",
+    "Term\n:   a\n\n    b\n\n$$\nx\n$$\n(@sec-foo) more",
+    "- a\n\n  ```markdown\n  (@sec-foo) more\n  ```",
+    "- as in $f\n  (@sec-foo) x$ and",
+    "- a\n  (@sec-foo) b <!-- check-list-markers: allow: shows the fault -->",
+])
+def test_crossrefs_that_pandoc_reads_as_references_pass(text):
+    assert lines_found(text) == []
+
+
+@pytest.mark.parametrize("text, line", [
+    # The table has no closing line, so it ends at the blank line.
+    ("Figure    Note\n-----     -----\na         b\n\n(@fig-a) x    more", 5),
+    ("-----     -----\na         b\n\n(@fig-a) x    more", 4),
+    # The dashes under a table's header row open no table.
+    ("Figure    Note\n-----     -----\na         b\n\n(@fig-a) x    more\n\n---", 5),
+    # A row that is an item's first line leaves the item open.
+    ("- (@fig-a) x | y\n  ---|---\n  1 | 2\n\n    (@sec-foo) more", 5),
+    # Nor do the dashes around the front matter.
+    ("---\ntitle: A\n---\nText\n\n(@sec-foo) more\n\n---", 6),
+    # The closing line of the first table opens no second one.
+    ("-----     -----\na         b\n\nc         d\n-----     -----\n\n(@fig-a) x\n\nTitle\n---", 7),
+    ("-----     -----\na         b\n-----     -----\n\n(@fig-a) x\n\n-----     -----\n\nmore", 5),
+    # One run of dashes underlines a heading.
+    ("- a\n\n  Heading\n  -------\n  (@sec-foo) more", 5),
+    # A horizontal rule opens no table.
+    ("Text\n\n---\n\n(@fig-a) x\n\n---", 5),
+])
+def test_crossref_beside_a_framed_table_is_flagged(text, line):
+    assert lines_found(text) == [line]
 
 
 def test_allow_comment_needs_a_reason():

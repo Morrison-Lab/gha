@@ -1,7 +1,8 @@
 # Copy to .github/workflows/check-list-markers.yml in your repo.
 # Diff-scoped check: flags a wrapped line of a list item that opens with a
 # lettered or roman marker, such as "(C)", which Pandoc reads as the start of
-# a new list.
+# a new list, and a line that opens with a cross-reference such as
+# "(@sec-foo)", which Pandoc reads as the marker of a numbered example.
 # Fails by default.
 # It needs only contents: read, granted on the job.
 name: Check list markers
