@@ -59,7 +59,7 @@ def parse_description(text: str) -> str:
     text = text.strip()
     if "\n" in text or not text.endswith("."):
         raise Refused("the description must be one line that ends with a period")
-    # They would end the script's docstring, or start a GitHub expression.
+    # They would end the script's docstring, start a GitHub expression, or look like an unfilled field.
     for mark in ('"""', "${{", "@@"):
         if mark in text:
             raise Refused(f"the description must not hold {mark}")
