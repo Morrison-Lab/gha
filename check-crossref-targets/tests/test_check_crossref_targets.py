@@ -111,6 +111,102 @@ def test_a_dead_link_says_that_it_goes_nowhere(tmp_path, capsys):
     assert "::@exr-a names an id" in out and "so Quarto prints ?@exr-a." in out
 
 
+def formulas(tmp_path, page="p.qmd"):
+    """The ids of the findings that are inside a formula."""
+    return [f.id for f in cxt.tree_findings(tmp_path, [page], "site", READER)
+            if f.kind == cxt.FORMULA]
+
+
+STEP = exr("exr-a") + "\n$$\n\\ba\ny &= x\n&& \\text{(@exr-a)}\n\\ea\n$$\n"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("$$\ny = x && \\text{(@exr-a)}\n$$ {#eq-b}\n", ["exr-a"]),
+    ("$$y = x \\text{ by @exr-a}$$\n", ["exr-a"]),
+    ("So $y = x \\text{ by @exr-a}$.\n", ["exr-a"]),
+    # An id nothing defines is one finding, about the formula.
+    ("So $y = x \\text{ by @exr-gone}$.\n", ["exr-gone"]),
+    ("$$\ny = x\n$$\n\nAs in @exr-a, $x = 1$, and @exr-a again.\n", []),
+    # Dollar signs that Pandoc reads as prices.
+    ("It costs $5, as @exr-a shows.\n", []),
+    ("It costs $5, as @exr-a shows, not $6.\n", []),
+    ("It costs $5 (@exr-a)$6.\n", []),
+    ("It costs $5 (@exr-a) or $x$.\n", []),
+    ("It costs US$ 5 (@exr-a)$.\n", []),
+    ("It costs \\$5 (@exr-a)\\$.\n", []),
+    # A blank line ends a display that was never closed.
+    ("$$\ny = x\n\nAs in @exr-a.\n", []),
+    ("$$\ny = x <!-- @exr-a -->\n$$\n", []),
+    ("```markdown\n$$\n\\text{(@exr-a)}\n$$\n```\n", []),
+])
+def test_a_crossref_inside_a_formula(tmp_path, text, expected):
+    write(tmp_path, {"p.qmd": exr("exr-a") + "\n" + text})
+    assert formulas(tmp_path) == expected
+    assert len(cxt.tree_findings(tmp_path, ["p.qmd"], "site", READER)) == len(expected)
+
+
+@pytest.mark.parametrize("pragma, text, expected", [
+    ("<!-- check-crossref-targets: allow: shows the raw id -->\n",
+     "$$\nx\n&& \\text{(@exr-a)}\n$$\n", []),
+    ("<!-- check-crossref-targets: allow -->\n",
+     "$$\nx\n&& \\text{(@exr-a)}\n$$\n", ["exr-a"]),
+    # It covers that display, not the next one.
+    ("<!-- check-crossref-targets: allow: shows the raw id -->\n",
+     "$$\nx\n$$\n\n$$\nx\n&& \\text{(@exr-a)}\n$$\n", ["exr-a"]),
+])
+def test_a_pragma_above_a_display_covers_it(tmp_path, pragma, text, expected):
+    write(tmp_path, {"p.qmd": exr("exr-a") + "\n" + pragma + text})
+    assert formulas(tmp_path) == expected
+
+
+QWX = {"_extensions/Morrison-Lab/qwx/_extension.yml":
+       "contributes:\n  filters:\n    - cross-page-refs.lua\n    - math-xrefs.lua\n"}
+OTHER = {"_extensions/me/other/_extension.yml":
+         "contributes:\n  filters:\n    # - math-xrefs.lua\n    - other.lua\n"}
+
+
+@pytest.mark.parametrize("files", [
+    {"_quarto.yml": "filters:\n  - math-xrefs.lua\n"},
+    {"_quarto.yml": "filters:\n  - 'filters/math-xrefs.lua'  # link ids in math\n"},
+    {"_quarto.yml": "filters:\n  - path: filters/math-xrefs.lua\n    at: pre-quarto\n"},
+    {"_quarto.yml": "filters:\n  - at: pre-quarto\n    path: math-xrefs.lua\n"},
+    {"_quarto.yml": "filters: [other.lua, \"math-xrefs.lua\"]\n"},
+    {"_quarto-website.yml": "format:\n  html:\n    filters:\n      - math-xrefs.lua\n"},
+    {"_quarto.yml": "filters:\n  - Morrison-Lab/qwx\n", **QWX},
+    {"_quarto.yml": "filters:\n  - qwx\n", **QWX},
+    {"chapters/_metadata.yml": "filters:\n  - ../math-xrefs.lua\n"},
+    {"chapters/p.qmd": "---\nfilters:\n  - math-xrefs.lua\n---\n\n" + STEP},
+])
+def test_a_document_that_loads_the_filter_passes(tmp_path, files):
+    write(tmp_path, {"chapters/p.qmd": STEP, **files})
+    assert formulas(tmp_path, "chapters/p.qmd") == []
+
+
+@pytest.mark.parametrize("files", [
+    {},
+    {"_quarto.yml": "filters:\n  # - math-xrefs.lua\n  - other.lua\n"},
+    {"_quarto.yml": "# Morrison-Lab/qwx has math-xrefs.lua\nproject:\n  type: website\n", **QWX},
+    # rme loads two of the extension's filters by path, and not this one.
+    {"_quarto.yml": "filters:\n  - _extensions/Morrison-Lab/qwx/cross-page-refs.lua\n", **QWX},
+    {"_quarto.yml": "filters:\n  - me/other\n", **OTHER},
+    {"_quarto.yml": "filters:\n  - not-math-xrefs.lua\n"},
+    {"slides/_metadata.yml": "filters:\n  - math-xrefs.lua\n"},
+    # An entry too long to be a file name.
+    {"_quarto.yml": "links:\n  - https://example.org/" + "y" * 300 + "\n", **QWX},
+])
+def test_a_document_that_does_not_load_it_is_flagged(tmp_path, files):
+    write(tmp_path, {"chapters/p.qmd": STEP, **files})
+    assert formulas(tmp_path, "chapters/p.qmd") == ["exr-a"]
+
+
+def test_a_formula_finding_names_the_subfile_and_the_fix(tmp_path, capsys):
+    write(tmp_path, {"p.qmd": "{{< include _s.qmd >}}\n", "_s.qmd": STEP})
+    cxt.report(cxt.tree_findings(tmp_path, ["p.qmd"], "site", READER), "site", False)
+    out = capsys.readouterr().out
+    assert out.count("::warning file=_s.qmd,line=10::@exr-a is inside a formula") == 1
+    assert "Cite it in the sentence before the formula" in out and "(in p.qmd)" in out
+
+
 def test_a_pragma_needs_a_reason(tmp_path):
     assert ids(tmp_path, **{"hw.qmd": "<!-- check-crossref-targets: allow -->\nSee @exr-a.\n"}) == ["exr-a"]
 
@@ -193,6 +289,18 @@ def test_an_older_finding_is_not_reported(repo):
 def test_a_renamed_id_is_reported(repo):
     commit(repo, "exercises/_a.qmd", exr("exr-a-new"))
     assert "@exr-a names an id" in run(repo, **DOCUMENT)[1]
+
+
+def test_a_dropped_filter_is_reported_and_an_older_formula_is_not(repo):
+    commit(repo, "raw.qmd", STEP)
+    commit(repo, "_quarto.yml", "filters:\n  - math-xrefs.lua\n")
+    site = {"CXT_BASE_REF": "HEAD~1", "CXT_FAIL": "true"}
+    assert run(repo, **site)[0] == 0
+    commit(repo, "_quarto.yml", "filters:\n  - other.lua\n")
+    code, out = run(repo, **site)
+    assert code == 1 and "file=raw.qmd,line=10::@exr-a is inside a formula" in out
+    commit(repo, "raw.qmd", "Intro.\n\n" + STEP)
+    assert run(repo, **site)[0] == 0
 
 
 def test_it_skips_without_a_base(repo):

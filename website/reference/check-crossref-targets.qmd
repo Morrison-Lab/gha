@@ -7,6 +7,7 @@ or a link, such as `[squares](#exr-squares)`, whose id nothing defines.
 Quarto prints such a crossref as `?@exr-squares` and goes on rendering,
 so the reader sees the broken label while the build stays green.
 A dead link looks like any other link, and a click on it goes nowhere.
+It also flags a crossref inside a formula, which readers see as `@exr-squares`.
 
 Flagged, in a homework document that no longer includes the exercise it cites:
 
@@ -22,6 +23,25 @@ Preferred: include the exercise the crossref names, or drop the crossref.
 {{</* include ../exercises/_exr-squares.qmd */>}}
 
 {{</* include ../exercises/_exr-squares-mod-four.qmd */>}}
+```
+
+Flagged, since Quarto resolves no crossref inside a formula:
+
+```markdown
+$$
+(a + b)^2 = a^2 + 2ab + b^2 && \text{(@exr-squares)}
+$$
+```
+
+Preferred: cite the id in the sentence before the formula,
+and describe the step in words beside it.
+
+```markdown
+Expanding the square as in @exr-squares gives
+
+$$
+(a + b)^2 = a^2 + 2ab + b^2 && \text{(expand the square)}
+$$
 ```
 
 ## Scopes
@@ -62,14 +82,24 @@ counts as defined when its chunk's label, `fig-a`, is.
   which [`check-quarto-links`](check-quarto-links.qmd) covers;
 - a crossref to another lab site, such as `@mcs:def-function`,
   which `check-cross-site-links` covers;
+- a crossref inside a formula, in a document that loads
+  [qwx](https://github.com/Morrison-Lab/qwx)'s `math-xrefs.lua` filter,
+  which turns the id into a numbered link.
+  The filter, or an extension that contributes it,
+  can be listed in the document's front matter,
+  or in a `_quarto*.yml` or `_metadata.yml` file
+  in the document's folder or a folder above it;
+- inline math that runs over a line break;
 - an email address;
 - code, HTML comments, and front matter;
 - a line with a comment `check-crossref-targets: allow: <reason>`
   on it or on the line before.
+  On the line before a `$$` display, the comment covers the whole display.
   The reason is required.
 
 Writers: when you move, rename, or drop an exercise or a figure,
 search the documents that include it for crossrefs and links to its id.
+In a derivation, cite the result in the sentence before the display.
 Reviewers: the check cannot tell that a crossref or a link names the right exercise,
 only that it names one that exists.
 Read the sentence around each one a pull request adds.
