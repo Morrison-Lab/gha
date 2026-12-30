@@ -521,6 +521,51 @@ def test_an_entry_is_reported_whatever_follows_it(indexed, math, texts):
     assert [text for _, text in cme.expansion_hits(math, indexed)] == texts
 
 
+# -- a match that stops inside a script (gha#3225) ---------------------------
+
+@pytest.fixture
+def scripted(tmp_path):
+    path = tmp_path / "scripted.qmd"
+    path.write_text("\\providecommand{\\invn}[1]{{#1^{-1}}}\n"
+                    "\\providecommand{\\sumin}{\\sum_{i=1}^n}\n"
+                    "\\providecommand{\\sumto}[2]{\\sum_{#1=1}^{#2}}\n"
+                    "\\providecommand{\\sumterms}[2]{\\sum_{#1=2}^{#2} x_{#2}}\n"
+                    "\\providecommand{\\testset}{\\mathcal{D}_{\\text{test}}}\n"
+                    "\\providecommand{\\expcond}{\\E{Y \\mid X}}\n")
+    return load(path, set())
+
+
+@pytest.mark.parametrize("math", [
+    r"x^{-1/2}", r"2^{-1/3}", r"x^{-1 / 2}", r"x^{-12}", r"x^{-1.5}", r"x^{-1 - k}",
+    r"x^{{-1}/2}", r"y_{x^{-1/2}}", "x^{-1\n/2}",
+    r"x^{-1/2",  # the display goes on in the next line
+    r"\paren{x^{-1/2}} y",
+    r"\mathcal{D}_{\text{test}, i}",  # a subscript that goes on
+    r"\sum_{i=2}^{n} x_{n-1}",  # the last placeholder is n, from its first use
+])
+def test_a_script_that_goes_on_is_not_the_macro(scripted, math):
+    assert cme.expansion_hits(math, scripted) == []
+
+
+@pytest.mark.parametrize(("math", "expected"), [
+    (r"x^{-1}", [(("invn",), r"x^{-1}")]),
+    (r"x^{ -1 }/2", [(("invn",), r"x^{ -1 }")]),
+    (r"x^{{-1}}", [(("invn",), r"x^{{-1}}")]),
+    (r"\sum_{i=2}^{n} x_{n}", [(("sumterms",), r"\sum_{i=2}^{n} x_{n}")]),
+    (r"x^{-1\,}", [(("invn",), r"x^{-1")]),  # only spacing follows
+    (r"\mathcal{D}_{\text{test}}", [(("testset",), r"\mathcal{D}_{\text{test}}")]),
+    (r"y_{x^{-1} + 2}", [(("invn",), r"x^{-1}")]),  # the outer script opens before the match
+    (r"x^{-1/2} y^{-1}", [(("invn",), r"y^{-1}")]),  # the search goes on
+    (r"\sum_{i=1}^{n}", [(("sumin", "sumto"), r"\sum_{i=1}^{n}")]),
+    # a body that ends with a placeholder can take the longer argument
+    (r"\sum_{i=1}^{n-1}", [(("sumto",), r"\sum_{i=1}^{n")]),
+    # another kind of group that goes on still names the right macro
+    (r"\E{Y \mid X=x}", [(("expcond",), r"\E{Y \mid X")]),
+])
+def test_a_script_that_closes_is_still_reported(scripted, math, expected):
+    assert cme.expansion_hits(math, scripted) == expected
+
+
 # -- the quoted text (gha#3223) ----------------------------------------------
 
 @pytest.mark.parametrize(("math", "quoted"), [

@@ -35,3 +35,10 @@
   and a longer match could change which macro is reported.
   A match that stops in the middle of a group still quotes an open brace:
   `\E{Y \mid X=x}` is quoted as `\E{Y \mid X`.
+- `_cuts_a_script` drops a match that stops inside a braced script that goes on (gha#3225).
+  `\invn` prints `x^{-1}`, so it was a wrong suggestion for `x^{-1/2}`, and `\sumin` was one for `\sum_{i=1}^{n-1}`.
+  A body that ends with a placeholder it uses once is exempt, because the argument can be the whole script:
+  `\sumto{i}{n-1}` is right for that same sum.
+  Another kind of group that goes on, as in `\E{Y \mid X=x}`, is not checked, because the macro still fits.
+  Over lads, mcs, mds, pds, psw, rme, sds, and macros on 2026-12-29, the change removed 15 suggestions of `\invn`
+  and two of `\sumin` and `\sumn`, all of them wrong, and added none.
