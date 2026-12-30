@@ -226,6 +226,70 @@ check_error(
   pattern = "No testthat scripts"
 )
 
+# --- docs: any change but the recorded roxygen2 version fails --------------
+docs_repo <- tempfile("extra-docs-")
+dir.create(file.path(docs_repo, "man"), recursive = TRUE)
+docs_file <- function(...) file.path(docs_repo, ...)
+docs_git <- function(...) {
+  out <- system2(
+    "git",
+    shQuote(c("-C", docs_repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com", ...)),  # phi-allow
+    stdout = TRUE
+  )
+  if (!is.null(attr(out, "status"))) stop("git ", ..., " failed")
+}
+description <- function(version, collate = "'a.R'") {
+  c("Package: docs", version, paste("Collate:", collate), "License: MIT")
+}
+writeLines(description("RoxygenNote: 7.3.1"), docs_file("DESCRIPTION"))
+writeLines("export(add)", docs_file("NAMESPACE"))
+writeLines("% add", docs_file("man", "add.Rd"))
+writeLines("notes", docs_file("NOTES"))
+docs_git("init", "-q")
+docs_git("add", "--all")
+docs_git("commit", "-q", "-m", "docs")
+docs_state <- function() withr::with_dir(docs_repo, check_docs_freshness())
+
+check_silent_ok("unchanged documentation passes", docs_state())
+writeLines("other", docs_file("NOTES"))
+check_silent_ok("a change outside the documentation passes", docs_state())
+for (version in c("RoxygenNote: 7.3.2", "Config/roxygen2/version: 8.1.1")) {
+  writeLines(description(version), docs_file("DESCRIPTION"))
+  check_silent_ok(paste("a new recorded version passes:", version), docs_state())
+}
+writeLines(description("RoxygenNote: 7.3.2", "'b.R'"), docs_file("DESCRIPTION"))
+check_error("a changed Collate field fails", docs_state(), pattern = "[+]Collate: 'b.R'")
+docs_git("checkout", "-q", "DESCRIPTION")
+
+writeLines("export(add, sub)", docs_file("NAMESPACE"))
+check_error("a changed NAMESPACE fails", docs_state(), pattern = "[+]export[(]add, sub[)]")
+docs_git("checkout", "-q", "NAMESPACE")
+writeLines("% add two", docs_file("man", "add.Rd"))
+check_error("a changed help page fails", docs_state(), pattern = "[+]% add two")
+unlink(docs_file("man", "add.Rd"))
+check_error("a deleted help page fails", docs_state(), pattern = "D man/add.Rd")
+docs_git("checkout", "-q", "man")
+writeLines("% sub", docs_file("man", "sub.Rd"))
+check_error("a help page that was never committed fails", docs_state(), pattern = "man/sub.Rd")
+unlink(docs_file("man", "sub.Rd"))
+check_error(
+  "a directory outside git fails",
+  withr::with_envvar(
+    c(GIT_CEILING_DIRECTORIES = dirname(empty_pkg)),
+    withr::with_dir(empty_pkg, check_docs_freshness())
+  ),
+  pattern = "git status .* failed"
+)
+
+if (requireNamespace("roxygen2", quietly = TRUE)) {
+  writeLines("Package: docs", file.path(empty_pkg, "DESCRIPTION"))
+  check_error(
+    "a package without roxygen2 fails",
+    run_check("docs", pkg_path = empty_pkg),
+    pattern = "records no roxygen2 version"
+  )
+}
+
 check_error(
   "main() reads CHECK from the environment",
   {
@@ -278,6 +342,7 @@ unlink(empty_pkg, recursive = TRUE)
 unlink(fresh_repo, recursive = TRUE)
 unlink(untracked_repo, recursive = TRUE)
 unlink(empty_tests, recursive = TRUE)
+unlink(docs_repo, recursive = TRUE)
 
 if (failures > 0L) {
   stop(sprintf("%d failure(s)", failures), call. = FALSE)

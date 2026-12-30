@@ -64,6 +64,7 @@
   `check-common/tests/test_command_names.py` runs the checks in its `CHECKS` list on a file with such a name.
   `prbody.py` beside it reads the pull request's current body with the job token the reusable workflows pass as `PR_BODY_TOKEN` (gha#2462);
   a check that reads the body calls `prbody.current_body`, because the event's copy is frozen on a re-run.
+  `prbody.current_labels` does the same for the labels.
   `mdmask.py` beside it holds the Markdown masking (code spans, HTML comments, and the fence pattern) that `check-write-idiom`, `check-fform-paren`, `check-macro-expansions`, and `check-local-macros` share.
   Each of those keeps its own fence state.
   Its code-span pattern, `CODE_SPAN_RE`, closes a span only on a backtick run of the same length.

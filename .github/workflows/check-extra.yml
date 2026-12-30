@@ -57,6 +57,12 @@ on:
           want the warnings-as-errors half.
         type: boolean
         default: true
+      check-docs:
+        description: >-
+          Run roxygen2 and fail if `man/`, `NAMESPACE`, or `DESCRIPTION`
+          changes. A change to the recorded roxygen2 version alone passes.
+        type: boolean
+        default: false
 
 jobs:
   check-no-warnings:
@@ -122,3 +128,24 @@ jobs:
           extra-packages: ${{ inputs.extra-packages }}
           install-quarto: ${{ inputs.install-quarto }}
           check-readme-freshness: ${{ inputs.check-readme-freshness }}
+
+  check-docs:
+    name: Check documentation
+    if: ${{ inputs.check-docs }}
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Documentation is up to date
+        uses: Morrison-Lab/gha/check-extra@v3
+        with:
+          check: docs
+          path: ${{ inputs.path }}
+          extra-packages: ${{ inputs.extra-packages }}
+          install-quarto: ${{ inputs.install-quarto }}

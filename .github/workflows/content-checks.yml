@@ -50,9 +50,10 @@ jobs:
     permissions:
       contents: read
     env:
-      # Lets the check read the current pull request body: the event's copy
-      # stays as it was when a run is repeated (gha#2462). A private
-      # repository's token cannot read it, and the event's copy is used.
+      # Lets the checks read the pull request's current body and labels: the
+      # event's copies stay as they were when a run is repeated (gha#2462,
+      # gha#3267). A private repository's token cannot read them, and the
+      # event's copies are used.
       PR_BODY_TOKEN: ${{ github.token }}
     steps:
       - name: Check out repository
@@ -70,10 +71,10 @@ jobs:
           config: ${{ inputs.config }}
           only: ${{ inputs.only }}
           pr-body: ${{ github.event.pull_request.body || '' }}
-          # The labels frozen into the event payload, so the job needs no
-          # pull-requests permission (widening permissions breaks callers,
-          # gha#685). A reopen or a push refreshes them. Passed as a JSON
-          # array, so a label name holding a comma stays one name.
+          # The event's labels, for a run that cannot read the current ones
+          # with PR_BODY_TOKEN. The job asks for no pull-requests permission,
+          # because widening permissions breaks callers (gha#685). Passed as a
+          # JSON array, so a label name holding a comma stays one name.
           pr-labels: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
           # it was built on. The payload's pull_request.base.sha can lag that tip,

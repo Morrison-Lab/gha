@@ -66,6 +66,32 @@ Introductory paragraph line directly preceding a list item.
   assert.match(stdout, /Found 1 list-item merge splice/);
   assert.match(stdout, /single_line_splice\.md,line=4/);
 
+  // A list in YAML front matter is no splice; one in the body below it still is,
+  // and so is one after a leading `---` that opens no front matter block.
+  const runAll = (name, content) => {
+    const file = join(testDir, name);
+    writeFileSync(file, content);
+    try {
+      return execFileSync('node', [scriptPath], {
+        env: { ...process.env, MARKDOWNLINT_GLOBS: file, LIST_ITEM_SPLICE_BASE_REF: 'all' },
+        encoding: 'utf8',
+      });
+    } catch (err) {
+      return err.stdout || '';
+    }
+  };
+  const frontMatter = '---\nname: x\nallowed-tools:\n  - Bash\n---\n\n';
+  assert.match(runAll('front_matter.md', `${frontMatter}Prose.\n`), /No list-item merge splices found/);
+  assert.match(runAll('front_matter_splice.md', `${frontMatter}Prose.\n- Item.\n`), /splice\.md,line=8/);
+  // A front matter list is no list that the body's prose continues.
+  assert.match(
+    runAll('dots_then_splice.md', '---\ntags:\n  - x\n...\nProse.\n- Item.\n'),
+    /splice\.md,line=6/
+  );
+  assert.match(runAll('two_rules_splice.md', '---\n\nProse.\n- Item.\n\n---\n'), /splice\.md,line=4/);
+  assert.match(runAll('unclosed_splice.md', '---\nProse.\n- Item.\n'), /splice\.md,line=3/);
+  assert.match(runAll('rule_then_splice.md', '---\n\nProse.\n- Item.\n'), /splice\.md,line=4/);
+
   // Positive control 3: paragraph following spaced thematic break spliced onto list item
   const spacedHrSpliceFile = join(testDir, 'spaced_hr_splice.md');
   const spacedHrSpliceContent = `# Spaced HR Splice
