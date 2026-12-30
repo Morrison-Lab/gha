@@ -1,0 +1,83 @@
+---
+title: "@@NAME@@.yml"
+---
+
+@@DESCRIPTION@@
+
+Flagged:
+
+<!-- TODO(new-check): show a real example and its fix -->
+
+```markdown
+Some text with REPLACE-ME in it.
+```
+
+Preferred:
+
+```markdown
+Some text.
+```
+
+## Writer and reviewer instructions
+
+Writers:
+check the lines you add before the first push.
+From a checkout of the site with this repository beside it, run:
+
+```bash
+@@PREFIX@@_BASE_REF=origin/main python3 ../gha/@@NAME@@/@@NAME@@.py
+```
+
+Reviewers:
+the check reads one line at a time and sees only the form in the example.
+Look for the same fault in other words.
+
+## Exemptions
+
+The check passes over:
+
+- code fences and code spans, HTML comments, and YAML front matter;
+- a line carrying, or following,
+  `<!-- @@NAME@@: allow: <reason> -->`.
+  The reason is required.
+
+## Scope
+
+Only lines a pull request adds are reported,
+so existing pages never block.
+An added line whose exact text was also deleted in the same diff
+counts as moved rather than new.
+With no `base-ref`, or when the diff cannot be computed, the check skips.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+
+## Inputs
+
+::: {#tbl-@@NAME@@-inputs}
+
+| Input | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `whole-tree` | boolean | `false` | Scan every tracked file the globs match, in full, instead of only the lines a pull request adds. |
+| `globs` | string | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive). |
+| `paths-ignore` | string | `''` | Comma/newline-separated glob patterns (relative paths) to skip. Supports `*`, `?`, and recursive `**`. |
+| `fail` | boolean | `true` | Fail when the check finds something (else warn). |
+| `python-version` | string | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+The inputs of `@@NAME@@.yml`.
+
+:::
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+@@STUB@@
+```
+
+See
+[`examples/@@NAME@@.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/@@NAME@@.yml)
+for the full caller stub.

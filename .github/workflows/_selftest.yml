@@ -5342,6 +5342,27 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/audit_capability_versioning_docs.py
 
+  # gha#3245: creates a trial check from the templates and runs the audits on
+  # it, and fails while a check still has its placeholder rule.
+  new-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Create a trial check and run the audits on it
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 -r content-checks/requirements.txt
+          python3 -m pytest scripts/new-check/tests/ -v
+
   # gha#1861: every agent session loads CLAUDE.md, so it has a size limit,
   # and the notes moved out of it must stay reachable from it.
   agent-context:

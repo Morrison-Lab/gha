@@ -1,5 +1,17 @@
 # Adding a new check: the details
 
+Create the files with one command, which takes the check's name and one sentence that says what it flags:
+
+```bash
+python3 scripts/new-check/new-check.py swapped-quotes \
+  "Flags a sentence that a pull request adds with its quotation marks swapped."
+```
+
+The new check passes this repository's audits as created, with a placeholder rule that flags the word `REPLACE-ME`.
+The command lists each place marked `TODO(new-check)`, where the rule, its message, and its examples go.
+The `new-check` selftest job fails while a mark is left, so a check with the placeholder rule turns CI red.
+When you change what a check's files must hold, change `scripts/new-check/templates/` in the same pull request.
+
 `.github/dependabot.yml` covers every `check-*` directory by glob, so a check named `check-...` needs no line there.
 A capability with another name and an external `uses:` still does.
 
