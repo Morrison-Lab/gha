@@ -1,0 +1,128 @@
+---
+title: "check-callout-setup.yml"
+---
+
+Check that fails when a pull request adds a lab callout
+that the site does not set up.
+A Watch box (`::: {.videos}`) or a Read box (`::: {.reading}`)
+is drawn by the `custom-callout` extension,
+from an entry of the same name in the site's configuration.
+Without that entry, or without the extension,
+Quarto prints the text of the box with no title and no color,
+and it reports nothing.
+
+The check compares the class of each added div with the configuration.
+
+- A class in `classes` needs an entry of its name under `custom-callout:`.
+- It also needs the extension under `filters:`,
+  by name (`coatless-quarto/custom-callout`)
+  or by the path of its `customcallout.lua`.
+- A class written as `class:filter.lua` in `classes` needs that filter too.
+
+A setup in any `_quarto*.yml` or `_metadata.yml`,
+in a file they name under `metadata-files`,
+in an extension they load,
+or in the front matter of any page
+counts for the whole repository.
+Many boxes sit in a subfile that several pages include,
+so the check does not decide which page a box belongs to.
+
+## Writer instruction
+
+Before you use a callout class in a repository for the first time,
+search its `_quarto-website.yml` for an entry of that name.
+When there is none, copy the entry from a site that has it:
+
+```yaml
+custom-callout:
+  reading:
+    title: "Read"
+    icon-symbol: "fa-book-open"
+    color: "#00695C"
+```
+
+A vendored filter file, such as `watch-callouts.lua`,
+does not set a callout up by itself.
+When the site should not have the box,
+write a built-in callout, such as `.callout-note`.
+
+## Reviewer instruction
+
+The check reads only the classes in `classes`.
+For another custom class that a pull request adds,
+look for the configuration entry or the style rule that draws it.
+Open the box in the preview,
+since a setup that applies to one page or one format
+passes the check on every page.
+
+## Measurements
+
+Measured 2026-12-30 with `whole-tree: true` and the default `classes`,
+on `main` of 16 lab repositories:
+594 boxes in eight of them, and no finding.
+The case that prompted the check was a Read box written for rme,
+which has the shared filter file and no `reading:` entry.
+An independent reviewer caught it before it merged.
+
+## Scope of a run
+
+A box is read when the pull request adds its opening line.
+With no `_quarto*.yml` in the repository, no `base-ref`,
+or a merge base git cannot read, the check skips.
+
+## Inputs
+
+::: {#tbl-check-callout-setup-inputs}
+
+| Input | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `whole-tree` | boolean | `false` | Read every matching file in full instead of only the boxes a pull request adds. Use it to measure a corpus. |
+| `globs` | string | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive). |
+| `paths-ignore` | string | `''` | Comma/newline-separated glob patterns (relative paths) to skip. Supports `*`, `?`, and recursive `**`. |
+| `classes` | string | `'videos reading objectives recall'` | Space-separated callout classes. Each needs an entry of its name under `custom-callout:` and the custom-callout extension; `class:filter.lua` names one more filter that the class needs. |
+| `fail` | boolean | `true` | Fail when a box is not set up (else warn). |
+| `python-version` | string | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+The inputs of `check-callout-setup.yml`.
+
+:::
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-callout-setup.yml in your repo.
+# Fails when a PR adds a lab callout, such as a Read box (.reading), that the
+# site's configuration does not set up, so it would render as plain text.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check callout setup
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-callout-setup.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'latex-macros/**'        # skip vendored or submodule paths
+      # classes: 'videos reading'              # callout classes to check
+      # fail: false                            # warn instead of block
+```
+
+See
+[`examples/check-callout-setup.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-callout-setup.yml)
+for the full caller stub.
