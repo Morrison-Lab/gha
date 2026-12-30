@@ -4998,7 +4998,7 @@ jobs:
   # isn't at the released `@v2` tag its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-extra@v3` step resolves against yet.
   # Exercise the local composite against a generated R-package fixture.
-  # Three sequential `uses: ./check-extra` calls (one per check) prove each
+  # Three sequential `uses: ./check-extra` calls (one per check) prove most of the
   # `check` input's wiring; a fourth call against a warning-in-example
   # fixture proves the warnings-as-errors path actually fails. The
   # freshness gate and skip-if-missing surfaces are covered by the offline
@@ -5055,6 +5055,37 @@ jobs:
             exit 1
           fi
           echo "check-extra failed on a warning in an example, as expected."
+      # The fixture is its own git repository, since the docs check compares
+      # with committed files. It starts with no help page, so the first call
+      # must fail. That call writes the page, and with it committed the second
+      # call must pass.
+      - name: Generate a fixture whose help page is not committed
+        shell: bash
+        run: bash check-extra/tests/make-fixture.sh _ci-extra-docs --roxygen
+      - name: Documentation check must fail on a missing help page
+        id: extra-docs
+        continue-on-error: true
+        uses: ./check-extra
+        with:
+          check: docs
+          path: _ci-extra-docs
+      - name: Assert the missing help page failed, and commit it
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.extra-docs.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$OUTCOME" != "failure" || ! -f _ci-extra-docs/man/add.Rd ]]; then
+            echo "::error::expected the docs check to write man/add.Rd and fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          git -C _ci-extra-docs add --all
+          git -C _ci-extra-docs -c user.name=fixture -c user.email=fixture@example.com commit -q -m "Add the help page"  # phi-allow
+      - name: Documentation check passes once the help page is committed
+        uses: ./check-extra
+        with:
+          check: docs
+          path: _ci-extra-docs
   # r-cmd-check is workflow-only wrapping r-lib/actions; this repo is not an
   # R package, so a live R CMD check is out of reach. Parse the workflow and
   # example stub for the contracts that would be silent if reversed
@@ -5068,49 +5099,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Generate the R package fixture
-        shell: bash
-        run: bash check-extra/tests/make-fixture.sh _ci-extra
-      - name: Warnings as errors on the fixture
-        uses: ./check-extra
-        with:
-          check: warnings
-          path: _ci-extra
-      - name: Random test order on the fixture
-        uses: ./check-extra
-        with:
-          check: random-order
-          path: _ci-extra
-      - name: README render on the fixture
-        uses: ./check-extra
-        with:
-          check: readme
-          path: _ci-extra
-          check-readme-freshness: false
-      - name: Run check-extra offline tests
-        shell: bash
-        run: bash check-extra/tests/test-check-extra.sh
-      - name: Generate a fixture whose examples warn
-        shell: bash
-        run: bash check-extra/tests/make-fixture.sh _ci-extra-warn --warn-example
-      - name: Warnings as errors must fail on a warning in an example
-        id: extra-warn
-        continue-on-error: true
-        uses: ./check-extra
-        with:
-          check: warnings
-          path: _ci-extra-warn
-      - name: Assert the warning-in-example fixture failed
-        shell: bash
-        env:
-          OUTCOME: ${{ steps.extra-warn.outcome }}
-        run: |
-          set -euo pipefail
-          if [[ "$OUTCOME" != "failure" ]]; then
-            echo "::error::expected check-extra warnings to fail on a warning() in an example, got outcome='$OUTCOME'"
-            exit 1
-          fi
-          echo "check-extra failed on a warning in an example, as expected."
       - name: Run r-cmd-check workflow contract tests
         shell: bash
         run: python3 .github/workflows/scripts/tests/run-r-cmd-check-workflow-tests.py --self-test
