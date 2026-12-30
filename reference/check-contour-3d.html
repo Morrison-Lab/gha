@@ -1802,14 +1802,14 @@ cookieconsent.run({
 <p>A contour call, inside a code fence, is one of these:</p>
 <ul>
 <li><code>geom_contour</code>, <code>geom_contour_filled</code>, <code>stat_contour</code>;</li>
-<li>plotly’s <code>add_contour</code> or <code>type = "contour"</code>;</li>
+<li>plotly’s <code>add_contour</code>, <code>go.Contour</code>, or <code>type = "contour"</code> (<code>type: "contour"</code> in JavaScript);</li>
 <li>base R’s <code>contour(</code> and <code>filled.contour(</code>;</li>
 <li>matplotlib’s <code>.contour(</code> and <code>.contourf(</code>;</li>
 <li><code>Plot.contour</code>.</li>
 </ul>
 <p>A file has a 3D plot when any of these conditions holds:</p>
 <ul>
-<li>it holds a 3D call in a code fence (<code>add_surface</code>, <code>plot_surface</code>, <code>plot_trisurf</code>, <code>persp</code>, <code>type = "surface"</code>);</li>
+<li>it holds a 3D call in a code fence (<code>add_surface</code>, <code>plot_surface</code>, <code>plot_trisurf</code>, <code>persp</code>, <code>go.Surface</code>, <code>type = "surface"</code>, or <code>type: "surface"</code> in JavaScript);</li>
 <li>it includes a 3D figure subfile (<code>{{&lt; include ..._3d.qmd &gt;}}</code> or <code>...-3d.qmd</code>);</li>
 <li>a sibling subfile named <code>&lt;stem&gt;-3d.qmd</code> sits beside it;</li>
 <li>it holds an HTML comment <code>&lt;!-- no-3d: reason --&gt;</code> with a non-empty reason, for a contour plot that is not of a function of two variables, such as a density estimated from data.</li>
