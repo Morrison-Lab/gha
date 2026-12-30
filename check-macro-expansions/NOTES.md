@@ -42,3 +42,9 @@
   Another kind of group that goes on, as in `\E{Y \mid X=x}`, is not checked, because the macro still fits.
   Over lads, mcs, mds, pds, psw, rme, sds, and macros on 2026-12-29, the change removed 15 suggestions of `\invn`
   and two of `\sumin` and `\sumn`, all of them wrong, and added none.
+  A script of two indices is the exception to that exemption (gha#3228):
+  a comma or dots after the second index mean a third one,
+  so `\genent` is not suggested for `a_{i_1 i_2 \cdots i_k}`.
+  Letters alone cannot show it, because `jk` in `a_{ijk}` can be one index, a product, so that entry is still reported.
+  Over the whole of lads, pds, mcs, mds, rme, lds, sds, and psw on 2026-12-29,
+  this removed one suggestion (that entry, in lads) and added none.
