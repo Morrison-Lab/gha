@@ -606,6 +606,23 @@ def for_file(expansions: List[Expansion], lines: List[str],
 _math_spans = mdmask.math_spans
 
 
+def _quoted(math: str, start: int, end: int) -> str:
+    r"""The matched text with the closing braces of the groups it opens.
+
+    A match ends at its last token, so the one in ``b_{ij}`` stops before the
+    brace (gha#3223).  Only the quotation grows: overlapping matches are compared
+    by length, so a longer match could change which macro is reported.
+    """
+    unclosed = 0
+    for brace in re.findall(r"\\.|[{}]", math[start:end]):  # \{ opens no group
+        if brace == "{":
+            unclosed += 1
+        elif brace == "}" and unclosed:
+            unclosed -= 1
+    closing = re.compile(r"(?:\s*\}){0,%d}" % unclosed).match(math, end)
+    return math[start:closing.end()]
+
+
 def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
                    ) -> List[Tuple[Tuple[str, ...], str]]:
     """``(names, matched text)`` for each longest, non-overlapping match.
@@ -639,7 +656,7 @@ def expansion_hits(math: str, expansions: List[Expansion], line: str = ""
                                         if n not in kept[(start, end)])
         elif all(end <= s or start >= e for s, e in kept):
             kept[(start, end)] = names
-    return [(names, math[s:e]) for (s, e), names in sorted(kept.items())]
+    return [(names, _quoted(math, s, e)) for (s, e), names in sorted(kept.items())]
 
 
 class MathLine(NamedTuple):

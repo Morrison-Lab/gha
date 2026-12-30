@@ -507,18 +507,45 @@ def test_two_indices_in_one_script_are_still_reported(indexed, math, name):
 # -- an entry followed by a letter (gha#3215) --------------------------------
 
 @pytest.mark.parametrize(("math", "texts"), [
-    (r"b_{ij} x", ["b_{ij"]), (r"b_{ij} x_j", ["b_{ij"]), (r"b_{ij}x_j", ["b_{ij"]),
-    (r"b_{i j} \vx", ["b_{i j"]), (r"b_{ij} b_{jk}", ["b_{ij", "b_{jk"]),
-    (r"b_{ij} b_{jk} b_{kl}", ["b_{ij", "b_{jk", "b_{kl"]),
-    (r"x_{b_{ij} c}", ["b_{ij"]), (r"b_{\rowidx j} x_j", [r"b_{\rowidx j"]),
-    (r"\operatorname{err}_{1, 2} x", [r"\operatorname{err}_{1, 2"]),
+    (r"b_{ij} x", ["b_{ij}"]), (r"b_{ij} x_j", ["b_{ij}"]), (r"b_{ij}x_j", ["b_{ij}"]),
+    (r"b_{i j} \vx", ["b_{i j}"]), (r"b_{ij} b_{jk}", ["b_{ij}", "b_{jk}"]),
+    (r"b_{ij} b_{jk} b_{kl}", ["b_{ij}", "b_{jk}", "b_{kl}"]),
+    (r"x_{b_{ij} c}", ["b_{ij}"]), (r"b_{\rowidx j} x_j", [r"b_{\rowidx j}"]),
+    (r"\operatorname{err}_{1, 2} x", [r"\operatorname{err}_{1, 2}"]),
     # the entry comes after a factor with one index, which the first match takes too
-    (r"b_k b_{ij}", ["b_{ij"]), (r"b_{k} b_{ij} x", ["b_{ij"]),
+    (r"b_k b_{ij}", ["b_{ij}"]), (r"b_{k} b_{ij} x", ["b_{ij}"]),
     # no script holds two indices
     (r"b_{i} x", []), (r"b_{i} x_{jk}", []), (r"b_{\assignf{x}} y", []),
 ])
 def test_an_entry_is_reported_whatever_follows_it(indexed, math, texts):
     assert [text for _, text in cme.expansion_hits(math, indexed)] == texts
+
+
+# -- the quoted text (gha#3223) ----------------------------------------------
+
+@pytest.mark.parametrize(("math", "quoted"), [
+    (r"\sum_{i=1}^{n} y_i", r"\sum_{i=1}^{n}"),
+    (r"\sum_{ i = 1 }^{ n } y_i", r"\sum_{ i = 1 }^{ n }"),
+    # no group is left open at the last token
+    (r"\sum_{i=1}^n y_i", r"\sum_{i=1}^n"),
+    # the last brace closes a group that opened before the match
+    (r"\frac{\sum_{i=1}^n}{n}", r"\sum_{i=1}^n"),
+    (r"\frac{\sum_{i=1}^{n}}{n}", r"\sum_{i=1}^{n}"),
+    # the brace before "^" closes a group that opened before the match
+    (r"\frac{\text{\sum_{i=1}}^{n}}{n}", r"\sum_{i=1}}^{n}"),
+])
+def test_a_quotation_closes_the_groups_it_opens(table, math, quoted):
+    assert [text for _, text in cme.expansion_hits(math, table)] == [quoted]
+
+
+@pytest.mark.parametrize(("math", "start", "end", "quoted"), [
+    (r"{\{ x} y", 1, 5, r"\{ x"),  # an escaped brace opens no group
+    (r"{\\{x}} y", 0, 5, r"{\\{x}}"),  # a line break, then a brace that opens a group
+    (r"a_{b_{i} } } y", 0, 7, r"a_{b_{i} }"),  # two groups, a third brace left out
+    (r"a_{i j", 0, 6, r"a_{i j"),  # the group does not close in this math
+])
+def test_quoted_counts_only_real_groups(math, start, end, quoted):
+    assert cme._quoted(math, start, end) == quoted
 
 
 def test_an_index_used_before_the_script_does_not_hide_the_match(tmp_path):
