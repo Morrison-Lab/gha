@@ -29,3 +29,9 @@
   A body that goes on after a script with two placeholders would not get that second try;
   the macros file had none on 2026-12-29.
   Over lads, pds, mcs, mds, rme, lds, sds, and psw that day, the change added 39 suggestions (35 in lads) and removed none.
+- A match ends at its last token, so `_quoted` adds the closing braces of the groups that the match opens (gha#3223).
+  A warning then quotes `b_{ij}`, not `b_{ij`.
+  The match itself stays as it is, because overlapping matches are compared by length,
+  and a longer match could change which macro is reported.
+  A match that stops in the middle of a group still quotes an open brace:
+  `\E{Y \mid X=x}` is quoted as `\E{Y \mid X`.
