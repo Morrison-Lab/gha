@@ -2,6 +2,7 @@
 # Extra R-package checks that R CMD check passes over: warnings as errors
 # on examples/tests/vignettes, tests in random order, and a README.Rmd
 # render that also fails when the knitted README.md is stale.
+# With check-docs on, also roxygen2 documentation that is stale.
 # Each check is its own job so every failure surfaces at once.
 # It needs only contents: read, granted on the job.
 name: Extra R-package checks
@@ -28,3 +29,4 @@ jobs:
     #   check-random-order: true          # testthat shuffle=TRUE with a logged seed
     #   check-readme: true                # render README.Rmd under warn=2
     #   check-readme-freshness: true      # also fail if README.md changed
+    #   check-docs: true                  # run roxygen2, fail if man/, NAMESPACE or DESCRIPTION changes

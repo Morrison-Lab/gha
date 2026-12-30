@@ -7,7 +7,8 @@ Adapted from
 [`IndrajeetPatil/workflows`](https://github.com/IndrajeetPatil/workflows)
 `check-extra.yaml` (MIT).
 
-Three jobs run in parallel so every failure surfaces at once instead of
+Three jobs, or four with `check-docs`,
+run in parallel so every failure surfaces at once instead of
 short-circuiting at the first -- the extra R-install cost is the point,
 not an accident. Disable any job with the matching `check-*` input if a
 package has no tests, no vignettes, or no `README.Rmd`.
@@ -43,6 +44,17 @@ package has no tests, no vignettes, or no `README.Rmd`.
    Only an explicit `false` opts out of freshness.
    A missing `README.Rmd` fails this job; disable it with
    `check-readme: false` if the package has none.
+4. Stale documentation, off unless `check-docs` is on.
+   The job runs `roxygen2::roxygenise()` with the newest roxygen2 on CRAN,
+   and fails if `man/`, `NAMESPACE`, or `DESCRIPTION` then differs from the
+   committed files.
+   A new roxygen2 release rewrites the version that `DESCRIPTION` records
+   (`Config/roxygen2/version`, or `RoxygenNote` before it).
+   That change alone passes, and so needs no commit.
+   A package whose `DESCRIPTION` records no roxygen2 version fails this job.
+   roxygen2 leaves alone a `NAMESPACE` or help page written by hand,
+   so this job cannot tell that such a file is stale.
+   This check is not in the upstream workflow.
 
 A missing `tests/testthat` or `vignettes/*.Rmd` inside the combined
 warnings job is a skip with a log line, not a failure, so a package that
@@ -66,6 +78,7 @@ this check does not install.
 | `check-random-order` | boolean | `true` | Run testthat with `shuffle = TRUE` and a logged seed. |
 | `check-readme` | boolean | `true` | Render `README.Rmd` with warnings as errors. |
 | `check-readme-freshness` | boolean | `true` | When the README job runs, fail if `README.md` is modified or untracked after the render. |
+| `check-docs` | boolean | `false` | Run roxygen2 and fail if `man/`, `NAMESPACE`, or `DESCRIPTION` changes, apart from the recorded roxygen2 version. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
 Pin `@v3`: `@v2` is frozen and lacks the `runs-on` input,
@@ -104,6 +117,7 @@ jobs:
     #   check-random-order: true
     #   check-readme: true
     #   check-readme-freshness: true
+    #   check-docs: true
     #   runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
