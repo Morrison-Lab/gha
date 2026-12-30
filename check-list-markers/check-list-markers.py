@@ -53,8 +53,8 @@ Also flagged: a line whose text opens with a cross-reference written as
 end of the line, in a list item or at the start of a block. Pandoc reads it as
 the marker of a numbered example, such as ``(@good)``, so it starts a list
 there, and every other use of that label on the page prints a bare number
-(gha#3236). Only Quarto's cross-reference prefixes count, so a real example
-list passes. Pandoc reads the same text as a reference inside an ordinary
+(gha#3236). Only Quarto's cross-reference prefixes count, so an example list
+with other labels passes. Pandoc reads the same text as a reference inside an ordinary
 paragraph, and before a comma or any other character, so those pass.
 
 Limitations: a list inside a blockquote is not read, and neither is a marker of
@@ -131,6 +131,8 @@ CROSSREF_MARKER_RE = re.compile(
 OPENER_RE = re.compile(rf"\s*(?:{LIST_MARKER}|{LETTERED}|{CROSSREF}[.)])(?:\s+|$)")
 # Pandoc finds no list marker on a line indented this much past the item's text.
 CODE_INDENT = 4
+# The line under a table's header row: dashes, with any "|", ":", or "+".
+TABLE_RULE_RE = re.compile(r"^(?=.*-)[\s|:+-]+$")
 CLOSING_DIV_RE = re.compile(r"^\s*:{3,}\s*$")
 # The last line of a code fence or of the front matter.
 FENCE_END_RE = re.compile(r"^\s*(?:`{3,}|~{3,}|---|\.\.\.)\s*$")
@@ -212,6 +214,12 @@ def indent_of(line: str) -> int:
     return len(text) - len(text.lstrip())
 
 
+def in_table(line: str, below: str, run: List[str]) -> bool:
+    """Whether ``line`` is a row of a table, whose cells hold no list marker."""
+    return bool(TABLE_RULE_RE.match(below)) or (
+        "|" in line and any(TABLE_RULE_RE.match(above) for above in run))
+
+
 def item_columns(line: str) -> List[int]:
     """The column where the text of each item that opens on ``line`` starts."""
     columns: List[int] = []
@@ -279,7 +287,8 @@ def scan_crossrefs(kept: List[Tuple[int, str]], lines: List[str]) -> List[Findin
             not run and not DEFINITION_RE.match(line))
         if reads_markers:
             marker = crossref_marker(line, raw)
-            if marker and not opens_math(run):
+            below = lines[number] if number < len(lines) else ""
+            if marker and not opens_math(run) and not in_table(line, below, run):
                 found.append(Finding(number, marker, "crossref"))
             items += item_columns(line)
         run.append(line)

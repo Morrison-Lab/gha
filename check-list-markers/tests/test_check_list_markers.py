@@ -155,6 +155,7 @@ def test_each_crossref_prefix_is_flagged(prefix):
     ("- [ ] task\n  (@sec-foo) more", 2),
     ("- [ ] task\n\n  text\n  (@sec-foo) more", 4),
     ("(@good) An example\n\n    (@sec-foo) more", 3),
+    ("- a\n\n  | a |\n  |---|\n  | 1 |\n  (@sec-foo) more", 6),
     ("- - a\n\n  text\n  (@sec-foo) more", 4),
     ("b. (@sec-foo) more", 1),
     ("C.  (@sec-foo) more", 1),
@@ -246,6 +247,11 @@ def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
     # Not at the start of the line's text.
     "- Some text\n  `f` (@sec-foo) more",
     "| (@sec-foo) x | y |",
+    # In a table without a "|" at the start of its rows.
+    "(@fig-a) x | y\n-----------|---\n1 | 2",
+    "- a\n\n  (@fig-a) x | y\n  -----------|---\n  1 | 2",
+    "- a\n\n  x | y\n  ---|---\n  (@fig-a) x | y",
+    "(@fig-a) x    more\n----------   -----\n1            2",
     # Code, math, a comment, and an allowed line.
     "- a <!-- b\n  (@sec-foo) c --> more",
     "Text.\n\n    (@sec-foo) more",

@@ -84,7 +84,10 @@ so add `*.md` to `globs` only where Quarto renders the `.md` files.
 
 - a lettered list, whether it follows a blank line
   or sits right under an item such as `1. Do these steps:`;
-- a numbered example with a label of its own, such as `(@good)`;
+- a numbered example, such as `(@good)`,
+  unless its label starts with a prefix that Quarto reserves for cross-references,
+  such as `exm-`: rename that label;
+- a table's row that opens with a cross-reference;
 - a cross-reference inside an ordinary paragraph,
   or one before a comma or any other character, such as `(@sec-foo),`,
   since Pandoc reads both as references;
