@@ -1821,7 +1821,8 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
 <ul>
 <li>a lettered list, whether it follows a blank line or sits right under an item such as <code>1. Do these steps:</code>;</li>
-<li>a numbered example with a label of its own, such as <code>(@good)</code>;</li>
+<li>a numbered example, such as <code>(@good)</code>, unless its label starts with a prefix that Quarto reserves for cross-references, such as <code>exm-</code>: rename that label;</li>
+<li>a table’s row that opens with a cross-reference;</li>
 <li>a cross-reference inside an ordinary paragraph, or one before a comma or any other character, such as <code>(@sec-foo),</code>, since Pandoc reads both as references;</li>
 <li>a line inside math that an earlier line opened;</li>
 <li>code fences, HTML comments, and YAML front matter;</li>
