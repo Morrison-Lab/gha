@@ -2,6 +2,12 @@
 
 ## Tests
 
+`.github/workflows/scripts/tests/run-prior-context-tests.sh` runs the step that gives the reviewer
+its earlier findings, its earlier reviews, and the author's replies.
+Each of the three has its own limit, and the newest of each are kept,
+since one limit for all let two long reviews cut off every reply (gha#3256).
+Keep the case with two long reviews and one reply.
+
 `.github/workflows/scripts/tests/run-pack-review-payload-tests.sh` and
 `.github/workflows/scripts/tests/run-review-job-split-tests.py` pin the
 gha#580 credential split.

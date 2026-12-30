@@ -1,0 +1,51 @@
+name: @@TITLE@@
+description: >-
+  @@DESCRIPTION@@
+  Scoped to lines a diff adds. Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on. This needs the base commit in
+      history (checkout with fetch-depth: 0); with no base-ref, or a diff git
+      cannot compute, the check is skipped.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines a pull request adds. Use it to measure a corpus.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check (recursive).
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  fail:
+    description: >-
+      Fail when the check finds something (else warn).
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      @@SETUP_PYTHON@@
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: @@TITLE@@
+      shell: bash
+      env:
+        @@PREFIX@@_BASE_REF: ${{ inputs.base-ref }}
+        @@PREFIX@@_WHOLE_TREE: ${{ inputs.whole-tree }}
+        @@PREFIX@@_GLOBS: ${{ inputs.globs }}
+        @@PREFIX@@_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        @@PREFIX@@_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/@@NAME@@.py"

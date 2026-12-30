@@ -96,13 +96,16 @@ and `website/versioning.qmd` shows them.
 
 ### Adding a new check
 
-Model a new diff-scoped check on `check-exm-figures` or `check-tree-lists` (composite action, script, tests, reusable workflow, example stub, reference page).
+Create a new diff-scoped check with [`scripts/new-check/new-check.py`](scripts/new-check/new-check.py), and write its rule and examples at each `TODO(new-check)` mark.
+The script writes the composite action, check script, tests, reusable workflow, example stub, reference page, changelog fragment, and selftest job.
+A check that it creates reads one line at a time.
+For a rule about a whole div or section, also read `check-exm-figures` or `check-tree-lists`.
 The website's lists of checks, its catalog table, and its sidebar come from those files at render time (gha#1862),
 so a new check edits no list by hand.
-It does need two more pieces:
+Two of its pieces have rules of their own:
 
-- a `changelog.d/` fragment;
-- a selftest job.
+- the `changelog.d/` fragment, which follows `changelog.d/README.md`;
+- the selftest job.
   A new content check's job goes in `.github/workflows/_selftest-content-checks-2.yml`,
   since `_selftest-content-checks.yml` is nearly at GitHub's 500 KB workflow file limit (gha#2891).
   GitHub starts no job of a file over the limit, and the pull request still looks green (gha#1863).
