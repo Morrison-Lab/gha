@@ -1796,13 +1796,14 @@ cookieconsent.run({
 
 
 <p>Extra R-package checks that <code>R CMD check</code> passes over. Adapted from <a href="https://github.com/IndrajeetPatil/workflows"><code>IndrajeetPatil/workflows</code></a> <code>check-extra.yaml</code> (MIT).</p>
-<p>Three jobs run in parallel so every failure surfaces at once instead of short-circuiting at the first – the extra R-install cost is the point, not an accident. Disable any job with the matching <code>check-*</code> input if a package has no tests, no vignettes, or no <code>README.Rmd</code>.</p>
+<p>Three jobs, or four with <code>check-docs</code>, run in parallel so every failure surfaces at once instead of short-circuiting at the first – the extra R-install cost is the point, not an accident. Disable any job with the matching <code>check-*</code> input if a package has no tests, no vignettes, or no <code>README.Rmd</code>.</p>
 <section id="what-it-catches" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-catches">What it catches</h2>
 <ol type="1">
 <li><strong>Warnings as errors</strong> on three surfaces, all under <code>options(warn = 2L)</code>. Examples run in a fresh R session with <code>run_dontrun</code> and <code>run_donttest</code> on (the <code>devtools::run_examples(fresh = TRUE, ...)</code> equivalent), because a parent <code>warn=2</code> does not reach <code>callr</code>’s child. Tests use a per-file sweep: <code>testthat::test_file()</code> inside <code>withr::local_options(list(warn = 2L))</code>. A session-wide <code>warn=2</code> crashes parallel testthat workers (<a href="https://github.com/r-lib/testthat/issues/1912">testthat#1912</a>); this is the workaround that issue closed on. Vignettes render via <code>fs::dir_ls("vignettes/", glob = "*.Rmd", recurse = TRUE)</code>. A deprecation warning from a dependency is the motivating case: it is invisible in a normal green check until the deprecation becomes an error a release later.</li>
 <li><strong>Random test order.</strong> <code>testthat::test_dir("tests/testthat", shuffle = TRUE)</code> with a randomly drawn seed that is logged, so a failure is reproducible. <code>TESTTHAT_PARALLEL=FALSE</code> via <code>withr::local_envvar</code>, because shuffling is meaningless if tests run in parallel anyway. This catches a test that only passes because an earlier one left state behind. A missing <code>tests/testthat</code> fails this job; disable it with <code>check-random-order: false</code> if the package has no tests.</li>
 <li><strong>README render</strong>, also with warnings as errors. When <code>check-readme-freshness</code> is on (the default), the job also fails if <code>README.md</code> is modified or untracked after the render – so a consumer does not need a second workflow for that half. Only an explicit <code>false</code> opts out of freshness. A missing <code>README.Rmd</code> fails this job; disable it with <code>check-readme: false</code> if the package has none.</li>
+<li>Stale documentation, off unless <code>check-docs</code> is on. The job runs <code>roxygen2::roxygenise()</code> with the newest roxygen2 on CRAN, and fails if <code>man/</code>, <code>NAMESPACE</code>, or <code>DESCRIPTION</code> then differs from the committed files. A new roxygen2 release rewrites the version that <code>DESCRIPTION</code> records (<code>Config/roxygen2/version</code>, or <code>RoxygenNote</code> before it). That change alone passes, and so needs no commit. A package whose <code>DESCRIPTION</code> records no roxygen2 version fails this job. roxygen2 leaves alone a <code>NAMESPACE</code> or help page written by hand, so this job cannot tell that such a file is stale. This check is not in the upstream workflow.</li>
 </ol>
 <p>A missing <code>tests/testthat</code> or <code>vignettes/*.Rmd</code> inside the combined warnings job is a skip with a log line, not a failure, so a package that has only examples still gets those checked.</p>
 <p><code>.qmd</code> vignettes and <code>README.qmd</code> are out of scope: the vignette glob is <code>*.Rmd</code>, matching upstream, and a Quarto README would need Quarto, which this check does not install.</p>
@@ -1863,6 +1864,12 @@ cookieconsent.run({
 <td>When the README job runs, fail if <code>README.md</code> is modified or untracked after the render.</td>
 </tr>
 <tr class="even">
+<td><code>check-docs</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Run roxygen2 and fail if <code>man/</code>, <code>NAMESPACE</code>, or <code>DESCRIPTION</code> changes, apart from the recorded roxygen2 version.</td>
+</tr>
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1903,7 +1910,8 @@ cookieconsent.run({
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   check-random-order: true</span></span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   check-readme: true</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   check-readme-freshness: true</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   check-docs: true</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <code>check-extra.yml</code> in <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> for the full caller stub. (Linked to the directory rather than the file, for the reason <a href="../reference/check-secrets.html"><code>check-secrets.qmd</code></a> records: a <code>blob/main/...</code> link to a capability’s own example 404s on the pull request that introduces it, and <code>check-links</code> rightly fails it.)</p>
 
 
