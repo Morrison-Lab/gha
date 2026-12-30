@@ -1806,6 +1806,7 @@ cookieconsent.run({
 <p>The last one catches a renamed repository. GitHub redirects its old repository URL, but not its old Pages URL, so a <code>site-url</code> with the old name gives search engines a sitemap of missing pages. A custom domain is not compared, and neither is a user or organization site such as <code>https://&lt;owner&gt;.github.io/</code>.</p>
 <p>Matching ignores case. A match that is part of a longer name on either side, such as <code>github.com/&lt;owner&gt;/&lt;name&gt;-fork</code>, does not count. The same holds for a listed literal. A dot with a letter or digit after it carries a name on, as in <code>github.com/&lt;owner&gt;/&lt;name&gt;.v2</code>, except the <code>.git</code> of a clone URL. A dot that ends a sentence does not. So a page under the template’s site, such as <code>&lt;owner&gt;.github.io/&lt;name&gt;.html</code>, is not reported, while <code>&lt;owner&gt;.github.io/&lt;name&gt;/</code> is. A line that should keep the value, such as a credit link to the template, passes with <code>check-template-identity: allow: &lt;reason&gt;</code> on that line, for example in a YAML comment.</p>
 <p>In the template itself there is nothing to check, so the job says so and passes. A fork that keeps the template’s name under another owner is a different repository, so the check runs there.</p>
+<p>The files in <code>prose-files</code>, such as <code>CLAUDE.md</code>, are read for the <code>strings</code> literals only. Such a file may credit the template by its address, but it must not still say that this repository is the template.</p>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>The check reads the named tracked files whole, because a value the new repository never changed is on no line a diff adds. It stops with an error when no tracked file matches <code>files</code>, whatever <code>fail</code> says, so a wrong list cannot pass by reading nothing. It stops the same way, with exit status 2, when a matched file cannot be read.</p>
@@ -1831,28 +1832,34 @@ cookieconsent.run({
 <tr class="even">
 <td><code>files</code></td>
 <td>string</td>
-<td><code>'_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd'</code></td>
+<td><code>'_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd man/*.Rd'</code></td>
 <td>Space-separated git pathspecs of the tracked files to read.</td>
 </tr>
 <tr class="odd">
+<td><code>prose-files</code></td>
+<td>string</td>
+<td><code>'CLAUDE.md AGENTS.md .github/copilot-instructions.md'</code></td>
+<td>Space-separated git pathspecs of the tracked files to read for the <code>strings</code> literals only. Empty reads none.</td>
+</tr>
+<tr class="even">
 <td><code>strings</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Newline-separated extra literals a derived repository must not keep, such as the template’s title or placeholder author.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Fail the workflow when a file still holds the template’s identity. Set <code>false</code> for warning annotations only.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
