@@ -40,6 +40,14 @@ inputs:
       name at least one of them. Leave empty to skip that test.
     required: false
     default: ''
+  answer-links-file:
+    description: >-
+      Path to the links of the answers to earlier findings that the reviewer
+      could read, one per line (gha#3180). The review's last line links each
+      one, and says so when the review has no "Dropped findings" section.
+      Leave empty when it was given none.
+    required: false
+    default: ''
   diff-truncated:
     description: >-
       '1' when the diff was cut before the model saw it, or the session was
@@ -117,6 +125,7 @@ runs:
         REVIEW_FILE: ${{ inputs.review-file }}
         ERROR_FILE: ${{ inputs.error-file }}
         NAMES_FILE: ${{ inputs.names-file }}
+        ANSWER_LINKS_FILE: ${{ inputs.answer-links-file }}
         DIFF_TRUNCATED: ${{ inputs.diff-truncated }}
         MODEL: ${{ inputs.model }}
         LIMITED: ${{ inputs.limited }}
@@ -230,6 +239,15 @@ runs:
             fi
             if [[ -n "$coverage" ]]; then
               printf ' | names %s changed files' "$coverage"
+            fi
+            # Written here, not by the model, so that a person always sees
+            # which answers could have swayed the review (gha#3180).
+            if [[ -n "$ANSWER_LINKS_FILE" && -s "$ANSWER_LINKS_FILE" ]]; then
+              printf ' | could read these answers:'
+              awk '{ printf " [%d](%s)", NR, $0 }' "$ANSWER_LINKS_FILE"
+              if ! grep -qiE '^#+ *Dropped findings' <<< "$review_text"; then
+                printf ', but does not say whether it dropped a finding because of one'
+              fi
             fi
             printf '\n'
           elif [[ "$kind" == "waived" ]]; then

@@ -2982,6 +2982,8 @@ jobs:
           # The model's summary of its own work, which must not be posted (gha#2689).
           printf '## %s\n- (none)\n\n' 'Objective' 'Important Details' 'Work State' 'Next Move' >> review-ok.md
           printf '### Verdict\n\nAPPROVE\n' > review-bare.md
+          printf 'https://example.invalid/c1\nhttps://example.invalid/c2\n' > answer-links.txt
+          { printf '### Dropped findings\n\nNone\n\n'; cat review-ok.md; } > review-dropped.md
           printf 'opencode: error: model "opencode/nope" not found\n' > review-error.log
       # Two real `uses:` calls, proving report-opencode-run's own
       # github.action_path resolution of classify-opencode-run.sh and
@@ -3112,7 +3114,46 @@ jobs:
             echo "::error::a successful review was reported with a failure/skip framing"
             exit 1
           fi
+          if grep -qF 'could read these answers' "$BODY_FILE"; then
+            echo "::error::a review that was given no answers says that it was"
+            exit 1
+          fi
           echo "report-opencode-run handled the success fixture correctly"
+      # The answers a review could read are always linked, whatever the model
+      # wrote (gha#3180).
+      - name: Exercise report-opencode-run on a review that says what it dropped
+        id: opencode-dropped
+        uses: ./.github/actions/report-opencode-run
+        with:
+          exit-code: '0'
+          review-file: review-dropped.md
+          answer-links-file: answer-links.txt
+          dry-run: 'true'
+      - name: Exercise report-opencode-run on a review that does not
+        id: opencode-undeclared
+        uses: ./.github/actions/report-opencode-run
+        with:
+          exit-code: '0'
+          review-file: review-ok.md
+          answer-links-file: answer-links.txt
+          dry-run: 'true'
+      - name: Assert both reviews link the answers
+        shell: bash
+        env:
+          DROPPED: ${{ steps.opencode-dropped.outputs.body-file }}
+          UNDECLARED: ${{ steps.opencode-undeclared.outputs.body-file }}
+        run: |
+          set -euo pipefail
+          links='could read these answers: [1](https://example.invalid/c1) [2](https://example.invalid/c2)'
+          if ! tail -n 1 "$DROPPED" | grep -qF "$links" ||
+             ! tail -n 1 "$UNDECLARED" | grep -qF "$links, but does not say"; then
+            echo "::error::the last line of a review does not link the answers it could read"
+            exit 1
+          fi
+          if grep -qF 'but does not say' "$DROPPED"; then
+            echo "::error::a review with a Dropped findings section is said to have none"
+            exit 1
+          fi
       # A bare clean verdict exits 0 with text, and must still not be posted
       # as a review (gha#2558).
       - name: Exercise report-opencode-run on a bare clean verdict
