@@ -104,10 +104,10 @@ MARKER_RE = re.compile(
     r"|(?P<upper>[A-Z]|[IVXLCDM]+)\.\s{2}"  # C.<two spaces>
     r")"
 )
-# The same markers, without the space that follows.
+# The same markers, without the space that follows. Pandoc reads "p. 5" as a page.
 LETTERED = (
     rf"(?:\((?:{LABEL})\)|(?:{LABEL})\)"
-    r"|(?:[a-z]|[ivxlcdm]{2,})\.|(?:[A-Z]|[IVXLCDM]{2,})\.(?=\s{2}))"
+    r"|(?!p\.\s+\d)(?:[a-z]|[ivxlcdm]{2,})\.|(?:[A-Z]|[IVXLCDM]{2,})\.(?=\s{2}))"
 )
 FIRST_LABELS = {"a", "A", "i", "I"}
 # Quarto crossref prefixes.
@@ -217,7 +217,11 @@ def item_columns(line: str) -> List[int]:
     columns: List[int] = []
     opener = OPENER_RE.match(line)
     while opener:
-        columns.append(len(line[:opener.end()].expandtabs(4)))
+        end = len(line[:opener.end()].expandtabs(4))
+        if "@" in opener.group():  # Pandoc counts an example's marker as four wide.
+            start = len(line[:opener.start()].expandtabs(4)) + indent_of(opener.group())
+            end = min(end, start + 4)
+        columns.append(end)
         opener = OPENER_RE.match(line, opener.end())
     return columns
 

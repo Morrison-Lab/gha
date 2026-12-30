@@ -106,11 +106,14 @@ after a finished sentence, so read whether the writer meant a list there.
 - A list inside a blockquote is not read.
 - A marker inside an item of another lettered list, such as `(ii)` under `a)`,
   is not reported.
-- A misread cross-reference is not reported on the line right after any of these:
+- Outside a list item, a misread cross-reference is not reported
+  on the line right after any of these:
   - a table's last row, or a table caption that ends in a label;
   - a line of raw HTML or LaTeX, such as `<div>`;
-  - a line block, or a heading underlined with `=` or `-`;
-  - text with an unpaired dollar sign, such as `$5`.
+  - a line block, or a heading underlined with `=` or `-`.
+- A misread cross-reference is also not reported after an unpaired dollar sign,
+  such as `$5`, in the same block, or in the unindented text
+  that continues a list item after a code block.
 - A citation key that opens a line, such as `(@smith2020)`,
   is misread in the same way but not reported,
   since it looks the same as the label of a numbered example.
