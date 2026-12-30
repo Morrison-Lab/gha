@@ -41,6 +41,8 @@ so there they use the copy in the event, which a re-run repeats.
 The pull request's labels lift each check that declares an `exempt` input:
 `check-pr-concerns` is lifted by `mixed-ok` and `check-pr-size` by `size-exempt`,
 the labels their standalone workflows use.
+The workflow passes them as a JSON array,
+so a label name holding a comma or a bracket stays one name.
 The example caller also runs on `labeled` and `unlabeled`,
 so adding or removing a label runs the checks again with the new labels.
 In a public repository the job reads the current labels when it runs,
