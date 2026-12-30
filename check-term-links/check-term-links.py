@@ -226,9 +226,10 @@ COMPOUNDS = frozenset({
 # ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 # Short words that sit before a link without belonging to its term ("the class of
 # [variance](#def-variance)"), beyond FUNCTION_WORDS.
-PREPOSITIONS = frozenset({
-    "a", "of", "in", "on", "at", "by", "to", "as", "or", "is", "be", "with", "per", "via", "about", "every",
-})
+PREPOSITIONS = frozenset({"a", "of", "in","on", "at", "by", "to", "as", "or", "is", "be", "with", "per", "via"})
+# Words that cannot open or close a phrase learned from ``--phrases-dirs``. "about" and
+# "every" are only here, since a link before them can still stop short of its term.
+PHRASE_EDGE_WORDS = FUNCTION_WORDS | PREPOSITIONS | {"about", "every"}
 # Counts that replace a title's symbol in front of its word ("ten-fold" for "$k$-fold").
 NUMBER_WORDS = frozenset({
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -1408,7 +1409,7 @@ def is_whole_phrase(key: str) -> bool:
     "[on average](#def-expectation)".
     """
     words = key.split()
-    return len(words) > 1 and FUNCTION_WORDS.union(PREPOSITIONS).isdisjoint({words[0], words[-1]})
+    return len(words) > 1 and PHRASE_EDGE_WORDS.isdisjoint({words[0], words[-1]})
 
 
 def tracked_files(root: Path, globs: Sequence[str]) -> List[Path]:

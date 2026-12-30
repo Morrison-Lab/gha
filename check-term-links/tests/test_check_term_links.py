@@ -964,6 +964,13 @@ def test_link_on_part_of_target_title_is_partial_link():
     assert rules(run_text(page, {"d.qmd": PDF_DEF})) == [("partial-link", "probability")]
 
 
+def test_link_that_stops_before_about_is_partial_link():
+    """"about" ends no learned phrase, but a title can hold it (gha#3274's review)."""
+    defs = "::: {#def-bet}\n\n#### Statement about chance\n\nA **statement about chance** is a claim.\n\n:::\n"
+    page = "A [statement](d.qmd#def-bet) about odds is used.\n"
+    assert rules(run_text(page, {"d.qmd": defs})) == [("partial-link", "statement")]
+
+
 def test_link_before_a_defined_longer_phrase_is_reported_once():
     page = "A [marginal](d.qmd#def-marginal-density) density is used.\n"
     assert rules(run_text(page, {"d.qmd": MARGINAL_DEF})) == [("partial-link", "marginal density")]
