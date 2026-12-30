@@ -65,7 +65,8 @@ check_doi_field <- function(entry) {
 #' Locate the braces of a BibTeX file
 #'
 #' @param text The whole file as one string
-#' @return Data frame of every brace: its position `at`, and the `depth` after it
+#' @return Data frame of every unescaped brace: its position `at`, and the `depth`
+#'   after it
 locate_braces <- function(text) {
   # Pandoc prints an escaped brace, `\{`, as text, so it opens nothing.
   unescaped_brace <- "(?<!\\\\)(?:\\\\\\\\)*[{}]"
