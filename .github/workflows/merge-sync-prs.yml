@@ -65,6 +65,7 @@ jobs:
       # The sites run the sync at v3. A list that has changed on main only would
       # start a sync in every site that finds nothing to do.
       - name: Check out the released file lists
+        id: lists
         if: ${{ !cancelled() }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -74,8 +75,9 @@ jobs:
           persist-credentials: false
 
       # Also after a failed merge step: one site's trouble does not hold up the rest.
+      # Without the lists, every site would be reported as failed.
       - name: Start the sync in each site with an old copy
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.lists.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
           DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
