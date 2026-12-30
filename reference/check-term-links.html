@@ -1800,6 +1800,7 @@ cookieconsent.run({
 <li><strong>Links to definitions.</strong> Each link whose target ends in <code>#def-...</code>, or is the short form <code>@site:def-...</code>, contributes its link text up to the first comma or semicolon, without a parenthetical other than an acronym such as “(MSE)”. This is how a term defined on another site becomes known: <code>[risk](https://example.com/ch.html#def-risk)</code> anywhere in the corpus makes “risk” a term.</li>
 <li><strong>A terms file.</strong> <code>terms-file</code> adds terms by hand, one per line.</li>
 <li><strong>Prerequisite sites.</strong> <code>terms-from</code> clones other repositories, such as mds, pds, and sds, and reads their definitions, so a term defined there must be linked at its first use in each div here too (<a href="https://github.com/Morrison-Lab/gha/issues/1462">gha#1462</a>). Those repositories are read for terms and never checked.</li>
+<li><strong>Sites read for phrases only.</strong> Some sites define an ordinary word in a narrow sense: lads defines “mean” as the mean of a vector’s entries. <code>phrases-from</code> names such sites, and only their terms of two or more words are learned, such as “diagonal matrix” (<a href="https://github.com/Morrison-Lab/gha/issues/2397">gha#2397</a>). A term that stops at a preposition, such as “matrix of”, is left out too, since its title went on in math. Reading lads and vcods this way added 141 findings over the whole of pds, sds, lds, and rme (2026-12-29). Reading all of their terms added 2733.</li>
 </ul>
 <p>A term is one to five words of letters, at least three characters, and not a label such as “note” or “example”. <code>allow-file</code> removes terms that are ordinary English in the corpus. A word there covers its singular and its plural, so <code>lists</code> also leaves out “list” (<a href="https://github.com/Morrison-Lab/gha/issues/1928">gha#1928</a>).</p>
 <p>A phrase can mean something other than its first word: a “data frame” is not a data set, and a “function call” is not a mathematical function. The check passes over a built-in list of such phrases whole (“data frame”, “data type”, “data structure”, “function call”, “function body”, “function signature”, and “function definition”) unless the corpus defines the phrase. List another one in <code>allow-file</code>, one phrase per line, or link the whole phrase to a section that teaches it. Never link its first word alone to the other concept (<a href="https://github.com/Morrison-Lab/gha/issues/2492">gha#2492</a>).</p>
@@ -1887,36 +1888,41 @@ cookieconsent.run({
 <td>Space-separated <code>owner/repo</code> prerequisite sites (such as mds, pds, and sds), cloned shallowly; their definitions make their terms known. A private one needs the optional <code>WORKFLOW_TOKEN</code> secret. Empty means the repository’s predecessors in the course sequence (mds, pds, sds, and lds; dds and mlg each default to all four), and a defaulted site that cannot be cloned only warns. <code>none</code> turns the default off</td>
 </tr>
 <tr class="odd">
+<td><code>phrases-from</code></td>
+<td><code>''</code></td>
+<td>Space-separated <code>owner/repo</code> sites read for their terms of two or more words only. Empty means lads and vcods for pds, sds, ids, lds, rme, mlg, and dds, and none elsewhere. <code>none</code> turns the default off, and so does <code>terms-from: none</code></td>
+</tr>
+<tr class="even">
 <td><code>allow-file</code></td>
 <td><code>''</code></td>
 <td>File of terms, whole phrases, and macros such as <code>\vx</code>, to leave alone, one per line</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>touched-divs</code></td>
 <td><code>false</code></td>
 <td>Also report an unlinked first use on an old line of a div or section the pull request edits</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>macros</code></td>
 <td><code>false</code></td>
 <td>Also report the first use of a macro whose definition, on a site <code>terms-from</code> names, the file never links</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Report every finding, not only those on added lines</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>fail</code></td>
 <td><code>true</code></td>
 <td>Fail the job on a finding (<code>false</code>: warning annotations only)</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version to set up</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
 <td>Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (<a href="https://github.com/Morrison-Lab/gha/issues/1167">#1167</a>).</td>
