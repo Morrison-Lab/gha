@@ -242,6 +242,10 @@ on:
         description: Validate DOIs in BibTeX bibliography files (.bib).
         type: boolean
         default: true
+      bib-fail-on-repeated-keys:
+        description: Fail, rather than warn, when one .bib file defines a key more than once.
+        type: boolean
+        default: false
       bib-exclude-keys:
         description: BibTeX keys to skip for DOI validation.
         type: string
@@ -322,3 +326,4 @@ jobs:
           informal-definitions-fail: ${{ inputs.informal-definitions-fail }}
           check-bibliography-dois: ${{ inputs.check-bibliography-dois }}
           bib-exclude-keys: ${{ inputs.bib-exclude-keys }}
+          bib-fail-on-repeated-keys: ${{ inputs.bib-fail-on-repeated-keys }}

@@ -146,6 +146,7 @@ are set by that input alone.
 | `informal-definitions-fail` | boolean | `false` | Fail on informal definitions; the check warns only by default, whatever `fail` says. |
 | `check-bibliography-dois` | boolean | `true` | Enable bibliography DOI validation. |
 | `bib-exclude-keys` | string | `''` | BibTeX keys to skip for DOI validation. |
+| `bib-fail-on-repeated-keys` | boolean | `false` | Fail, rather than warn, when one `.bib` file defines a key more than once. |
 
 ## Example
 
