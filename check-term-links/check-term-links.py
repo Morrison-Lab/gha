@@ -23,6 +23,10 @@ Which words are terms: the check learns them from the corpus itself.
    titles and bold terms, so a term defined there is known here, and its first use
    in each div must be linked (gha#1462). Those directories are never scanned for
    findings.
+5. `--phrases-dirs` names directories of sites whose one-word terms are ordinary English
+   here, such as lads, where "mean" is the mean of a vector's entries. Only their terms of
+   two or more words are learned, without one that stops at a preposition because its
+   title went on in math, as "matrix of $A$" does (gha#2397).
 
 Findings:
 - `unlinked-first-use`: the first occurrence of a known term in a passage is plain
@@ -1370,6 +1374,12 @@ def harvest_dirs(
     return terms
 
 
+def is_whole_phrase(key: str) -> bool:
+    """Whether a term has two or more words and does not stop at a preposition."""
+    words = key.split()
+    return len(words) > 1 and words[-1] not in PREPOSITIONS
+
+
 def tracked_files(root: Path, globs: Sequence[str]) -> List[Path]:
     # ``main`` passes the working directory as ``root``, where git runs.
     listed = diffscope.git_paths(["ls-files", "--", *globs])
@@ -1389,6 +1399,7 @@ def main() -> int:
     ap.add_argument("--paths-ignore", default=env("TERM_LINKS_PATHS_IGNORE", DEFAULT_PATHS_IGNORE))
     ap.add_argument("--terms-file", default=env("TERM_LINKS_TERMS_FILE", ""))
     ap.add_argument("--terms-dirs", default=env("TERM_LINKS_TERMS_DIRS", ""))
+    ap.add_argument("--phrases-dirs", default=env("TERM_LINKS_PHRASES_DIRS", ""))
     ap.add_argument("--allow-file", default=env("TERM_LINKS_ALLOW_FILE", ""))
     ap.add_argument("--base-ref", default=env("TERM_LINKS_BASE_REF", ""))
     ap.add_argument("--diff", default=env("TERM_LINKS_DIFF_FILE", ""))
@@ -1465,9 +1476,11 @@ def main() -> int:
         if usable_term(k, allowed_out):
             terms.setdefault(k, set())
             known_before.add(k)
-    for k in harvest_dirs(args.terms_dirs.split(), allowed_out, aliases):
+    elsewhere = set(harvest_dirs(args.terms_dirs.split(), allowed_out, aliases))
+    elsewhere.update(filter(is_whole_phrase, harvest_dirs(args.phrases_dirs.split(), allowed_out, aliases)))
+    for k in elsewhere:
         terms.setdefault(k, set())
-        known_before.add(k)
+    known_before |= elsewhere
     rx = scan_regex(terms, allowed_out)
 
     findings: List[Finding] = []

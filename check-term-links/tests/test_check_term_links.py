@@ -658,6 +658,42 @@ def test_cli_terms_from_a_prerequisite_site_are_enforced(prereq_repo):
     assert "calculus.qmd" not in res.stdout
 
 
+NARROW_DEFS = """\
+:::{#def-mean}
+
+#### Mean
+
+The **mean** of a vector is the average of its entries.
+
+:::
+
+:::{#def-diagonal-matrix}
+
+#### Diagonal matrix
+
+A **diagonal matrix** is zero off its **column of $A$** entries.
+
+:::
+"""
+
+
+def test_cli_phrases_dirs_teach_only_whole_phrases(prereq_repo, tmp_path):
+    repo, _ = prereq_repo
+    site = tmp_path / "narrow-site"
+    site.mkdir()
+    (site / "linear.qmd").write_text(NARROW_DEFS)
+    (repo / "ex.qmd").write_text(
+        "::: {#exr-a}\n\nThe mean is known.\n\nMove a column of numbers.\n\nWrite the diagonal matrix.\n\n:::\n"
+    )
+    git(repo, "commit", "-q", "-am", "use")
+    res = run_cli(repo, BASE_REF="main", FAIL="true", PHRASES_DIRS=str(site))
+    assert res.returncode == 1
+    found = [line for line in res.stdout.splitlines() if line.startswith("  ")]
+    assert len(found) == 1 and found[0].startswith("  ex.qmd:7: [unlinked-first-use] 'diagonal matrix'")
+    res = run_cli(repo, BASE_REF="main", FAIL="true", TERMS_DIRS=str(site), PHRASES_DIRS=str(site))
+    assert "'mean' is a defined term" in res.stdout
+
+
 def test_cli_without_terms_dirs_the_prerequisite_term_is_unknown(prereq_repo):
     repo, _ = prereq_repo
     res = run_cli(repo, BASE_REF="main", FAIL="true")
