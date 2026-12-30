@@ -142,35 +142,6 @@ cookieconsent.run({
 </script> 
   
 
-  <script src="https://cdnjs.cloudflare.com/polyfill/v3/polyfill.min.js?features=es6"></script>
-  <script defer="" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js" type="text/javascript"></script>
-
-<script type="text/javascript">
-const typesetMath = (el) => {
-  if (window.MathJax) {
-    // MathJax Typeset
-    window.MathJax.typeset([el]);
-  } else if (window.katex) {
-    // KaTeX Render
-    var mathElements = el.getElementsByClassName("math");
-    var macros = [];
-    for (var i = 0; i < mathElements.length; i++) {
-      var texText = mathElements[i].firstChild;
-      if (mathElements[i].tagName == "SPAN" && texText && texText.data) {
-        window.katex.render(texText.data, mathElements[i], {
-          displayMode: mathElements[i].classList.contains('display'),
-          throwOnError: false,
-          macros: macros,
-          fleqn: false
-        });
-      }
-    }
-  }
-}
-window.Quarto = {
-  typesetMath
-};
-</script>
 
 </head>
 
@@ -1829,7 +1800,7 @@ window.Quarto = {
 <li><strong>Links to definitions.</strong> Each link whose target ends in <code>#def-...</code>, or is the short form <code>@site:def-...</code>, contributes its link text up to the first comma or semicolon, without a parenthetical other than an acronym such as “(MSE)”. This is how a term defined on another site becomes known: <code>[risk](https://example.com/ch.html#def-risk)</code> anywhere in the corpus makes “risk” a term.</li>
 <li><strong>A terms file.</strong> <code>terms-file</code> adds terms by hand, one per line.</li>
 <li><strong>Prerequisite sites.</strong> <code>terms-from</code> clones other repositories, such as mds, pds, and sds, and reads their definitions, so a term defined there must be linked at its first use in each div here too (<a href="https://github.com/Morrison-Lab/gha/issues/1462">gha#1462</a>). Those repositories are read for terms and never checked.</li>
-<li><strong>Sites read for phrases only.</strong> Some sites define an ordinary word in a narrow sense: lads defines “mean” as the mean of a vector’s entries. <code>phrases-from</code> names such sites, and only their terms of two or more words are learned, such as “diagonal matrix” (<a href="https://github.com/Morrison-Lab/gha/issues/2397">gha#2397</a>). A term that stops at a preposition is left out too, since its title went on in math, as “matrix of <span class="math inline">\(A\)</span>” does. Over the whole of pds, sds, lds, and rme (2026-12-29), reading lads and vcods this way added 141 findings, and reading all of their terms added 2733.</li>
+<li><strong>Sites read for phrases only.</strong> Some sites define an ordinary word in a narrow sense: lads defines “mean” as the mean of a vector’s entries. <code>phrases-from</code> names such sites, and only their terms of two or more words are learned, such as “diagonal matrix” (<a href="https://github.com/Morrison-Lab/gha/issues/2397">gha#2397</a>). A term that stops at a preposition, such as “matrix of”, is left out too, since its title went on in math. Reading lads and vcods this way added 141 findings over the whole of pds, sds, lds, and rme (2026-12-29). Reading all of their terms added 2733.</li>
 </ul>
 <p>A term is one to five words of letters, at least three characters, and not a label such as “note” or “example”. <code>allow-file</code> removes terms that are ordinary English in the corpus. A word there covers its singular and its plural, so <code>lists</code> also leaves out “list” (<a href="https://github.com/Morrison-Lab/gha/issues/1928">gha#1928</a>).</p>
 <p>A phrase can mean something other than its first word: a “data frame” is not a data set, and a “function call” is not a mathematical function. The check passes over a built-in list of such phrases whole (“data frame”, “data type”, “data structure”, “function call”, “function body”, “function signature”, and “function definition”) unless the corpus defines the phrase. List another one in <code>allow-file</code>, one phrase per line, or link the whole phrase to a section that teaches it. Never link its first word alone to the other concept (<a href="https://github.com/Morrison-Lab/gha/issues/2492">gha#2492</a>).</p>
