@@ -465,9 +465,12 @@ def _cuts_a_script(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
 
     ``\invn``'s body ends at the ``1`` of ``^{-1}``, and so does its match in
     ``x^{-1/2}``, which is no inverse (gha#3225).  A body that ends with a
-    placeholder passes, since its argument can be longer than what matched.
+    placeholder passes, since its argument can be longer than what matched.  A
+    placeholder used earlier in the body too is fixed by that use, so it is no reason
+    to pass.
     """
-    if exp.body[-2:-1] == "#":
+    last = exp.body[-2:]
+    if last[0] == "#" and exp.body.count(last) == 1:
         return False
     for script in re.finditer(r"[_^]\s*\{", math[m.start():m.end()]):
         end = _group_end(math, m.start() + script.end() - 1)

@@ -47,7 +47,7 @@ and `\tp{X} W X` as `\qform`.
   So `\invn`, which prints `x^{-1}`, is not suggested for `x^{-1/2}`,
   and `\sumin` is not suggested for `\sum_{i=1}^{n-1}`
   ([gha#3225](https://github.com/Morrison-Lab/gha/issues/3225)).
-  An expansion that ends with a wildcard is the exception,
+  An expansion that ends with a wildcard it uses once is the exception,
   since its argument can be the whole script.
 - Several macros with one expansion are reported together
   (`\sumin or \sumto`).

@@ -529,6 +529,7 @@ def scripted(tmp_path):
     path.write_text("\\providecommand{\\invn}[1]{{#1^{-1}}}\n"
                     "\\providecommand{\\sumin}{\\sum_{i=1}^n}\n"
                     "\\providecommand{\\sumto}[2]{\\sum_{#1=1}^{#2}}\n"
+                    "\\providecommand{\\sumterms}[2]{\\sum_{#1=2}^{#2} x_{#2}}\n"
                     "\\providecommand{\\testset}{\\mathcal{D}_{\\text{test}}}\n"
                     "\\providecommand{\\expcond}{\\E{Y \\mid X}}\n")
     return load(path, set())
@@ -540,6 +541,7 @@ def scripted(tmp_path):
     r"x^{-1/2",  # the display goes on in the next line
     r"\paren{x^{-1/2}} y",
     r"\mathcal{D}_{\text{test}, i}",  # a subscript that goes on
+    r"\sum_{i=2}^{n} x_{n-1}",  # the last placeholder is n, from its first use
 ])
 def test_a_script_that_goes_on_is_not_the_macro(scripted, math):
     assert cme.expansion_hits(math, scripted) == []
@@ -549,6 +551,7 @@ def test_a_script_that_goes_on_is_not_the_macro(scripted, math):
     (r"x^{-1}", [(("invn",), r"x^{-1}")]),
     (r"x^{ -1 }/2", [(("invn",), r"x^{ -1 }")]),
     (r"x^{{-1}}", [(("invn",), r"x^{{-1}}")]),
+    (r"\sum_{i=2}^{n} x_{n}", [(("sumterms",), r"\sum_{i=2}^{n} x_{n}")]),
     (r"x^{-1\,}", [(("invn",), r"x^{-1")]),  # only spacing follows
     (r"\mathcal{D}_{\text{test}}", [(("testset",), r"\mathcal{D}_{\text{test}}")]),
     (r"y_{x^{-1} + 2}", [(("invn",), r"x^{-1}")]),  # the outer script opens before the match
