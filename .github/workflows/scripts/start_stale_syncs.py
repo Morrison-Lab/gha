@@ -9,7 +9,7 @@ of them then needs a workflow or a token for it.
 
 It works out a site's files with the sync's own code (vendor_shared_files.py), from
 the inputs in the site's workflow, and compares the copies with their sources by
-the hash git keeps of each file. While a sync pull request is open, its branch is
+the hash git keeps of each file, and whether it is executable. While a sync pull request is open, its branch is
 what counts, since `main` stays old until it merges.
 
 A site with an old copy is still left alone when:
@@ -37,7 +37,7 @@ import urllib.error
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from functools import cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import yaml
 
@@ -50,9 +50,21 @@ WORKFLOW = "sync-site-scaffolding.yml"
 SYNC = "Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@"
 WAIT_HOURS = 24
 
-# {path: git's hash of the file}, with '' for a folder
+# {path: git's hash of the file, and whether it is executable}, with '' for a folder
 Tree = dict[str, str]
 ReadTree = Callable[[str, str], Tree]
+
+
+def contents_id(entry: dict[str, str]) -> str:
+    """What the sync copies of one tree entry: its text, and whether it is executable."""
+    if entry["type"] != "blob":
+        return ""
+    return entry["sha"] + (" executable" if entry["mode"] == "100755" else "")
+
+
+def in_tree(path: str) -> str:
+    """A path as git writes it, since a caller may write `./x` or `a//x`."""
+    return str(PurePosixPath(path))
 
 
 def read_tree(repo: str, ref: str, fetch: sync_prs.Fetch) -> Tree:
@@ -60,14 +72,15 @@ def read_tree(repo: str, ref: str, fetch: sync_prs.Fetch) -> Tree:
     tree = fetch(f"{sync_prs.API}/repos/{repo}/git/trees/{ref}?recursive=1")
     if tree["truncated"]:  # type: ignore[index]
         raise ValueError(f"the tree of {repo}@{ref} is too large to list in one call")
-    return {entry["path"]: entry["sha"] if entry["type"] == "blob" else "" for entry in tree["tree"]}  # type: ignore[index]
+    return {entry["path"]: contents_id(entry) for entry in tree["tree"]}  # type: ignore[index]
 
 
 def sync_inputs(workflow: str) -> dict[str, str]:
     """The inputs a site gives the sync, named as vendor_shared_files.py reads them. Empty if it does not call it."""
     for job in yaml.safe_load(workflow)["jobs"].values():
         if job.get("uses", "").startswith(SYNC):
-            return {name.upper().replace("-", "_"): str(value) for name, value in job["with"].items()}
+            # An input left empty in YAML is None here, and '' to GitHub.
+            return {name.upper().replace("-", "_"): "" if value is None else str(value) for name, value in job["with"].items()}
     return {}
 
 
@@ -85,9 +98,12 @@ def site_inputs(repo: str, fetch: sync_prs.Fetch) -> dict[str, str]:
 def old_copies(inputs: dict[str, str], bundles: Path, site: Tree, tree_of: ReadTree) -> list[str]:
     """The files a sync would add or change in a site."""
     own_repo, own_ref = inputs.get("SOURCE_REPO", ""), inputs.get("SOURCE_REF") or "main"
-    exists = site.__contains__
+
+    def exists(path: str) -> bool:
+        return in_tree(path) in site
+
     plan = vendor.plan_files(inputs, bundles, exists)
-    held_folders = [folder for folder, dest in plan.folders if exists(dest.rstrip("/"))]
+    held_folders = [folder for folder, dest in plan.folders if exists(dest)]
     # Only the files: a folder's entry would look like one more file to copy.
     sources = {
         repo: {path: sha for path, sha in tree_of(repo, own_ref if repo == own_repo else "main").items() if sha}
@@ -96,7 +112,7 @@ def old_copies(inputs: dict[str, str], bundles: Path, site: Tree, tree_of: ReadT
     # A file its source no longer has is not old: the sync leaves that copy alone.
     return [
         dest for source, dest in vendor.with_folders(plan, sources, exists)
-        if source.path in sources[source.repo] and site.get(dest) != sources[source.repo][source.path]
+        if source.path in sources[source.repo] and site.get(in_tree(dest)) != sources[source.repo][source.path]
     ]
 
 

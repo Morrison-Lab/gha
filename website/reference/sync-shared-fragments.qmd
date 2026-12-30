@@ -62,7 +62,7 @@ with the reason, in an issue in gha.
 
 In a Morrison-Lab site,
 gha also starts the workflow `sync-site-scaffolding.yml`
-when a shared file has changed since the site's last sync,
+when a copy on the site differs from its source,
 at most once in 24 hours.
 It checks several times a day.
 It leaves a site alone while its sync pull request has the `hold-sync` label

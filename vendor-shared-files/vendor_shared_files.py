@@ -189,7 +189,7 @@ def with_folders(plan: Plan, trees: dict[str, dict[str, str]], exists: Exists) -
     """Every file to copy: the plan's own, and those of each folder the site has."""
     copies = list(plan.files.items())
     for folder, dest in plan.folders:
-        if not exists(dest.rstrip("/")):
+        if not exists(dest):
             continue
         # A file the caller placed there itself keeps the caller's source.
         taken = {placed for _, placed in copies}

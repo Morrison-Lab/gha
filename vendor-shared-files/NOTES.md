@@ -62,3 +62,5 @@
   but each one would have needed a token that reaches every site.
 - **A site's sync starts at most once in 24 hours this way**,
   because each new sync pull request costs the site a build and a review.
+  A site whose sync workflow someone turned off is skipped, and only the job's summary says so,
+  because turning it off is a choice.

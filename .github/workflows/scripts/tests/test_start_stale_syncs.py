@@ -48,7 +48,11 @@ def refusal(url, code):
 
 
 def as_tree(entries):
-    return {"truncated": False, "tree": [{"path": p, "sha": sha or "folder", "type": "blob" if sha else "tree"} for p, sha in entries.items()]}
+    """A tree as GitHub lists it. A hash that ends in `x` stands for an executable file."""
+    return {"truncated": False, "tree": [
+        {"path": p, "sha": sha.rstrip("x") or "folder", "type": "blob" if sha else "tree", "mode": "100755" if sha.endswith("x") else "100644"}
+        for p, sha in entries.items()
+    ]}
 
 
 @pytest.fixture
@@ -127,6 +131,7 @@ def test_a_site_with_current_copies_is_left_alone(run):
     (CURRENT | {"theme.html": "0"}, "theme.html"),
     (without("theme.html"), "theme.html"),
     (CURRENT | {"filters/x.lua": "0"}, "filters/x.lua"),
+    (CURRENT | {"theme.html": "1x"}, "theme.html"),
     # Its folder is gone too, and is not a file to copy.
     ({p: s for p, s in CURRENT.items() if "/sub" not in p}, "_extensions/e/sub/a.js"),
 ])
@@ -146,6 +151,12 @@ def test_a_file_picked_from_an_extension_is_compared_alone(run):
 def test_a_file_that_its_source_no_longer_has_starts_nothing(run):
     run.caller += "        gone.lua=gone.lua\n"
     assert run()[1] == []
+
+
+@pytest.mark.parametrize("line", ["        x.lua=./filters//x.lua\n", "        x.lua=filters/x.lua\n      dest-dir:\n"])
+def test_a_caller_may_write_a_path_or_an_empty_input_another_way(run, line):
+    run.caller = CALLER.replace("        x.lua=filters/x.lua\n", line)
+    assert run.caller != CALLER and run()[1] == []
 
 
 def test_a_site_that_never_ran_the_sync_starts_it(run):
