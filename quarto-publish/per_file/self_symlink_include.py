@@ -1,11 +1,10 @@
 """Tell the known self-symlink failure of `quarto inspect` from any other."""
 import os
 import pathlib
-import re
 
 
-def self_symlink_include(project, stderr):
-    """Whether STDERR only reports includes that `quarto render` can resolve.
+def self_symlink_include(project, stderr_paths):
+    """Whether every one of STDERR_PATHS is an include that `quarto render` can resolve.
 
     A project may hold a symlink to itself (`mds -> .`), so that a nested include
     `mds/_subfiles/x.qmd` resolves from the top-level page. `quarto inspect`
@@ -17,11 +16,9 @@ def self_symlink_include(project, stderr):
     # realpath, because Path.resolve() raises on a symlink loop before Python 3.13.
     names = [p.name for p in root.iterdir()
              if p.is_symlink() and os.path.realpath(p) == str(root)]
-    plain = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
-    missing = re.findall(r"readfile\s+['\"]?(.+?)['\"]?\s*$", plain, flags=re.MULTILINE)
-    return bool(missing) and all(
+    return bool(stderr_paths) and all(
         any(f"/{name}/" in f"/{path}"
             and (root / f"/{path}".rpartition(f"/{name}/")[2]).is_file()
             for name in names)
-        for path in missing
+        for path in stderr_paths
     )
