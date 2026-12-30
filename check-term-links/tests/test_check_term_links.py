@@ -457,6 +457,33 @@ def test_bold_emphasis_and_labels_are_not_undefined_terms():
     assert run_text(page, {"d.qmd": RISK_DEF}) == []
 
 
+PROOF_DEF = (
+    ":::{#def-proof}\n#### Proof\n\n"
+    "A **proof** of a proposition is a finite list of statements.\n\n:::\n"
+)
+
+
+def test_label_word_that_a_def_div_defines_is_a_term():
+    # gha#3241: mcs's def-strong-induction said "is a proof that" unlinked, and passed.
+    page = "::: {#def-strong}\n#### Strong induction\n\nA **strong induction** is a proof that $P(n)$ holds.\n\n:::\n"
+    assert rules(run_text(page, {"d.qmd": PROOF_DEF})) == [("unlinked-first-use", "proof")]
+
+
+def test_label_word_is_not_a_term_when_only_a_link_names_it():
+    page = "::: {#exm-a}\n\nSee the [proof](#def-proof). The proof is short.\n\n:::\n"
+    masked, _ = ctl.preprocess(page.splitlines())
+    assert "proof" not in ctl.harvest_terms(masked, set())
+
+
+def test_block_label_is_not_a_use_of_a_defined_label_word():
+    page = (
+        "::: {#thm-a}\n\nEvery set is a subset of itself.\n\n:::\n\n"
+        "::: {.proof}\n\n*Proof.* Take any element of the set.\n\n:::\n\n"
+        "::: {#exm-b}\n\n**Proof**\n\nNothing to show.\n\n:::\n"
+    )
+    assert run_text(page, {"d.qmd": PROOF_DEF}) == []
+
+
 def test_bold_term_defined_elsewhere_is_known():
     page = "::: {#exm-a}\n\nThe **risk** is [defined](#def-risk).\n\n:::\n"
     assert [f.rule for f in run_text(page, {"d.qmd": RISK_DEF})] == ["unlinked-first-use"]

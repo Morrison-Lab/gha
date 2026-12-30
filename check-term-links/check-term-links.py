@@ -385,11 +385,24 @@ def is_allowed_out(key: str, allowed_out: Set[str]) -> bool:
     return any(head + space + form in allowed_out for form in forms)
 
 
-def usable_term(term: str, allowed_out: Set[str]) -> bool:
+BLOCK_LABEL_BEFORE_RE = re.compile(r"(?:^|\n)[ \t>]*[*_]*\Z")
+BLOCK_LABEL_AFTER_RE = re.compile(r"[*_]*(?:[.:]|[ \t]*(?:\n|\Z))")
+
+
+def is_block_label(prose: str, start: int, end: int) -> bool:
+    """Whether the word at `start:end` opens its line and ends in "." or ":", as a block label does."""
+    return (BLOCK_LABEL_BEFORE_RE.search(prose[:start]) is not None
+            and BLOCK_LABEL_AFTER_RE.match(prose, end) is not None)
+
+
+def usable_term(term: str, allowed_out: Set[str], allow_labels: bool = False) -> bool:
+    """Whether `term` can be a term; `allow_labels` admits a COMMON_LABELS word a def div names (gha#3241)."""
     key = term_key(term)
     if len(key) < MIN_TERM_LEN or len(key.split()) > MAX_TERM_WORDS:
         return False
-    if key in COMMON_LABELS or key in FUNCTION_WORDS or key in EMPHASIS_WORDS:
+    if key in COMMON_LABELS and not allow_labels:
+        return False
+    if key in FUNCTION_WORDS or key in EMPHASIS_WORDS:
         return False
     if key in GENERIC_NOUNS or is_allowed_out(key, allowed_out):
         return False
@@ -620,7 +633,9 @@ def harvest_terms(
             aliases = re.findall(r"\(([^)]*)\)", piece)
             piece = re.sub(r"\([^)]*\)", "", piece).strip()
             for candidate in [piece, *aliases]:
-                if not usable_term(candidate, allowed_out):
+                # A label word such as "proof" is a term when a def div's title or bold
+                # term names it, as mcs's def-proof does; a link alone does not teach it (gha#3241).
+                if not usable_term(candidate, allowed_out, allow_labels=not from_link):
                     continue
                 key = term_key(candidate)
                 if from_link and key in LINK_ONLY_COMMON_WORDS:
@@ -655,8 +670,13 @@ def harvest_terms(
             elif h:
                 add(mask_inline(h.group("title")), def_id)
             else:
-                for b in BOLD_RE.finditer(mask_inline(line)):
-                    add(b.group("term") or b.group("term2"), def_id)
+                ml = mask_inline(line)
+                for b in BOLD_RE.finditer(ml):
+                    bold = b.group("term") or b.group("term2")
+                    # "**Source**:" opening a line labels a part of the div; it defines nothing.
+                    if term_key(bold) in COMMON_LABELS and is_block_label(ml, b.start(), b.end()):
+                        continue
+                    add(bold, def_id)
         for lm in LINK_RE.finditer(mask_inline(line)):
             url = lm.group("url") or ""
             frag = DEF_TARGET_RE.search(url)
@@ -951,6 +971,9 @@ def scan_passage(
         for m in rx.finditer(prose):
             key = lookup(m.group(0), terms)
             if key is None:
+                continue
+            # "*Proof.*" or "Solution:" opening a line labels a block; it is not a use (gha#3241).
+            if key in COMMON_LABELS and is_block_label(prose, m.start(), m.end()):
                 continue
             if key in seen or is_inflection_of_met(key, terms, seen):
                 continue
