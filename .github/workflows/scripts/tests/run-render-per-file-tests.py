@@ -171,17 +171,24 @@ def main():
     # An include that a subfile writes from the page's folder fails only
     # `quarto inspect`, so it is no warning either (gha#3251). One that the
     # render could not resolve still is: a file missing there too, a folder that
-    # holds no page, a mistyped folder, or a second file that is missing.
+    # holds no page, a mistyped folder, an include written from the project root
+    # without its leading slash, or a second file that is missing.
     nested = {"a.qmd": "---\nformat: pdf\n---\n", "ch/p.qmd": "p\n",
               "ch/_s/t/_x.qmd": "x\n", "ch/_s/u/_y.qmd": "y\n"}
     note = "ERROR: NotFound: readfile 'PROJECT/ch/_s/t/_s/u/_y.qmd'"
     no_page = {name: text for name, text in nested.items() if name != "ch/p.qmd"}
+    no_page["ch/_q.qmd"] = "q\n"
     for name, files, stderr, warns in (
         ("page-relative", nested, note, False),
         ("page-relative, missing file", nested, note.replace("_y", "_gone"), True),
         ("page-relative, no page", no_page, note, True),
         ("page-relative, mistyped folder", nested,
          "ERROR: readfile 'PROJECT/ch/_s/t/typo/p.qmd'", True),
+        ("page-relative, page name in a subfile folder", {**nested, "ch/_s/z.qmd": "z\n"},
+         note, False),
+        ("root-relative without a slash", nested,
+         "ERROR: readfile 'PROJECT/ch/_s/t/ch/_s/u/_y.qmd'", True),
+        ("outside the project", nested, "ERROR: readfile '/nonesuch/_y.qmd'", True),
         ("page-relative, two files", nested, note + "\nERROR: readfile 'PROJECT/gone.qmd'", True),
     ):
         code, calls, out = run(["pdf"], inspect_fails=True, files=files, stderr=stderr,
