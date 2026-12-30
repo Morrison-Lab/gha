@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # run-website-reference-sidebar-tests.sh
 # Asserts that every website/reference/*.qmd reference page has a corresponding
-# sidebar entry in website/_quarto.yml (gha#430).
+# sidebar entry in website/_quarto.yml (gha#430): its own line, or the glob
+# "reference/*.qmd", which covers every page (gha#1862).
 #
 # Usage:
 #   bash run-website-reference-sidebar-tests.sh [--dir <ref_dir>] [--config <quarto_yml>] [--self-test]
@@ -70,6 +71,26 @@ EOF
   fi
   echo "OK   run-website-reference-sidebar-tests passed as expected when all pages present"
 
+  cat <<'EOF' > "$tmpdir/_quarto.yml"
+sidebar:
+  contents:
+    - section: "Reference"
+      contents: "reference/*.qmd"
+EOF
+
+  if ! bash "$0" --dir "$tmpdir/ref" --config "$tmpdir/_quarto.yml" >/dev/null 2>&1; then
+    echo "::error::Expected run-website-reference-sidebar-tests to pass on the glob" >&2
+    exit 1
+  fi
+  echo "OK   run-website-reference-sidebar-tests passed as expected on the glob"
+
+  sed -i 's/^      contents:/      # contents:/' "$tmpdir/_quarto.yml"
+  if bash "$0" --dir "$tmpdir/ref" --config "$tmpdir/_quarto.yml" >/dev/null 2>&1; then
+    echo "::error::Expected run-website-reference-sidebar-tests to fail on a commented-out glob" >&2
+    exit 1
+  fi
+  echo "OK   run-website-reference-sidebar-tests failed as expected on a commented-out glob"
+
   echo "All run-website-reference-sidebar-tests offline unit tests passed."
   exit 0
 fi
@@ -84,6 +105,11 @@ if [[ ! -f "$config" ]]; then
   exit 1
 fi
 
+glob=false
+if grep -Eq '^[^#]*contents:[[:space:]]*"?reference/\*\.qmd"?[[:space:]]*$' "$config"; then
+  glob=true
+fi
+
 missing=0
 count=0
 
@@ -91,7 +117,7 @@ for f in "$dir"/*.qmd; do
   [[ -e "$f" ]] || continue
   b=$(basename "$f")
   count=$((count + 1))
-  if ! grep -q "reference/$b" "$config"; then
+  if [[ "$glob" == "false" ]] && ! grep -q "reference/$b" "$config"; then
     echo "::error::$b missing from $config sidebar" >&2
     missing=1
   fi

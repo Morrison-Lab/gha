@@ -119,12 +119,12 @@ def main() -> int:
     check("v2 capability listed in every region -> no findings", code == 0 and not findings, str(findings))
 
     # -------------------------------------------------- v2 missing from one region
-    missing_one = all_region_indices - {2}
+    missing_one = all_region_indices - {0}
     findings, code = run_case({"foo": ("v2", missing_one)})
     check("v2 capability missing from one region -> exactly one finding", code == 1 and len(findings) == 1, str(findings))
     check(
         "the finding names the region it's missing from",
-        findings and audit.REGIONS[2][0] in findings[0],
+        findings and audit.REGIONS[0][0] in findings[0],
         str(findings),
     )
 

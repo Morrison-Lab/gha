@@ -4,13 +4,13 @@
 Every consumer-facing capability pins the major tag its own reference page
 recommends -- ``@v1`` for most, ``@v2`` for a capability that postdates the
 frozen pre-``2.0.0`` snapshot (see ``CLAUDE.md``'s "About this repo"
-section). That fact is restated, by hand, in several separate places: this
-file's own opening paragraph, ``README.md``'s ``## Versioning`` section *and*
-its nested ``### Pinning third-party actions`` subsection, and
-``website/versioning.qmd``. Nothing keeps those
-restatements in sync with each other or with reality, and it has drifted on
-four separate occasions (gha#181, gha#374, gha#728 rounds 1 and 2) -- see
-gha#730, which this script closes.
+section). That fact was once restated, by hand, in ``CLAUDE.md``, twice in
+``README.md``, and in ``website/versioning.qmd``, and the restatements drifted
+on four separate occasions (gha#181, gha#374, gha#728 rounds 1 and 2) -- see
+gha#730, which this script closes. ``website/versioning.qmd`` now inserts lists
+generated from the stubs, and the other files link to that page (gha#1862), so
+the one region left checks that the page inserts a list for every tag a stub
+names, such as a first stub at a new major tag.
 
 Two things sank an earlier prototype, and both are why this script is shaped
 the way it is rather than the more obvious way.
@@ -107,10 +107,7 @@ SELF_USES_RE = re.compile(
 # supported: an unbounded region is exactly the over-capture failure mode
 # gha#730 warns against, so every region names a real closing heading.
 REGIONS: list[tuple[str, str | None, str]] = [
-    ("README.md", "## Versioning", "### Advancing a major tag"),
-    ("README.md", "### Pinning third-party actions", "### Job timeouts"),
     ("website/versioning.qmd", None, "## Widening permissions is a breaking change"),
-    ("CLAUDE.md", "## About this repo", "### Layout"),
 ]
 
 BASELINE_TAG = "v1"
