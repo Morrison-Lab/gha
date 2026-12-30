@@ -49,6 +49,9 @@ and `\tp{X} W X` as `\qform`.
   ([gha#3225](https://github.com/Morrison-Lab/gha/issues/3225)).
   An expansion that ends with a wildcard it uses once is the exception,
   since its argument can be the whole script.
+  A comma or dots after two indices end that exception:
+  `\genent` is not suggested for `a_{i_1 i_2 \cdots i_k}`, an entry with more than two indices
+  ([gha#3228](https://github.com/Morrison-Lab/gha/issues/3228)).
 - Several macros with one expansion are reported together
   (`\sumin or \sumto`).
   When matches overlap, the longest one is reported.

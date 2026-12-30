@@ -458,6 +458,8 @@ def _holds_pairs(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
 # one-character spacing commands.  Anything else there, a \quad or a comment too,
 # drops the suggestion, since a missed one costs less than a wrong one.
 SCRIPT_TAIL_RE = re.compile(r"(?:[\s}~]|\\[,;:! ])*")
+# What shows that a third index follows the two matched: a comma or dots.
+NEXT_INDEX_RE = re.compile(r"[\s}~]*(?:,|\\[cl]?dots(?![A-Za-z]))")
 
 
 def _cuts_a_script(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
@@ -467,11 +469,13 @@ def _cuts_a_script(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
     ``x^{-1/2}``, which is no inverse (gha#3225).  A body that ends with a
     placeholder passes, since its argument can be longer than what matched.  A
     placeholder used earlier in the body too is fixed by that use, so it is no reason
-    to pass.
+    to pass.  In a script of two indices the rest can be a third index instead, as in
+    ``a_{i_1 i_2 \cdots i_k}``, and then the macro does not fit (gha#3228).
     """
     last = exp.body[-2:]
     if last[0] == "#" and exp.body.count(last) == 1:
-        return False
+        return any(f"a{last[1]}" == b and NEXT_INDEX_RE.match(math, m.end(), end)
+                   for a, b in exp.paired for _, end in _scripts_around(math, m, a))
     for script in re.finditer(r"[_^]\s*\{", math[m.start():m.end()]):
         end = _group_end(math, m.start() + script.end() - 1)
         if m.end() < end and not SCRIPT_TAIL_RE.fullmatch(math, m.end(), end):

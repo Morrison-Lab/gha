@@ -566,6 +566,27 @@ def test_a_script_that_closes_is_still_reported(scripted, math, expected):
     assert cme.expansion_hits(math, scripted) == expected
 
 
+# -- an entry with more than two indices (gha#3228) --------------------------
+
+@pytest.mark.parametrize("math", [
+    r"b_{i_1 i_2 \cdots i_k}", r"b_{i_1 i_2 \ldots i_k}", r"b_{i_1 i_2 \dots i_k}",
+    r"b_{ij,k}", r"b_{i j , k}", r"b_{{i}{j},k}",
+    r"\operatorname{err}_{1, 2, 3}",
+])
+def test_a_third_index_is_not_the_macro(indexed, math):
+    assert cme.expansion_hits(math, indexed) == []
+
+
+@pytest.mark.parametrize(("math", "texts"), [
+    (r"b_{ij+1}", ["b_{ij"]), (r"b_{i 2k}", ["b_{i 2k}"]),
+    (r"b_{ij}, k", ["b_{ij}"]), (r"b_{ij} \cdots b_{kl}", ["b_{ij}", "b_{kl}"]),
+    (r"b_{ij,k} b_{ij}", ["b_{ij}"]),  # the search goes on
+    (r"x_{b_{ij}, k}", ["b_{ij}"]),  # the outer script opens before the match
+])
+def test_two_indices_are_still_an_entry(indexed, math, texts):
+    assert [text for _, text in cme.expansion_hits(math, indexed)] == texts
+
+
 # -- the quoted text (gha#3223) ----------------------------------------------
 
 @pytest.mark.parametrize(("math", "quoted"), [
