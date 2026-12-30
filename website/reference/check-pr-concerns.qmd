@@ -18,7 +18,10 @@ Infrastructure paths by default are `.github/**`, `tools/**`,
 `scripts/**`, `hooks/**`, `filters/**`, `.claude/**`, `_quarto*.yml`,
 and `dependency-graph.js` in any folder, which is a synced copy of a gha file.
 A path in both lists counts as infrastructure.
-Lockfiles, `_freeze/`, `docs/` and `changelog.d/` count as neither.
+Lockfiles, `_freeze/`, `docs/`, and `changelog.d/` count as neither.
+So do `README.Rmd` and `README.qmd` in any folder,
+because each one describes the repository
+and the `README.md` made from it counts as neither too.
 
 Do not use it in a repository whose pages document its own
 infrastructure, such as gha itself:

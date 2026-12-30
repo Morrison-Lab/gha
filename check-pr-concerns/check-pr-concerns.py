@@ -32,10 +32,12 @@ DEFAULT_INFRA = [
     # The dependency-graph script, a synced copy that some sites keep in chapters/.
     "**/dependency-graph.js",
 ]
-# Generated, lock and data paths belong to no concern.
+# Generated, lock and data paths belong to no concern, and neither does a
+# README's source: it describes the repository, as README.md does (gha#3249).
 BUILTIN_IGNORE = [
     "**/*.lock", "package-lock.json", "**/package-lock.json", "_freeze/**",
     "**/_freeze/**", "docs/**", "changelog.d/**",
+    "**/README.Rmd", "**/README.qmd",
 ]
 
 
