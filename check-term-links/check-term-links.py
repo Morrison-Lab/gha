@@ -222,11 +222,11 @@ COMPOUNDS = frozenset({
     "data frame", "data type", "data structure",
     "function call", "function body", "function signature", "function definition",
 })
-# The token right before a link: letters, digits and hyphens, after blanked math
-# ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 # Short words that sit before a link without belonging to its term ("the class of
 # [variance](#def-variance)"), beyond FUNCTION_WORDS.
-PREPOSITIONS = frozenset({"a", "of", "in","on", "at", "by", "to", "as", "or", "is", "be", "with", "per", "via"})
+PREPOSITIONS = frozenset({
+    "a", "of", "in", "on", "at", "by", "to", "as", "or", "is", "be", "with", "per", "via",
+})
 # Words that cannot open or close a phrase learned from ``--phrases-dirs``. "about" and
 # "every" are only here, since a link before them can still stop short of its term.
 PHRASE_EDGE_WORDS = FUNCTION_WORDS | PREPOSITIONS | {"about", "every"}
@@ -235,6 +235,8 @@ NUMBER_WORDS = frozenset({
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "hundred", "n", "k",
 })
+# The token right before a link: letters, digits and hyphens, after blanked math
+# ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 PRECEDING_TOKEN_RE = re.compile(r"(?<![\w\-])(?P<tok>[\w\-]+)[ \t]+\Z")
 # Ordinary English words that a link to a `#def-` anchor often wraps inside a sentence
 # ("a [linear](...) map").  As a one-word term learned only from such a link they flag
