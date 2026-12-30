@@ -540,6 +540,7 @@ def test_a_quotation_closes_the_groups_it_opens(table, math, quoted):
 
 @pytest.mark.parametrize(("math", "start", "end", "quoted"), [
     (r"{\{ x} y", 1, 5, r"\{ x"),  # an escaped brace opens no group
+    (r"{\\{x}} y", 0, 5, r"{\\{x}}"),  # a line break, then a brace that opens a group
     (r"a_{b_{i} } } y", 0, 7, r"a_{b_{i} }"),  # two groups, a third brace left out
     (r"a_{i j", 0, 6, r"a_{i j"),  # the group does not close in this math
 ])
