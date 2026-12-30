@@ -30,11 +30,14 @@ def check(tmp_path):
 
     def run(text, before="", **settings):
         git("init", "-q")
-        page = tmp_path / "page.qmd"
-        page.write_text(before, encoding="utf-8")
+        # The default globs leave notes.md out.
+        pages = [tmp_path / "page.qmd", tmp_path / "notes.md"]
+        for page in pages:
+            page.write_text(before, encoding="utf-8")
         git("add", "-A")
         git("commit", "-q", "--allow-empty", "-m", "base")
-        page.write_text(text, encoding="utf-8")
+        for page in pages:
+            page.write_text(text, encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("@@PREFIX@@_")}
         env.update({f"@@PREFIX@@_{k}": v for k, v in {"BASE_REF": "HEAD", **settings}.items()})
         done = subprocess.run([sys.executable, str(SCRIPT)], cwd=tmp_path, env=env, text=True,
@@ -49,6 +52,7 @@ def test_an_added_line_that_breaks_the_rule_fails(check):
     done = check(f"Text.\n\n{BAD}\n")
     assert done.returncode == 1
     assert "::error file=page.qmd,line=3::" in done.stdout
+    assert "notes.md" not in done.stdout
 
 
 @pytest.mark.parametrize("text", GOOD)
