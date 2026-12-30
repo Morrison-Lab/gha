@@ -1,0 +1,112 @@
+"""Unit tests for @@NAME@@.
+
+The diff model is the shared engine in check-write-idiom, which has its own
+tests.
+"""
+
+import os
+import runpy
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+DIR = Path(__file__).resolve().parents[1]
+SCRIPT = DIR / "@@NAME@@.py"
+WORKFLOWS = DIR.parent / ".github" / "workflows"
+# TODO(new-check): a line that breaks the rule, and lines that come close.
+BAD = "Some text with REPLACE-ME in it."
+GOOD = ["Some text.", "REPLACE-MEMO is another word."]
+
+
+@pytest.fixture
+def check(tmp_path):
+    """Return a function that commits one page, writes another, and runs the check."""
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com",  # phi-allow
+                        *args], cwd=tmp_path, check=True, capture_output=True)
+
+    def run(text, before="", **settings):
+        git("init", "-q")
+        # The default globs leave notes.md out.
+        pages = [tmp_path / "page.qmd", tmp_path / "notes.md"]
+        for page in pages:
+            page.write_text(before, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "--allow-empty", "-m", "base")
+        for page in pages:
+            page.write_text(text, encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("@@PREFIX@@_")}
+        env.update({f"@@PREFIX@@_{k}": v for k, v in {"BASE_REF": "HEAD", **settings}.items()})
+        done = subprocess.run([sys.executable, str(SCRIPT)], cwd=tmp_path, env=env, text=True,
+                              capture_output=True, check=False)
+        assert "Traceback" not in done.stderr, done.stderr
+        return done
+
+    return run
+
+
+def test_an_added_line_that_breaks_the_rule_fails(check):
+    done = check(f"Text.\n\n{BAD}\n")
+    assert done.returncode == 1
+    assert "::error file=page.qmd,line=3::" in done.stdout
+    assert "notes.md" not in done.stdout
+
+
+@pytest.mark.parametrize("text", GOOD)
+def test_a_line_that_keeps_the_rule_passes(check, text):
+    done = check(text + "\n")
+    assert done.returncode == 0, done.stdout
+
+
+@pytest.mark.parametrize("text", [
+    f"```\n{BAD}\n```\n",
+    f"Text `{BAD}` here.\n",
+    f"<!-- {BAD} -->\n",
+    f"---\nabstract: {BAD}\n---\n\nText.\n",
+], ids=["fence", "code span", "comment", "front matter"])
+def test_code_comments_and_front_matter_are_skipped(check, text):
+    done = check(text)
+    assert done.returncode == 0, done.stdout
+
+
+def test_an_allow_comment_needs_a_reason(check):
+    assert check(f"<!-- @@NAME@@: allow: a quotation -->\n{BAD}\n").returncode == 0
+    assert check(f"{BAD} <!-- @@NAME@@: allow: -->\n").returncode == 1
+
+
+def test_an_old_line_is_read_only_in_a_whole_tree_scan(check):
+    old, new = f"{BAD}\n", f"{BAD}\n\nMore.\n"
+    assert check(new, before=old).returncode == 0
+    assert check(new, before=old, WHOLE_TREE="true").returncode == 1
+
+
+@pytest.mark.parametrize("setting", [
+    {"FAIL": "false"}, {"PATHS_IGNORE": "page.qmd"}, {"GLOBS": "other/*.qmd"}, {"BASE_REF": ""},
+], ids=lambda setting: "=".join(*setting.items()))
+def test_a_setting_that_lets_the_line_pass(check, setting):
+    done = check(f"{BAD}\n", **setting)
+    assert done.returncode == 0, done.stdout
+    assert ("::warning file=page.qmd,line=1::" in done.stdout) == ("FAIL" in setting)
+
+
+def test_the_action_the_workflow_and_the_script_agree():
+    if (WORKFLOWS / ".restored-from-default-branch").is_file():
+        # The review job restores the default branch's workflows (gha#765),
+        # which may not hold this one yet.
+        pytest.skip("workflows restored from the default branch")
+    action = yaml.safe_load((DIR / "action.yml").read_text(encoding="utf-8"))
+    # YAML 1.1 reads the key `on` as true.
+    workflow = yaml.safe_load((WORKFLOWS / "@@NAME@@.yml").read_text(encoding="utf-8"))[True]
+    of_action = {name: spec["default"] for name, spec in action["inputs"].items()}
+    of_workflow = {name: spec["default"] for name, spec in workflow["workflow_call"]["inputs"].items()}
+    assert set(of_action) - {"base-ref"} == set(of_workflow) - {"runs-on"}
+    for name in set(of_action) & set(of_workflow):
+        value = of_workflow[name]
+        assert of_action[name] == (str(value).lower() if isinstance(value, bool) else value), name
+    script = runpy.run_path(str(SCRIPT))
+    assert script["DEFAULT_GLOBS"] == of_workflow["globs"]
+    assert script["_DEFAULT_FAIL"] == of_workflow["fail"]
