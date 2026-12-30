@@ -99,6 +99,11 @@ and the run then fails with a message that names the file.
 | `SOURCE_TOKEN`   | no       | Read access to a private source repo.                        |
 | `WORKFLOW_TOKEN` | no       | PAT or App token; needed only to push to a protected branch. |
 
+If `WORKFLOW_TOKEN` cannot read the repository, the sync uses the built-in token.
+GitHub then holds the pull request's checks until a person approves them.
+If the token is only over GitHub's request limit,
+the sync fails before it changes anything, so run it again after the limit resets.
+
 ## Permissions
 
 Grant `contents: write` and `pull-requests: write`, and enable Settings ->

@@ -49,6 +49,11 @@ so the job says so and passes.
 A fork that keeps the template's name under another owner
 is a different repository, so the check runs there.
 
+The files in `prose-files`, such as `CLAUDE.md`,
+are read for the `strings` literals only.
+Such a file may credit the template by its address,
+but it must not still say that this repository is the template.
+
 ## Scope
 
 The check reads the named tracked files whole,
@@ -63,7 +68,8 @@ It stops the same way, with exit status 2, when a matched file cannot be read.
 | Input          | Type    | Default           | Description |
 | -------------- | ------- | ----------------- | ----------- |
 | `template`     | string  | required          | The template repository, as `owner/name`. |
-| `files`        | string  | `'_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd'` | Space-separated git pathspecs of the tracked files to read. |
+| `files`        | string  | `'_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd man/*.Rd'` | Space-separated git pathspecs of the tracked files to read. |
+| `prose-files`  | string  | `'CLAUDE.md AGENTS.md .github/copilot-instructions.md'` | Space-separated git pathspecs of the tracked files to read for the `strings` literals only. Empty reads none. |
 | `strings`      | string  | `''`              | Newline-separated extra literals a derived repository must not keep, such as the template's title or placeholder author. |
 | `fail`         | boolean | `true`            | Fail the workflow when a file still holds the template's identity. Set `false` for warning annotations only. |
 | `python-version` | string | `'3.x'`          | Python version to set up. |

@@ -9,10 +9,14 @@
   Each check runs with `CONTENT_CHECKS_BUNDLE=true`, so one that needs what many callers lack, such as a sidebar, can skip there with a log line instead of a warning.
   A check of another shape is not bundled and keeps its own caller.
   A bundled check with an `exempt` input (`check-pr-concerns`, `check-pr-size`) is lifted by its label (`mixed-ok`, `size-exempt`), the labels the standalone workflows use (gha#2456).
-  The reusable workflow passes the labels from the event payload as `pr-labels`, a JSON array (`toJSON`), so a label name holding a comma or a bracket stays whole and cannot lift a check by one of its parts; it needs no `pull-requests` permission, because widening permissions breaks callers.
+  The reusable workflow passes the labels from the event payload as `pr-labels`, a JSON array (`toJSON`), so a label name holding a comma or a bracket stays whole and cannot lift a check by one of its parts.
+  The script then reads the current labels through `check-common/prbody.py`, with the token it already has for the body,
+  so a re-run of a failed job sees a label added since, and the failure clears on the same commit (gha#3267).
+  In a public repository the read needs no `pull-requests` permission.
+  A private repository's token cannot do it without that permission, and widening permissions breaks callers,
+  so there the event's labels are used, which only a reopen, a push, or a label event refreshes.
   The input takes only that JSON form (empty or `null` is no labels), so no label name is ambiguous, and `exempt-labels:` rejects any value that is not a non-empty string.
-  The payload freezes the labels, so a reopen or a push refreshes them.
-  The example caller also runs on `labeled` and `unlabeled`, so adding or removing a label runs the checks again; a re-run replays the old payload (gha#2524).
+  The example caller also runs on `labeled` and `unlabeled`, so adding or removing a label runs the checks again (gha#2524).
   `EXEMPT_LABELS` in the script holds the defaults and `exempt-labels:` in the caller's config renames one, for a check that declares an `exempt` input only.
   A check that writes its own section to the job summary writes it to a temporary file, which `run_all` appends after the last row, so the section cannot cut the result table in two.
   It runs each check through `run-check/run-check.sh`, and the checks load `check-common/`, so keep both beside it.
