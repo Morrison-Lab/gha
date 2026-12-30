@@ -72,7 +72,9 @@ def test_no_token_asks_nothing(run):
 
 def test_a_short_refusal_is_retried(run):
     result, output, seen = run([(403, SECONDARY), (200, {})])
-    assert (result.returncode, output, len(seen)) == (0, "use-workflow-token=true\n", 2)
+    assert (result.returncode, output) == (0, "use-workflow-token=true\n")
+    # The token comes from standard input, which can be read only once.
+    assert seen == [("/repos/o/r", "Bearer tok")] * 2
 
 
 @pytest.mark.parametrize("body", [PRIMARY, SECONDARY])
