@@ -1792,7 +1792,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that flags a wrapped line of a list item that opens with a lettered or roman list marker. Inside a list item, Pandoc reads a line that opens with <code>(A)</code>, <code>C)</code>, <code>c.</code>, <code>(ii)</code>, or <code>iv)</code> as the start of a new list, even in the middle of a sentence, and it renumbers that list. Nothing in the build warns (Morrison-Lab/lds#370, an issue in a private repository).</p>
+<p>Diff-scoped check that flags a wrapped line of a list item that opens with a lettered or roman list marker, or a line that opens with a cross-reference Pandoc misreads. Inside a list item, Pandoc reads a line that opens with <code>(A)</code>, <code>C)</code>, <code>c.</code>, <code>(ii)</code>, or <code>iv)</code> as the start of a new list, even in the middle of a sentence, and it renumbers that list. Nothing in the build warns (Morrison-Lab/lds#370, an issue in a private repository).</p>
 <p>Flagged:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="ss">3.  </span>Could it be</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    (A) underfit, (B) overfit,</span>
@@ -1812,29 +1812,45 @@ cookieconsent.run({
 </ul>
 <p>An upper-case letter or numeral followed by a period counts only before two or more spaces, since Pandoc reads <code>C. Smith</code> as text.</p>
 <p>It also flags a line that is only an ordered-list marker, such as <code>10.</code>, <code>10)</code>, <code>(10)</code>, <code>a.</code>, <code>(b)</code>, or <code>ii.</code>, when it starts a block, outside code, comments, and front matter. Pandoc reads such a line as the marker of a list numbered from it, so an answer key that opens with the bare answer <code>10.</code> renders the lines below it as item 10 and never prints the answer (Morrison-Lab/mcsg#89, an issue in a private repository). State the answer in a sentence instead: “The answer is 10.” A marker line inside a paragraph passes, since Pandoc reads it there as text. The rule reads the raw line, so a list item whose text is all code, such as <code>1. `(+ 1 2)`</code>, passes.</p>
+<p>It also flags a line whose text opens with a cross-reference written as <code>(@sec-foo)</code>, <code>@sec-foo.</code>, or <code>@sec-foo)</code> and followed by a space or the end of the line, when the line is in a list item or starts a block. Pandoc reads such a reference as the marker of a <a href="https://pandoc.org/MANUAL.html#numbered-example-lists">numbered example</a>. It starts a list there, and every other use of that label on the page prints a bare number, such as “See (1).” for <code>See (@sec-foo).</code> (<a href="https://github.com/Morrison-Lab/gha/issues/3236">gha#3236</a>). Break the line elsewhere, so that a word comes before the reference:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>The methods are described above (@sec-foo)</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  and in the appendix.</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>GitHub’s own Markdown has no lettered lists, so add <code>*.md</code> to <code>globs</code> only where Quarto renders the <code>.md</code> files.</p>
 </section>
 <section id="what-it-does-not-flag" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
 <ul>
 <li>a lettered list, whether it follows a blank line or sits right under an item such as <code>1. Do these steps:</code>;</li>
+<li>a numbered example, such as <code>(@good)</code>, unless its label starts with a prefix that Quarto reserves for cross-references, such as <code>exm-</code>: rename that label;</li>
+<li>a table’s row that opens with a cross-reference;</li>
+<li>a cross-reference inside an ordinary paragraph, or one before a comma or any other character, such as <code>(@sec-foo),</code>, since Pandoc reads both as references;</li>
 <li>a line inside math that an earlier line opened;</li>
 <li>code fences, HTML comments, and YAML front matter;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-list-markers: allow: &lt;reason&gt; --&gt;</code>. The reason is required.</li>
 </ul>
-<p>Writers: when a sentence names choices such as (A) and (B), break its lines at other places, or write the choices as a list. Reviewers: the check passes a list that starts at its first marker after a finished sentence, so read whether the writer meant a list there.</p>
+<p>Writers: when a sentence names choices such as (A) and (B), break its lines at other places, or write the choices as a list. Do not start a line with a cross-reference in parentheses, or with one that ends its sentence. Reviewers: the check passes a list that starts at its first marker after a finished sentence, so read whether the writer meant a list there.</p>
 </section>
 <section id="limitations" class="level2">
 <h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
 <ul>
 <li>A list inside a blockquote is not read.</li>
 <li>A marker inside an item of another lettered list, such as <code>(ii)</code> under <code>a)</code>, is not reported.</li>
+<li>Outside a list item, a misread cross-reference is not reported on the line right after any of these:
+<ul>
+<li>a table’s last row, or a table caption that ends in a label;</li>
+<li>a line of raw HTML or LaTeX, such as <code>&lt;div&gt;</code>;</li>
+<li>a line block, or a heading underlined with <code>=</code> or <code>-</code>.</li>
+</ul></li>
+<li>A misread cross-reference at the start of a grid table’s cell is not reported.</li>
+<li>A misread cross-reference between two lines of dashes is not reported when text sits right under the first line, since Pandoc may read the lines between them as a table.</li>
+<li>A misread cross-reference is also not reported after an unpaired dollar sign, such as <code>$5</code>, in the same block, or in the unindented text that continues a list item after a code block.</li>
+<li>A citation key that opens a line, such as <code>(@smith2020)</code>, is misread in the same way but not reported, since it looks the same as the label of a numbered example.</li>
 </ul>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>Only lines a pull request adds are reported, so existing pages never block. An added line whose exact text was also deleted in the same diff counts as moved rather than new.</p>
-<p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose. A scan of mcs, dsa, afl, csci201, ifp, dsc, pds, sds, psw, rme, lds, mds, and lads found no hits on 2026-12-22, and passed the 64 lettered choices on csci201’s practice midterms. A scan of mcs, dsc, ifp, csci201, csci201g, and acc found no line that is only a marker on 2026-12-26.</p>
+<p>With no <code>base-ref</code>, or when the diff cannot be computed (a shallow clone, an unresolvable ref), the check skips with a warning. It never falls back to a whole-tree scan. Set <code>whole-tree: true</code> to scan every tracked file in full on purpose. A scan of mcs, dsa, afl, csci201, ifp, dsc, pds, sds, psw, rme, lds, mds, and lads found no hits on 2026-12-22, and passed the 64 lettered choices on csci201’s practice midterms. A scan of mcs, dsc, ifp, csci201, csci201g, and acc found no line that is only a marker on 2026-12-26. A scan of psw found no misread cross-reference on 2026-12-30.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
@@ -1893,31 +1909,32 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-list-markers.yml in your repo.</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags a wrapped line of a list item that opens with a</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># lettered or roman marker, such as "(C)", which Pandoc reads as the start of</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># a new list.</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Fails by default.</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check list markers</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-list-markers.yml@v3</span></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd'                          # pathspecs to check (recursive)</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn only (defaults to true)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-list-markers.yml in your repo.</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags a wrapped line of a list item that opens with a</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="co"># lettered or roman marker, such as "(C)", which Pandoc reads as the start of</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co"># a new list, and a line that opens with a cross-reference such as</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="co"># "(@sec-foo)", which Pandoc reads as the marker of a numbered example.</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Fails by default.</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check list markers</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-list-markers.yml@v3</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd'                          # pathspecs to check (recursive)</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn only (defaults to true)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-list-markers.yml"><code>examples/check-list-markers.yml</code></a> for the full caller stub.</p>
 
 
