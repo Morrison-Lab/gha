@@ -44,6 +44,9 @@ def flagged(text: str, rel=None):
     "plt.contourf(X, Y, Z)",
     "Plot.contour(data)",
     'plot_ly(z = z, type = "contour")',
+    "fig.add_trace(go.Contour(x=x, y=y, z=z))",
+    'Plotly.newPlot(div, [{type: "contour", z}])',
+    'Plotly.newPlot(div, [{"type": "contour", "z": z}])',
 ])
 def test_contour_calls_are_flagged(call):
     assert flagged(chunk(call)) == [2]
@@ -68,6 +71,9 @@ def test_contour_in_html_comment_is_not_flagged():
     "persp(x, y, z)",
     "persp3d(x, y, z)",
     'plot_ly(z = z, type = "surface")',
+    "fig.add_trace(go.Surface(x=x, y=y, z=z))",
+    'Plotly.react(div, [{type: "surface", x, y, z}])',
+    'Plotly.react(div, [{"type": "surface", "z": z}])',
 ])
 def test_a_3d_call_in_the_file_satisfies_it(call):
     doc = chunk("contour(x, y, z)") + "\n" + chunk(call)

@@ -4,9 +4,12 @@
 # 1. Every book and article must have a DOI field
 # 2. Every DOI must resolve to a valid URL
 # 3. Reference information must match the document at the DOI URL
+# 4. No file may define a key twice, whatever the entry's type
+#    (a warning, unless --fail-on-repeated-keys is given)
 #
 # Keys listed in the BIB_EXCLUDE_KEYS environment variable (space/comma
-# separated) are skipped -- use this for older works that have no DOI.
+# separated) are skipped by checks 1 to 3 -- use this for older works that
+# have no DOI.
 
 suppressPackageStartupMessages({
   library(bib2df)
@@ -57,6 +60,107 @@ check_doi_field <- function(entry) {
   }
 
   return(list(has_doi = TRUE, error = NULL))
+}
+
+#' Locate the braces of a BibTeX file
+#'
+#' @param text The whole file as one string
+#' @return Data frame of every unescaped brace: its position `at`, and the `depth`
+#'   after it
+locate_braces <- function(text) {
+  # Pandoc prints an escaped brace, `\{`, as text, so it opens nothing.
+  unescaped_brace <- "(?<!\\\\)(?:\\\\\\\\)*[{}]"
+  braces <- data.frame(at = str_locate_all(text, unescaped_brace)[[1]][, "end"])
+  braces$depth <- cumsum(ifelse(str_sub(text, braces$at, braces$at) == "{", 1, -1))
+  braces
+}
+
+#' Find where a BibTeX entry closes
+#'
+#' @param opener Position of the entry's opening brace
+#' @param braces Data frame that [locate_braces()] returns
+#' @return Position of the closing brace, or NA when the entry never closes
+find_entry_end <- function(opener, braces) {
+  own_depth <- braces$depth[match(opener, braces$at)]
+  braces$at[which(braces$at > opener & braces$depth < own_depth)[1]]
+}
+
+#' Locate where each entry of a BibTeX file starts and ends
+#'
+#' An entry starts on a line whose first visible character is `@`, the rule
+#' [bib2df::bib2df()] uses, and runs to the brace that closes it, so an `@`
+#' that opens a line inside a value starts no entry. An entry that never closes
+#' runs to the next one.
+#' An entry in parentheses is not read, since Pandoc rejects a file with one.
+#'
+#' @inheritParams locate_braces
+#' @return Data frame with one row per entry: the positions of its `start` and
+#'   `end`
+locate_spans <- function(text) {
+  heads <- str_locate_all(
+    text,
+    regex("^\\h*@\\s*[[:alnum:]]+\\s*\\{", multiline = TRUE)
+  )[[1]]
+  closes <- vapply(heads[, "end"], find_entry_end, numeric(1), braces = locate_braces(text))
+  inside_another <- heads[, "start"] < c(0, cummax(ifelse(is.na(closes), 0, closes)))[seq_len(nrow(heads))]
+  heads <- heads[!inside_another, , drop = FALSE]
+  closes <- closes[!inside_another]
+  next_start <- c(heads[-1, "start"] - 1, nchar(text))
+  closes[is.na(closes)] <- next_start[is.na(closes)]
+  data.frame(start = heads[, "start"], end = closes)
+}
+
+#' Read the entries of a BibTeX file
+#'
+#' `@string`, `@preamble` and `@comment` hold no key, so they are left out.
+#'
+#' @inheritParams parse_bibtex_file
+#' @return Data frame with one row per entry: its `key`, the `line` it starts
+#'   on, and its `text` with every run of white space written as one space
+locate_entries <- function(filepath) {
+  # A byte that is not UTF-8, as in a Latin-1 file, becomes its code.
+  lines <- iconv(readLines(filepath, warn = FALSE), "UTF-8", "UTF-8", sub = "byte")
+  # In a locale that is not UTF-8, readLines() keeps a byte order mark.
+  lines <- str_remove(lines, "^\\x{feff}")
+  text <- paste(lines, collapse = "\n")
+  line_starts <- cumsum(c(1, nchar(lines) + 1))
+
+  spans <- locate_spans(text)
+  bodies <- str_squish(str_sub(text, spans$start, spans$end))
+  parts <- str_match(bodies, "^@\\s*([[:alnum:]]+)\\s*\\{\\s*([^,\\s]+)\\s*,")
+  has_key <- !is.na(parts[, 3]) &
+    !(tolower(parts[, 2]) %in% c("string", "preamble", "comment"))
+  data.frame(
+    key = parts[has_key, 3],
+    line = findInterval(spans$start[has_key], line_starts),
+    text = bodies[has_key]
+  )
+}
+
+#' Describe each key that a BibTeX file defines more than once
+#'
+#' Pandoc shows the last copy and says nothing about the others, so an edit to
+#' an earlier copy never reaches the page. Keys are compared as Pandoc compares
+#' them: `Smith2020` and `smith2020` are two keys.
+#'
+#' @inheritParams parse_bibtex_file
+#' @return Character vector with one message per repeated key
+find_repeated_keys <- function(filepath) {
+  entries <- locate_entries(filepath)
+  repeated <- unique(entries$key[duplicated(entries$key)])
+  vapply(repeated, function(key) {
+    copies <- entries[entries$key == key, ]
+    same <- length(unique(copies$text)) == 1
+    sprintf(
+      "Key '%s' is defined %d times in %s, on lines %s. %s",
+      key, nrow(copies), filepath, paste(copies$line, collapse = ", "),
+      if (same) {
+        "The copies are the same: delete all but one."
+      } else {
+        "The copies differ, and Pandoc uses the last: keep the correct one."
+      }
+    )
+  }, character(1), USE.NAMES = FALSE)
 }
 
 #' Validate that a DOI resolves to a valid URL
@@ -441,10 +545,13 @@ compare_metadata <- function(entry, metadata) {
 #'
 #' @param filepath Path to bibliography file
 #' @param verify_metadata Whether to verify metadata (default TRUE)
+#' @param fail_on_repeated_keys Whether a repeated key is an error rather than
+#'   a warning (default FALSE)
 #' @inheritParams validate_doi_url
 #' @return List with checked_count, errors_count, errors, warnings_count, and warnings
 check_bibliography_file <- function(filepath,
                                     verify_metadata = TRUE,
+                                    fail_on_repeated_keys = FALSE,
                                     http_get = GET,
                                     backoff_base_sec = 2) {
   cat(sprintf("\nChecking %s...\n", filepath))
@@ -464,8 +571,10 @@ check_bibliography_file <- function(filepath,
     ))
   }
 
-  errors <- c()
-  warnings <- c()
+  repeated <- find_repeated_keys(filepath)
+  cat(sprintf("  %s %s\n", if (fail_on_repeated_keys) "❌" else "⚠️ ", repeated), sep = "")
+  errors <- if (fail_on_repeated_keys) repeated
+  warnings <- if (!fail_on_repeated_keys) repeated
   checked_count <- 0
 
   for (i in seq_len(nrow(bib_df))) {
@@ -563,10 +672,11 @@ check_bibliography_file <- function(filepath,
 run_doi_validation <- function(args = commandArgs(trailingOnly = TRUE)) {
   # Parse arguments
   no_metadata_check <- "--no-metadata-check" %in% args
+  fail_on_repeated_keys <- "--fail-on-repeated-keys" %in% args
   files <- args[!grepl("^--", args)]
 
   if (length(files) == 0) {
-    cat("Usage: check-bibliography-dois.R [--no-metadata-check] <file1.bib> [file2.bib ...]\n")
+    cat("Usage: check-bibliography-dois.R [--no-metadata-check] [--fail-on-repeated-keys] <file1.bib> [file2.bib ...]\n")
     quit(status = 1)
   }
 
@@ -582,7 +692,11 @@ run_doi_validation <- function(args = commandArgs(trailingOnly = TRUE)) {
       quit(status = 1)
     }
 
-    result <- check_bibliography_file(filepath, verify_metadata = !no_metadata_check)
+    result <- check_bibliography_file(
+      filepath,
+      verify_metadata = !no_metadata_check,
+      fail_on_repeated_keys = fail_on_repeated_keys
+    )
     total_checked <- total_checked + result$checked_count
     total_warnings <- total_warnings + result$warnings_count
     all_warnings <- c(all_warnings, result$warnings)
