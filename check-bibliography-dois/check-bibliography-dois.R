@@ -81,7 +81,7 @@ find_entry_end <- function(opener, braces) {
 #' runs to the next one. `@string`, `@preamble` and `@comment` hold no key.
 #' An entry in parentheses is not read, since Pandoc rejects a file with one.
 #'
-#' @param filepath Path to BibTeX file
+#' @inheritParams parse_bibtex_file
 #' @return Data frame with one row per entry: its `key`, the `line` it starts
 #'   on, and its `text` with every run of white space written as one space
 locate_entries <- function(filepath) {
@@ -125,7 +125,7 @@ locate_entries <- function(filepath) {
 #' an earlier copy never reaches the page. Keys are compared as Pandoc compares
 #' them: `Smith2020` and `smith2020` are two keys.
 #'
-#' @inheritParams locate_entries
+#' @inheritParams parse_bibtex_file
 #' @return Character vector with one message per repeated key
 find_repeated_keys <- function(filepath) {
   entries <- locate_entries(filepath)
