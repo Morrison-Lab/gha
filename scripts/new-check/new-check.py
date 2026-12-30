@@ -9,12 +9,11 @@ Each file comes from one template in ``templates/``, and the selftest job goes
 at the end of the last ``_selftest-content-checks*.yml``.  The new check works
 as created: its placeholder rule flags the word REPLACE-ME.  What is left to
 write by hand is marked ``TODO(new-check)``, and ``tests/test_new_check.py``
-fails while one of those marks is in the tree, so that no check is merged with
-the placeholder.
+fails while a mark or the word REPLACE-ME is left in a check.
 
-The pinned actions, the pytest version and the major tag are read from
-check-write-idiom, the check whose engine a new one loads, so that a template
-holds no copy that can go out of date.
+The pinned actions and the major tag are read from check-write-idiom, the check
+whose engine a new one loads, and the pytest version from the selftest file, so
+that a template holds no copy that can go out of date.
 """
 
 from __future__ import annotations
@@ -102,6 +101,17 @@ def fields(root: Path, name: str, description: str) -> dict[str, str]:
     }
 
 
+def wrap(text: str, width: int) -> list[str]:
+    """The text in lines of at most ``width``, broken after a clause where one fits."""
+    lines: list[str] = []
+    for clause in re.split(r"(?<=[,;:]) ", text):
+        if lines and len(lines[-1]) + 1 + len(clause) <= width:
+            lines[-1] += " " + clause
+        else:
+            lines += textwrap.wrap(clause, width, break_long_words=False, break_on_hyphens=False)
+    return lines
+
+
 def fill(template: str, values: dict[str, str]) -> str:
     """The template with its fields filled in.
 
@@ -112,8 +122,7 @@ def fill(template: str, values: dict[str, str]) -> str:
     for line in template.split("\n"):
         if line.endswith("@@DESCRIPTION@@"):
             lead = line.removesuffix("@@DESCRIPTION@@")
-            lines += textwrap.wrap(values["DESCRIPTION"], WIDTH, initial_indent=lead, subsequent_indent=lead,
-                                   break_long_words=False, break_on_hyphens=False)
+            lines += [lead + part for part in wrap(values["DESCRIPTION"], WIDTH - len(lead))]
         else:
             lines.append(FIELD_RE.sub(lambda match: values[match.group(1)], line))
     return "\n".join(lines)
@@ -162,7 +171,8 @@ def main(argv: list[str] | None = None) -> int:
         for number, line in enumerate(text.split("\n"), 1):
             if "TODO(new-check)" in line:
                 print(f"  {path.relative_to(args.root)}:{number}: {line.strip()}")
-    print("\nThen replace each REPLACE-ME, and read docs/adding-a-check.md before the first push.")
+    print("\nThen replace each REPLACE-ME, put the design decisions in the check's NOTES.md,"
+          "\nand read docs/adding-a-check.md before the first push.")
     return 0
 
 

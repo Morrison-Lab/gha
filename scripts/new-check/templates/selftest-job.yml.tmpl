@@ -59,7 +59,7 @@
             echo "::error::expected @@NAME@@ to fail on the staged page, got diff='$DIFF' whole-tree='$WHOLE_TREE'"
             exit 1
           fi
-      # Each of these must pass over the same page, so each proves its input
+      # Each of these three must pass over the same page, so each proves its input
       # reached the script: were it dropped, the call would fail.
       - name: Check again with fail off
         uses: ./@@NAME@@
@@ -76,6 +76,7 @@
         with:
           base-ref: HEAD
           globs: '_ci-@@SLUG@@/other*.qmd'
+      # Were a run with no base to scan the whole tree instead, it would fail.
       - name: Check again with no base, expecting a skip
         uses: ./@@NAME@@
         with:

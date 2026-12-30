@@ -20,8 +20,11 @@ Some text.
 
 ## Writer and reviewer instructions
 
+<!-- TODO(new-check): say how to avoid the fault, and what the check misses -->
+
 Writers:
-check the lines you add before the first push.
+write some text without `REPLACE-ME`.
+Check the lines you add before the first push.
 From a checkout of the site with this repository beside it, run:
 
 ```bash
@@ -29,8 +32,8 @@ From a checkout of the site with this repository beside it, run:
 ```
 
 Reviewers:
-the check reads one line at a time and sees only the form in the example.
-Look for the same fault in other words.
+the check reads one line at a time.
+Look for `REPLACE-ME` in a sentence that spans two lines.
 
 ## Exemptions
 

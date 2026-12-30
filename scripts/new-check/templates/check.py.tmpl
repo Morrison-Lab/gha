@@ -35,9 +35,10 @@ _DEFAULT_FAIL = True
 ALLOW_RE = re.compile(r"<!--\s*@@NAME@@:\s*allow:\s*[^\s>-][^>]*-->")
 
 # TODO(new-check): write the rule, and say in MESSAGE how to fix a finding.
+# A finding prints the text that broke the rule, then MESSAGE.
 RULE_RE = re.compile(r"\bREPLACE-ME\b")
 MESSAGE = (
-    "'{found}' is not allowed here. Mark a deliberate use with "
+    "is not allowed here. Mark a deliberate use with "
     "<!-- @@NAME@@: allow: <reason> -->."
 )
 
@@ -59,7 +60,7 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
 
 
 def format_message(finding: Finding) -> str:
-    return MESSAGE.format(found=finding.found)
+    return f"'{finding.found}' {MESSAGE}"
 
 
 def main() -> int:

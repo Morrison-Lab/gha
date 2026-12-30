@@ -14,12 +14,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "new-check" / "new-check.py"
-NAME = "check-swapped-quotes"
+# No real check would take this name.
+NAME = "check-made-by-a-test"
 # Long enough to wrap, with characters that YAML would read outside a block.
 DESCRIPTION = ("Flags a sentence that a pull request adds with its quotation marks swapped: "
                "it opens with a closing mark, 'like this', or closes with an opening one.")
 SCRIPTS = ".github/workflows/scripts"
 TODO = "TODO(new-check)"
+PLACEHOLDER = "REPLACE-ME"
 
 
 def run(root, *command, **env):
@@ -78,7 +80,7 @@ def test_the_new_files_are_filled_in(trial):
         f"changelog.d/add-{NAME}.added.md",
         f"{NAME}/action.yml",
         f"{NAME}/{NAME}.py",
-        f"{NAME}/tests/test_check_swapped_quotes.py",
+        f"{NAME}/tests/test_check_made_by_a_test.py",
         f"examples/{NAME}.yml",
         f"website/reference/{NAME}.qmd",
     ])
@@ -136,7 +138,7 @@ def test_the_reference_page_fits_lint_qmd(trial):
 def test_what_is_left_to_write_is_listed(base, tmp_path):
     root = tmp_path / "gha"
     git(base, "clone", "-q", str(base), str(root))
-    done = create(root, "swapped-quotes")  # the name without its prefix
+    done = create(root, "made-by-a-test")  # the name without its prefix
     assert done.returncode == 0, done.stderr
     marked = run(root, "git", "grep", "--untracked", "-lF", TODO, "--", "check-*", "website", ".github").stdout.split()
     assert len(marked) == 4
@@ -146,9 +148,11 @@ def test_what_is_left_to_write_is_listed(base, tmp_path):
 @pytest.mark.parametrize("name, description, why", [
     ("Swapped_Quotes", DESCRIPTION, "not a check name"),
     ("check-", DESCRIPTION, "not a check name"),
-    ("swapped-quotes", "Flags a quote", "ends with a period"),
-    ("swapped-quotes", "One.\nTwo.", "one line"),
-    ("swapped-quotes", 'Flags """ in a line.', 'must not hold """'),
+    ("made-by-a-test", "Flags a quote", "ends with a period"),
+    ("made-by-a-test", "One.\nTwo.", "one line"),
+    ("made-by-a-test", 'Flags """ in a line.', 'must not hold """'),
+    ("made-by-a-test", "Flags ${{ in a line.", "must not hold ${{"),
+    ("made-by-a-test", "Flags @@ in a line.", "must not hold @@"),
     ("write-idiom", DESCRIPTION, "already here: check-write-idiom"),
 ])
 def test_a_refusal_writes_nothing(base, name, description, why):
@@ -162,14 +166,33 @@ def test_a_taken_job_name_is_refused(base, tmp_path):
     root = tmp_path / "gha"
     git(base, "clone", "-q", str(base), str(root))
     selftest = root / ".github" / "workflows" / "_selftest-content-checks-2.yml"
-    selftest.write_text(selftest.read_text(encoding="utf-8") + "\n  swapped-quotes:\n", encoding="utf-8")
+    selftest.write_text(selftest.read_text(encoding="utf-8") + "\n  made-by-a-test:\n", encoding="utf-8")
     done = create(root)
     assert done.returncode == 2
-    assert "already has a job swapped-quotes" in done.stderr
+    assert "already has a job made-by-a-test" in done.stderr
     assert not (root / NAME).exists()
+
+
+def test_the_job_goes_in_the_last_selftest_file(base, tmp_path):
+    root = tmp_path / "gha"
+    git(base, "clone", "-q", str(base), str(root))
+    workflows = root / ".github" / "workflows"
+    second = (workflows / "_selftest-content-checks-2.yml").read_text(encoding="utf-8")
+    for number in (9, 10):
+        (workflows / f"_selftest-content-checks-{number}.yml").write_text(second, encoding="utf-8")
+    assert create(root).returncode == 0
+    holders = [path.name for path in workflows.glob("_selftest-*.yml") if NAME in path.read_text(encoding="utf-8")]
+    assert holders == ["_selftest-content-checks-10.yml"]
+
+
+def test_a_description_breaks_after_a_clause(trial):
+    page = (trial / "website" / "reference" / f"{NAME}.qmd").read_text(encoding="utf-8")
+    assert "quotation marks swapped:\nit opens with a closing mark, 'like this'," in page
 
 
 def test_no_check_is_left_with_its_placeholder():
     """This repository holds no check whose rule is still to be written."""
-    done = run(ROOT, "git", "grep", "-nF", TODO, "--", ":(glob)check-*/**", "website", ".github", "examples")
-    assert done.stdout == "", "finish these before the merge:\n" + done.stdout
+    done = run(ROOT, "git", "grep", "-nF", "-e", TODO, "-e", PLACEHOLDER, "--",
+               ":(glob)check-*/**", "website", ".github", "examples")
+    # git grep exits with 1 when it finds nothing, and higher when it cannot search.
+    assert done.returncode == 1, "finish these before the merge:\n" + done.stdout + done.stderr

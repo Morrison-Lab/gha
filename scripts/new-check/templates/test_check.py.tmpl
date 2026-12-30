@@ -5,6 +5,7 @@ tests.
 """
 
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -92,7 +93,7 @@ def test_a_setting_that_lets_the_line_pass(check, setting):
     assert ("::warning file=page.qmd,line=1::" in done.stdout) == ("FAIL" in setting)
 
 
-def test_the_action_and_the_workflow_agree():
+def test_the_action_the_workflow_and_the_script_agree():
     if (WORKFLOWS / ".restored-from-default-branch").is_file():
         # The review job restores the default branch's workflows (gha#765),
         # which may not hold this one yet.
@@ -106,3 +107,6 @@ def test_the_action_and_the_workflow_agree():
     for name in set(of_action) & set(of_workflow):
         value = of_workflow[name]
         assert of_action[name] == (str(value).lower() if isinstance(value, bool) else value), name
+    script = runpy.run_path(str(SCRIPT))
+    assert script["DEFAULT_GLOBS"] == of_workflow["globs"]
+    assert script["_DEFAULT_FAIL"] == of_workflow["fail"]
