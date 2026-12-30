@@ -3,14 +3,15 @@
 name: Extra R-package checks
 description: >-
   Run one extra R-package check that R CMD check passes over: warnings as
-  errors on examples/tests/vignettes, tests in random order, or a README.Rmd
-  render (optionally requiring a committed README.md that matches). The
+  errors on examples/tests/vignettes, tests in random order, a README.Rmd
+  render (optionally requiring a committed README.md that matches), or
+  roxygen2 documentation that matches the committed files. The
   wrapping reusable workflow runs each check as its own job so every
   failure surfaces instead of short-circuiting at the first.
 inputs:
   check:
     description: >-
-      Which check to run: `warnings`, `random-order`, or `readme`.
+      Which check to run: `warnings`, `random-order`, `readme`, or `docs`.
     required: true
   path:
     description: >-
@@ -45,15 +46,16 @@ runs:
       run: |
         set -euo pipefail
         case "$CHECK" in
-          warnings|random-order|readme) ;;
+          warnings|random-order|readme|docs) ;;
           *)
-            echo "::error::check must be warnings, random-order, or readme; got '$CHECK'"
+            echo "::error::check must be warnings, random-order, readme, or docs; got '$CHECK'"
             exit 1
             ;;
         esac
 
+    # roxygen2 needs pandoc for `@includeRmd`.
     - name: Set up pandoc
-      if: inputs.check == 'warnings' || inputs.check == 'readme'
+      if: inputs.check != 'random-order'
       uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
 
     # setup-r installs system packages, which stall when the
@@ -82,8 +84,10 @@ runs:
           any::testthat
           any::rmarkdown
           local::.
+          ${{ inputs.check == 'docs' && 'any::roxygen2' || '' }}
           ${{ inputs.extra-packages }}
-        needs: check
+        # `roxygen2` adds what the package lists in Config/Needs/roxygen2.
+        needs: ${{ inputs.check == 'docs' && 'check, roxygen2' || 'check' }}
 
     - name: Run extra check
       shell: bash

@@ -1,0 +1,1 @@
+- `lint-markdown` no longer reports a list in a file's YAML front matter as a list item glued to a paragraph.

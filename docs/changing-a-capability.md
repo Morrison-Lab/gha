@@ -7,6 +7,12 @@ have no wrapper or example stub to update. New `.github/workflows/` changes are
 exercised by `_selftest.yml`; because brand-new actions aren't at the `@v1` tag
 yet, the selftest runs them via the local `./<name>` ref until release.
 
+**A check that blocks gains a new way to fail only behind an input that is off by default,
+or after someone has read every caller's files.**
+`v3` slides by itself, so the new failure reaches every caller soon after the merge.
+For example, `check-bibliography-dois` reports a repeated key as a warning
+until a caller sets `fail-on-repeated-keys` (gha#3253).
+
 **Migrating a consumer's bespoke workflow to a reusable one here needs a
 feature-by-feature diff, not just a structural read.** A reusable capability
 can look like a superset of the bespoke version it replaces -- more inputs,

@@ -147,11 +147,11 @@ on:
         type: string
         default: 'R'
       check-extra:
-        description: Run extra package checks (warnings as errors, readme freshness, or random-order tests).
+        description: Run extra package checks (warnings as errors, readme freshness, random-order tests, or roxygen2 documentation).
         type: boolean
         default: false
       extra-check:
-        description: Which extra check to run (warnings, random-order, or readme).
+        description: Which extra check to run (warnings, random-order, readme, or docs).
         type: string
         default: 'warnings'
       check-formatting:
