@@ -556,18 +556,24 @@ def test_only_an_added_exemption_needs_a_mention(repo, monkeypatch, capsys):
     (repo / "c.qmd").write_text(div(EXEMPT))
     git(repo, "add", ".")
     assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="x")[0] == 0
+    (repo / "d.qmd").write_text(div(EXEMPT))
+    git(repo, "add", ".")
+    got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="x")
+    assert got == 1 and "file=d.qmd" in out and "file=c.qmd" not in out
 
 
 def test_the_comment_itself_is_no_mention(repo, monkeypatch, capsys):
     (repo / "b.qmd").write_text(div(EXEMPT))
     git(repo, "add", ".")
     for body in ("Adds a term. <!-- def-lhs-ok: an example -->", "Adds `<!--def-lhs-ok: x -->`.",
-                 "<!-- adds\ndef-lhs-ok on #def-a -->", "Adds a term.\n<!-- def-lhs-ok: x"):
+                 "<!-- adds\ndef-lhs-ok on #def-a -->", "Adds a term.\n<!-- def-lhs-ok: x",
+                 "Adds a term. <!-- note\ndef-lhs-ok on #def-a"):
         got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY=body)
         assert got == 1, body
-    got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD",
-                      DE_PR_BODY="Adds `<!-- def-lhs-ok: x -->`.\n`def-lhs-ok` on #def-a: x.")
-    assert got == 0
+    for end in ("-->", "--!>"):
+        got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD",
+                          DE_PR_BODY=f"Adds `<!-- def-lhs-ok: x {end}`.\n`def-lhs-ok` on #def-a: x.")
+        assert got == 0, end
 
 
 def test_an_edit_beside_an_exemption_adds_none(repo, monkeypatch, capsys):
@@ -589,7 +595,7 @@ def test_the_mention_rule_reads_divs_and_table_rows_only():
     for text, count in [(row, 1), (comment, 0), ("```\n" + row + "```\n", 0),
                         (div(comment), 1), (div("```\n" + comment + "\n```"), 1), (div("x").replace("\n", comment + "\n", 1), 0)]:
         lines = text.split("\n")
-        found = de.check_unreported("p.qmd", lines, set(range(1, len(lines) + 1)), "body")
+        found = de.check_unreported("p.qmd", lines, set(range(1, len(lines) + 1)), "body", de.Counter())
         assert len(found) == count, text
 
 

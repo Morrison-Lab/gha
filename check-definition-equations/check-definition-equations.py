@@ -94,6 +94,7 @@ import importlib.util
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
@@ -607,40 +608,49 @@ def check_category(path: str, lines: List[str],
     return findings
 
 
-def lhs_comments(text: str) -> Set[str]:
-    """The ``def-lhs-ok`` comments of a line, each with its reason."""
-    return {found.strip() for found in LHS_COMMENT_RE.findall(text)}
+def lhs_comments(text: str) -> List[str]:
+    """The ``def-lhs-ok`` comments that open on a line, each with its reason there."""
+    return [found.strip() for found in LHS_COMMENT_RE.findall(text)]
 
 
-def removed_comments(diff: str) -> Set[str]:
-    """The ``def-lhs-ok`` comments on the lines that the diff deletes."""
+def removed_comments(diff: str) -> Counter[str]:
+    """The ``def-lhs-ok`` comments on the lines that the diff deletes, counted."""
     _added, deleted = diffscope.parse_diff(diff)
-    return {comment for text in deleted for comment in lhs_comments(text)}
+    return Counter(comment for text in deleted for comment in lhs_comments(text))
 
 
 def mentions_exemption(body: str) -> bool:
     """True when ``body`` names ``def-lhs-ok`` outside every HTML comment.
 
-    GitHub hides a comment, so none counts, quoted or not, and neither does an
-    unclosed ``<!-- def-lhs-ok``. That needs no reading of the body's Markdown.
+    GitHub hides a comment, so none counts, quoted or not, and one that nothing
+    closes runs to the end. That needs no reading of the body's Markdown, and it
+    can only miss a mention, never count a hidden one.
     """
-    shown = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
-    return "def-lhs-ok" in LHS_ALLOW_RE.sub("", shown).lower()
+    shown = re.sub(r"<!--.*?(?:--!?>|\Z)", "", body, flags=re.DOTALL)
+    return "def-lhs-ok" in shown.lower()
 
 
 def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
-                     removed: Container[str] = ()) -> List[Finding]:
+                     removed: Counter[str]) -> List[Finding]:
     """New ``def-lhs-ok`` comments, when ``body`` does not name one.
 
-    A comment on a touched line is new unless it is in ``removed``, the comments
-    that the diff takes off other lines, since an edit beside one, or a move, adds
-    no exemption. A quoted or fenced comment inside a div counts, because
+    A comment that opens on a touched line is new unless ``removed``, the comments
+    that the diff takes off other lines, still holds one like it, since an edit
+    beside one, or a move, adds no exemption. Each match uses one up, so a copy is
+    new. A quoted or fenced comment inside a div counts, because
     ``reasons`` reads the raw body and honors it.
     """
     if not body.strip() or mentions_exemption(body):
         return []
     in_div = {n for d in find_divs(lines) for n in range(d.start + 1, d.start + 1 + len(d.body))}
     in_row = {n for n, text in enumerate(visible_lines(lines)) if "|" in text}
+    added = []
+    for n in sorted(in_div | in_row):
+        for comment in lhs_comments(lines[n]) if n + 1 in touched else []:
+            if removed[comment]:
+                removed[comment] -= 1
+            else:
+                added.append(n)
     return [Finding(
         path, n + 1,
         "This pull request adds a def-lhs-ok exemption that its description does not "
@@ -648,8 +658,7 @@ def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
         "Write the symbol, or name the exemption and its reason in the description, "
         "without the comment marks, as in \"def-lhs-ok on #def-term: the display is "
         "an example\".")
-        for n in sorted(in_div | in_row)
-        if n + 1 in touched and any(c not in removed for c in lhs_comments(lines[n]))]
+        for n in added]
 
 
 # -- Git plumbing ------------------------------------------------------------
@@ -702,7 +711,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     touched: Optional[Dict[str, Set[int]]] = None
     carried: Container[str] = ()
     reworded: Dict[str, Set[int]] = {}
-    removed: Set[str] = set()
+    removed: Counter[str] = Counter()
     if not whole_tree:
         if not base_ref:
             return Report([], True)

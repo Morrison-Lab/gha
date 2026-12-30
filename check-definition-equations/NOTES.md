@@ -22,6 +22,8 @@
   It follows `fail` rather than a level of its own, because one line in the description clears it.
   It reads a definition div and any line with a `|`, which covers each table row without finding the table first.
   It compares comments, not lines, with what the diff removed, so an edit beside an exemption is not a new one.
+  It reads the line where a comment opens, so a new reason on a later line of the same comment passes:
+  that exemption is not new.
   An exemption that moves to another definition with the same reason therefore passes.
 - The table rule reads pipe tables only, and only cells that are one formula,
   because a cell of prose that mentions an expression defines nothing with it.

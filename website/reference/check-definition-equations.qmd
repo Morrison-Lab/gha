@@ -62,6 +62,7 @@ so the check fails when the description does not name `def-lhs-ok`
 Name it without the comment marks,
 as in "`def-lhs-ok` on `#def-term`: the display is an example",
 since GitHub hides a pasted comment.
+Text inside the comment marks never counts, even quoted as code.
 A comment that the pull request only moves needs no mention,
 and neither does one on a line that it edits.
 After you edit the description, re-run the job.
