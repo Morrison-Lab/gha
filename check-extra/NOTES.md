@@ -20,5 +20,7 @@ CI runs it as a step in the `check-extra` job in `_selftest.yml`, after
 three real `uses: ./check-extra` calls against a generated fixture (one
 per check) and before a fourth call against a warning-in-example fixture
 that must fail.
+The `docs` check then runs twice on a `--roxygen` fixture, which is a git repository of its own:
+once with its help page missing, which must fail, and once with the page committed, which must pass.
 The fixture is generated at runtime
 (`check-extra/tests/make-fixture.sh`).

@@ -96,6 +96,15 @@ function classifyBoundary(line) {
   return 'prose';
 }
 
+// The index of the first line after a YAML front matter block, or 0 for a file
+// with none. A list under a key there is YAML, not a list glued to a paragraph.
+// As in Pandoc, a `---` with a blank line after it is a horizontal rule.
+function bodyStart(lines) {
+  if (!/^---\s*$/.test(lines[0]) || !lines[1]?.trim()) return 0;
+  const end = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)\s*$/.test(line));
+  return end + 1; // 0 when the block never closes
+}
+
 function findListItemSplices(path, addedLinesSet) {
   const lines = readFileSync(path, 'utf8').split('\n');
   const findings = [];
@@ -105,7 +114,8 @@ function findListItemSplices(path, addedLinesSet) {
   let prevLine = null;
   let prevLineNo = 0;
 
-  for (let i = 0; i < lines.length; i++) {
+  const start = bodyStart(lines);
+  for (let i = start; i < lines.length; i++) {
     const lineNo = i + 1;
     const line = lines[i];
     const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
@@ -144,7 +154,7 @@ function findListItemSplices(path, addedLinesSet) {
 
         const isIndented = (str) => /^(?:\s{2,}|\t)/.test(str);
 
-        for (let j = i - 2; j >= 0; j--) {
+        for (let j = i - 2; j >= start; j--) {
           const candidate = lines[j];
           const boundary = classifyBoundary(candidate);
 
