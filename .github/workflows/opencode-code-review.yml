@@ -497,10 +497,10 @@ jobs:
           input_dir="$GITHUB_WORKSPACE/.opencode-review-input"
           comments="$(mktemp)"
           # A review without the answers is what every run was before, so a
-          # failed read does not fail this one. A notice, not a warning,
-          # which would redden a caller's annotation-gate.
+          # failed read does not fail this one. A plain log line, because an
+          # annotation would redden a caller's annotation-gate.
           if ! gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" > "$comments"; then
-            echo "::notice::Could not read the comments on PR #$PR_NUMBER, so this review does not see the answers to earlier findings."
+            echo "Could not read the comments on PR #$PR_NUMBER, so this review does not see the answers to earlier findings."
             exit 0
           fi
           # The newest answers that fit, oldest first. A comment is cut at

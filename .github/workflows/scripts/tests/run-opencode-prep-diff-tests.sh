@@ -395,7 +395,7 @@ COMMENTS_FILE="$tmp/comments-none.json" run_answers
 [[ ! -s "$tmp/gho-answers.txt" ]] || fail_answers "no comment gave an output"
 run_answers
 [[ ! -s "$tmp/gho-answers.txt" ]] || fail_answers "unreadable comments gave an output"
-grep -q '^::notice::Could not read the comments' "$tmp/out-answers.txt" || fail_answers "no notice"
+grep -q '^Could not read the comments' "$tmp/out-answers.txt" || fail_answers "the log does not say why"
 
 rm -f "$tmp/gho-prompt-fits.txt"
 prompt=$(ANSWERS_FILE="$answers_dir/answers.md" write_prompt fits)
