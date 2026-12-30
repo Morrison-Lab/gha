@@ -98,7 +98,7 @@ check "crontab: created when none existed" "$(grep -c '^@reboot' "$work/crontab"
 # The helpers are called after the script cd-s into the runner directory, so their
 # path must be absolute; a relative one fails to find them.
 check "helpers: dirname of BASH_SOURCE appears only in SCRIPT_DIR" "$(grep -c 'dirname "${BASH_SOURCE' "$script")" "1"
-check "helpers: every call goes through SCRIPT_DIR" "$(grep -c '"${SCRIPT_DIR}/' "$script")" "7"
+check "helpers: every call goes through SCRIPT_DIR" "$(grep -c '"${SCRIPT_DIR}/' "$script")" "8"
 
 # A work folder under the home directory is refused before anything is
 # registered or started (gha#2325). The stub `gh` records that it was reached.
@@ -149,6 +149,165 @@ printf '%s\n' '#!/usr/bin/env bash' 'exit 1' > "$work/no-realpath/realpath"
 chmod +x "$work/no-realpath/realpath"
 check "folder check: a failing realpath does not fail it" "$(PATH="$work/no-realpath:$PATH" folder_status "$work/home" "$work/home/r")" "0"
 rm "$work/bin/gh"
+
+# A whole registration, with stub downloads and a stub config.sh that records
+# its arguments and token (gha#3246). The script runs from a copy of scripts/
+# whose helpers that change the host or start a listener do nothing.
+reg="$work/reg"
+mkdir -p "$reg/scripts" "$reg/bin" "$reg/pkg" "$reg/home"
+cp "$repo_root"/scripts/{register-self-hosted-runner,check-runner-work-folder,runner-group-is-private,pin-runner-path}.sh "$reg/scripts/"
+for helper in seed-runner-python-toolcache install-runner-cleanup-hook run-runner-exclusive; do
+  echo 'exit 0' > "$reg/scripts/$helper.sh"
+done
+cat > "$reg/pkg/config.sh" << 'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > args
+echo "$ACTIONS_RUNNER_INPUT_TOKEN" > token-seen
+echo "$PATH" > .path
+echo '{"agentName": "x", "workFolder": "/tmp/gha-work/x"}' > .runner
+STUB
+chmod +x "$reg/pkg/config.sh"
+tar czf "$reg/runner.tar.gz" -C "$reg/pkg" config.sh
+reg_sha=$(sha256sum "$reg/runner.tar.gz" | cut -d ' ' -f 1)
+jq -n --arg b "actions-runner-linux-x64-9.9.9.tar.gz $reg_sha
+actions-runner-linux-arm64-9.9.9.tar.gz $reg_sha" '{tag_name: "v9.9.9", body: $b}' > "$reg/release.json"
+cat > "$reg/bin/curl" << 'STUB'
+#!/usr/bin/env bash
+case "${@: -1}" in
+  https://api.github.com/repos/actions/runner/releases/latest) cat "$REG/release.json" ;;
+  https://github.com/actions/runner/releases/download/*) cp "$REG/runner.tar.gz" runner.tar.gz ;;
+  *) exit 22 ;;
+esac
+STUB
+cat > "$reg/bin/gh" << 'STUB'
+#!/usr/bin/env bash
+echo "$*" >> "$REG/gh-calls"
+case "$*" in
+  *registration-token*) echo minted ;;
+  *runner-groups*) echo '{"runner_groups": [{"name": "private-runners", "allows_public_repositories": false}]}' ;;
+  *releases/latest*) cat "$REG/release.json" ;;
+esac
+STUB
+chmod +x "$reg/bin/curl" "$reg/bin/gh"
+# register <standard input> <env assignments...>: one run on an empty home.
+# Prints the output and "rc=<status>".
+register() {
+  rm -rf "${reg:?}/home"
+  mkdir "$reg/home"
+  register_again "$@"
+}
+# register_again <standard input> <env assignments...>: one more run on that home.
+register_again() {
+  local input=$1 rc=0
+  shift
+  rm -f "$reg/gh-calls"
+  printf '%s' "$input" | env -i PATH="$reg/bin:$PATH" HOME="$reg/home" REG="$reg" ORG=Acme \
+    RUNNER_DIR="$reg/home/r" "$@" bash "$reg/scripts/register-self-hosted-runner.sh" 2>&1 || rc=$?
+  echo "rc=$rc"
+}
+from_stdin=(RUNNER_TOKEN_STDIN=1 RUNNER_GROUP_IS_PRIVATE=1)
+
+out=$(register "" RUNNER_NAME=x)
+check "register: with gh, the minted token is used" "$(tail -n 1 <<< "$out") $(cat "$reg/home/r/token-seen")" "rc=0 minted"
+check "register: with gh, the default labels stay" "$(grep -c -- '--no-default-labels' "$reg/home/r/args")" "0"
+check "register: without RUNNER_PATH, config.sh's PATH stays" "$(cat "$reg/home/r/.path")" "$reg/bin:$PATH"
+
+out=$(register $'from-stdin\n' "${from_stdin[@]}" RUNNER_NAME=x)
+check "register: a token on standard input is used" "$(tail -n 1 <<< "$out") $(cat "$reg/home/r/token-seen")" "rc=0 from-stdin"
+check "register: with a token given, gh is never called" "$([ -e "$reg/gh-calls" ] && cat "$reg/gh-calls" || echo none)" "none"
+check "register: the token is not printed" "$(grep -c from-stdin <<< "$out")" "0"
+check "register: the token is on no command line" "$(grep -c from-stdin "$reg/home/r/args")" "0"
+register "from-stdin" "${from_stdin[@]}" > /dev/null
+check "register: a token with no final newline is used" "$(cat "$reg/home/r/token-seen")" "from-stdin"
+
+register $'from-stdin\n' "${from_stdin[@]}" RUNNER_INSTANCES=3 > /dev/null
+check "register: every instance gets the one token" "$(cat "$reg/home/r/token-seen" "$reg/home/r-2/token-seen" "$reg/home/r-3/token-seen" | tr '\n' ' ')" "from-stdin from-stdin from-stdin "
+
+out=$(register "" "${from_stdin[@]}")
+check "register: an empty standard input is refused" "$(grep -c 'holds no token' <<< "$out") $(tail -n 1 <<< "$out")" "1 rc=1"
+out=$(register $'from-stdin\n' RUNNER_TOKEN_STDIN=1)
+check "register: an unchecked group is refused" "$(grep -c 'set RUNNER_GROUP_IS_PRIVATE=1' <<< "$out") $(tail -n 1 <<< "$out")" "1 rc=1"
+out=$(register $'from-stdin\n' "${from_stdin[@]}" INSTALL_REBOOT_CRON=1)
+check "register: a token cannot serve a reboot line" "$(grep -c 'nothing gives the script a token' <<< "$out") $(tail -n 1 <<< "$out")" "1 rc=1"
+
+register $'from-stdin\n' "${from_stdin[@]}" RUNNER_NO_DEFAULT_LABELS=1 RUNNER_LABELS=self-hosted,cluster-submit > /dev/null
+check "register: a submit-only runner has only the labels given" "$(grep -A 2 -x -- '--labels' "$reg/home/r/args" | tr '\n' ' ')" "--labels self-hosted,cluster-submit --no-default-labels "
+out=$(register $'from-stdin\n' "${from_stdin[@]}" RUNNER_NO_DEFAULT_LABELS=1)
+check "register: no default labels and no list is refused" "$(grep -c 'needs RUNNER_LABELS' <<< "$out") $(tail -n 1 <<< "$out")" "1 rc=1"
+
+# A typed token must not show, so this run needs a terminal. The token is sent
+# after the prompt, once the script has turned the terminal's echo off.
+cat > "$reg/type-token.py" << 'TYPE'
+import os
+import pty
+import sys
+import time
+
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", sys.argv[1]])
+shown = b""
+while b"token: " not in shown:
+    shown += os.read(terminal, 1024)
+time.sleep(1)
+os.write(terminal, b"typed-token\n")
+try:
+    while chunk := os.read(terminal, 1024):
+        shown += chunk
+except OSError:  # Linux reports the closed terminal this way.
+    pass
+os.waitpid(pid, 0)
+sys.stdout.buffer.write(shown)
+TYPE
+rm -rf "${reg:?}/home"
+mkdir "$reg/home"
+out=$(env -i PATH="$reg/bin:$PATH" HOME="$reg/home" REG="$reg" ORG=Acme RUNNER_DIR="$reg/home/r" "${from_stdin[@]}" \
+  timeout 60 python3 "$reg/type-token.py" "$reg/scripts/register-self-hosted-runner.sh")
+check "register: a typed token is used" "$(cat "$reg/home/r/token-seen")" "typed-token"
+check "register: a typed token is not shown" "$(grep -c typed-token <<< "$out")" "0"
+
+register $'from-stdin\n' "${from_stdin[@]}" RUNNER_INSTANCES=2 > /dev/null
+out=$(register_again "" "${from_stdin[@]}" RUNNER_INSTANCES=2)
+check "register: configured instances start with no token" "$(grep -c 'already configured' <<< "$out") $(tail -n 1 <<< "$out")" "2 rc=0"
+out=$(register_again "" "${from_stdin[@]}" RUNNER_INSTANCES=3)
+check "register: an instance to add needs a token" "$(grep -c 'holds no token' <<< "$out") $(tail -n 1 <<< "$out")" "1 rc=1"
+out=$(register_again $'second\n' "${from_stdin[@]}" RUNNER_INSTANCES=3)
+check "register: only the added instance uses the token" "$(cat "$reg/home/r/token-seen" "$reg/home/r-2/token-seen" "$reg/home/r-3/token-seen" | tr '\n' ' ')$(tail -n 1 <<< "$out")" "from-stdin from-stdin second rc=0"
+rm "$reg/home/r-2/.runner" "$reg/home/r-3/.runner"
+register_again $'third\n' "${from_stdin[@]}" RUNNER_INSTANCES=3 > /dev/null
+check "register: two added instances share the token" "$(cat "$reg/home/r/token-seen" "$reg/home/r-2/token-seen" "$reg/home/r-3/token-seen" | tr '\n' ' ')" "from-stdin third third "
+
+register "" RUNNER_PATH="/opt/a b/bin:/usr/bin" > /dev/null
+check "register: RUNNER_PATH is recorded and pinned" "$(cat "$reg/home/r/.path") $(grep '^PATH=' "$reg/home/r/.env")" "/opt/a b/bin:/usr/bin PATH=/opt/a b/bin:/usr/bin"
+
+echo LANG=C.UTF-8 >> "$reg/home/r/.env"
+register_again "" > /dev/null
+check "register: a rerun without RUNNER_PATH keeps the PATH" "$(cat "$reg/home/r/.path") $(tr '\n' ' ' < "$reg/home/r/.env")" "/opt/a b/bin:/usr/bin PATH=/opt/a b/bin:/usr/bin LANG=C.UTF-8 "
+register_again "" RUNNER_PATH=/second/bin > /dev/null
+check "register: RUNNER_PATH replaces a configured runner's PATH" "$(cat "$reg/home/r/.path") $(tr '\n' ' ' < "$reg/home/r/.env")" "/second/bin LANG=C.UTF-8 PATH=/second/bin "
+
+# A second run on a configured runner starts it, with no gh and no group check.
+again=$(register_again $'from-stdin\n' "${from_stdin[@]}")
+check "register: a configured runner is only started" "$(grep -c 'already configured' <<< "$again") $(tail -n 1 <<< "$again")" "1 rc=0"
+check "register: starting a configured runner calls no gh either" "$([ -e "$reg/gh-calls" ] && cat "$reg/gh-calls" || echo none)" "none"
+
+# A host with no gh at all: a PATH that holds only the tools the script needs.
+mkdir "$reg/no-gh"
+# Each is a wrapper that runs the real one with the full PATH, since a tool can
+# call others.
+ln -s "$BASH" "$reg/no-gh/bash"
+for tool in cat curl cut dirname grep head hostname jq mkdir nohup pgrep realpath rm sha256sum tail tar uname; do
+  printf '#!%s\nPATH=%q\nexec %s "$@"\n' "$BASH" "$reg/bin:$PATH" "$tool" > "$reg/no-gh/$tool"
+  chmod +x "$reg/no-gh/$tool"
+done
+out=$(register $'from-stdin\n' "${from_stdin[@]}" PATH="$reg/no-gh")
+check "register: with a token given, gh need not be installed" "$(tail -n 1 <<< "$out")" "rc=0"
+out=$(register "" PATH="$reg/no-gh")
+check "register: without a token, a missing gh is named" "$(grep -c 'gh is not installed' <<< "$out") $(tail -n 1 <<< "$out")" "1 rc=1"
+
+# The reboot line repeats the two new settings.
+dry RUNNER_NO_DEFAULT_LABELS=1 RUNNER_LABELS=a RUNNER_PATH=/x/bin INSTALL_REBOOT_CRON=1 > /dev/null
+check "crontab: the new settings are carried" "$(grep -c 'RUNNER_NO_DEFAULT_LABELS=1 RUNNER_PATH=/x/bin ' "$work/crontab")" "1"
 
 # pin-runner-path.sh copies .path into .env (gha#1341).
 pin="$repo_root/scripts/pin-runner-path.sh"
