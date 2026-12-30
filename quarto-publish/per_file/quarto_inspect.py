@@ -2,6 +2,8 @@
 import json
 import subprocess
 
+from .missing_includes import missing_includes
+from .page_relative_include import page_relative_include
 from .self_symlink_include import self_symlink_include
 
 
@@ -12,10 +14,12 @@ def quarto_inspect(project, target):
         capture_output=True, text=True, check=False,
     )
     if result.returncode != 0:
-        # The self-symlink failure is expected on every page of some sites, so
-        # it is a plain log line: a warning there fails their annotation gate
-        # (gha#2239).
-        expected = self_symlink_include(project, result.stderr)
+        # Some sites write includes that only `quarto render` can resolve, so
+        # this failure is expected on their pages and is a plain log line: a
+        # warning there fails their annotation gate (gha#2239, gha#3251).
+        missing = missing_includes(result.stderr)
+        expected = (self_symlink_include(project, missing)
+                    or page_relative_include(project, missing))
         print(f"{'' if expected else '::warning::'}quarto inspect {target} failed "
               f"(exit {result.returncode}); falling back to the project files.\n"
               f"{result.stderr.strip()}", flush=True)

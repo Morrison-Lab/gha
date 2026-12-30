@@ -14,8 +14,8 @@ The Quarto profile, if any, is read from QUARTO_PROFILE.
 `quarto inspect` resolves a nested include from the including file's directory,
 and `quarto render` resolves it from the top-level file's directory.  A project
 that writes nested includes through a self-symlink (`mds -> .`, as mds and pds
-do) therefore renders but cannot be inspected (Morrison-Lab/gha#1214).  When
-`quarto inspect` fails, the input list comes from the project's `render:`
+do) or from the page's folder (as lds does, gha#3251) therefore renders but
+cannot be inspected (Morrison-Lab/gha#1214).  When `quarto inspect` fails, the input list comes from the project's `render:`
 globs and a file's formats from its front matter and then the project config.
 The helpers are in `per_file/`, one function per file.
 
