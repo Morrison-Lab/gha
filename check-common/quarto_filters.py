@@ -1,5 +1,5 @@
 # check-one-function-per-file: allow-multiple
-"""Whether a Quarto document loads a given Lua filter.
+"""What a Quarto document's configuration holds, and whether it loads a Lua filter.
 
 Quarto gathers a document's filters from its front matter and from the
 ``_metadata.yml`` and ``_quarto*.yml`` files in its folder and the folders
@@ -95,8 +95,8 @@ def folders(root: Path, page: Path) -> List[Path]:
     return [folder for folder in page.parents if folder == root or root in folder.parents]
 
 
-def extension_filters(folder: Path, name: str) -> Set[str]:
-    """The filters of the extension ``name`` in ``folder``'s ``_extensions``, if it is there.
+def extension_configs(folder: Path, name: str) -> List[object]:
+    """The parsed ``_extension.yml`` of ``name`` in ``folder``'s ``_extensions``, if it is there.
 
     Quarto finds ``qwx`` in ``_extensions/qwx`` or in any owner's folder, such
     as ``_extensions/Morrison-Lab/qwx``.
@@ -104,8 +104,8 @@ def extension_filters(folder: Path, name: str) -> Set[str]:
     top = folder / "_extensions"
     homes = [top, *(p for p in top.iterdir() if p.is_dir())] if top.is_dir() else []
     files = [home / name / f"_extension.{end}" for home in homes for end in ("yml", "yaml")]
-    return {found for path in files if os.path.isfile(path)
-            for found in filter_names(parse(path.read_text(encoding="utf-8", errors="replace")))}
+    return [parse(path.read_text(encoding="utf-8", errors="replace"))
+            for path in files if os.path.isfile(path)]
 
 
 def loads_filter(root: Path, page: Path, wanted: str) -> bool:
@@ -120,5 +120,6 @@ def loads_filter(root: Path, page: Path, wanted: str) -> bool:
         extensions |= extension_names(config)
     for folder in folders(root, page):
         for extension in extensions:
-            names |= extension_filters(folder, extension)
+            for config in extension_configs(folder, extension):
+                names |= filter_names(config)
     return any(name.rsplit("/", 1)[-1] == wanted for name in names)

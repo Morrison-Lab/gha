@@ -3123,3 +3123,104 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-synced-files || true
           rm -rf _ci-synced-files
+
+  # check-callout-setup is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-callout-setup@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly. The
+  # `videos` class is set up by the repository-wide fixture and `reading` is not.
+  callout-setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-callout-setup unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 -r content-checks/requirements.txt
+          python3 -m pytest check-callout-setup/tests/ -v
+      - name: Stage a site that sets up one of its two callouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-callout-setup
+          printf 'filters:\n  - coatless-quarto/custom-callout\ncustom-callout:\n  videos:\n    title: Watch\n' \
+            > _ci-callout-setup/_quarto.yml
+          printf '::: {.videos}\nA video.\n:::\n\n::: {.reading}\nA book.\n:::\n' \
+            > _ci-callout-setup/page.qmd
+          git add -f _ci-callout-setup
+      - name: Check the added boxes, expecting a failure
+        id: callout-setup-expected-failure
+        continue-on-error: true
+        uses: ./check-callout-setup
+        with:
+          base-ref: HEAD
+      - name: Assert that call actually failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.callout-setup-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-callout-setup to fail on a .reading box with no entry, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-callout-setup failed on the box with no entry, as expected."
+      # Each of these must pass over the same page, so each proves its input
+      # reached the script: were it dropped, the call would fail.
+      - name: Check again with only the class that is set up
+        uses: ./check-callout-setup
+        with:
+          base-ref: HEAD
+          classes: videos
+      - name: Check again with fail off
+        uses: ./check-callout-setup
+        with:
+          base-ref: HEAD
+          fail: 'false'
+      - name: Check again with the page under paths-ignore
+        uses: ./check-callout-setup
+        with:
+          base-ref: HEAD
+          paths-ignore: '_ci-callout-setup/**'
+      - name: Check again with globs that miss the page
+        uses: ./check-callout-setup
+        with:
+          base-ref: HEAD
+          globs: '_ci-callout-setup/other*.qmd'
+      - name: Check again with no base, expecting a skip
+        uses: ./check-callout-setup
+        with:
+          base-ref: ''
+      - name: Scan the whole tree with no base, expecting a failure
+        id: callout-setup-whole-tree
+        continue-on-error: true
+        uses: ./check-callout-setup
+        with:
+          whole-tree: 'true'
+          globs: '_ci-callout-setup/**'
+      - name: Assert the whole-tree scan failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.callout-setup-whole-tree.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the whole-tree scan to fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-callout-setup || true
+          rm -rf _ci-callout-setup

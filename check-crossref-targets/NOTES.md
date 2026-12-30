@@ -22,7 +22,7 @@
 - A crossref inside a formula is a finding too, defined or not, in a document that does not load qwx's `math-xrefs.lua` (gha#3238).
   Quarto resolves none there, so rme's page on additive models printed `@eq-edf-sensitivity-one` to readers.
   It is a rule here rather than a new check because it asks the same question, whether the crossref resolves, of the same documents.
-- `quarto_filters.py` decides whether a document loads the filter.
+- `check-common/quarto_filters.py` decides whether a document loads the filter.
   It parses the front matter and each config file with PyYAML, follows `metadata-files`,
   and looks in each extension that the document uses as a filter, a format, or a project type.
   Vendoring an extension is not enough: rme vendors qwx and loads two of its other filters by path.
