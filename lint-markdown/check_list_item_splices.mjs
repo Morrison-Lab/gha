@@ -98,8 +98,9 @@ function classifyBoundary(line) {
 
 // The index of the first line after a YAML front matter block, or 0 for a file
 // with none. A list under a key there is YAML, not a list glued to a paragraph.
+// As in Pandoc, a `---` with a blank line after it is a horizontal rule.
 function bodyStart(lines) {
-  if (!/^---\s*$/.test(lines[0])) return 0;
+  if (!/^---\s*$/.test(lines[0]) || !lines[1]?.trim()) return 0;
   const end = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)\s*$/.test(line));
   return end + 1; // 0 when the block never closes
 }

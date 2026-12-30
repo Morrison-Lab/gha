@@ -88,6 +88,8 @@ Introductory paragraph line directly preceding a list item.
     runAll('dots_then_splice.md', '---\ntags:\n  - x\n...\nProse.\n- Item.\n'),
     /splice\.md,line=6/
   );
+  assert.match(runAll('two_rules_splice.md', '---\n\nProse.\n- Item.\n\n---\n'), /splice\.md,line=4/);
+  assert.match(runAll('unclosed_splice.md', '---\nProse.\n- Item.\n'), /splice\.md,line=3/);
   assert.match(runAll('rule_then_splice.md', '---\n\nProse.\n- Item.\n'), /splice\.md,line=4/);
 
   // Positive control 3: paragraph following spaced thematic break spliced onto list item
