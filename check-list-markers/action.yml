@@ -3,8 +3,9 @@ description: >-
   Diff-scoped check that flags a wrapped line of a list item that opens with a
   lettered or roman list marker, such as "(C)", "b.", or "iv)", in .qmd files.
   Pandoc reads such a line as the start of a new list and renumbers it
-  (Morrison-Lab/lds#370, gha#2499). Also flags a line that opens with a
-  cross-reference such as "(@sec-foo)", which Pandoc reads as the marker of a
+  (Morrison-Lab/lds#370, gha#2499). Also flags a line, in a list item or at
+  the start of a block, that opens with a cross-reference such as
+  "(@sec-foo)", which Pandoc reads as the marker of a
   numbered example (gha#3236). Leaves a deliberate lettered list alone.
   Skips code fences, HTML comments, and front matter. Scoped to lines a diff
   adds (an added line whose exact text was also deleted in the same diff

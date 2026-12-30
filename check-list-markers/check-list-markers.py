@@ -120,16 +120,16 @@ CROSSREF = rf"@(?i:{'|'.join(CROSSREF_PREFIXES)})-[A-Za-z0-9]+(?:[-_][A-Za-z0-9]
 # A bullet, a number, "#.", an example list's "(@)", or a definition list's ":".
 LIST_MARKER = r"(?:[-*+]|\d+[.)]|\(\d+\)|#\.|\(@[\w-]*\)|:)"
 ITEM_RE = re.compile(rf"^\s*{LIST_MARKER}\s")
-# The markers of every item that opens on a line, with any task box.
-OPENERS_RE = re.compile(rf"^\s*(?:(?:{LIST_MARKER}|{LETTERED})\s+(?:\[[ xX]\]\s+)?)+")
 DEFINITION_RE = re.compile(r"^\s*:\s")
 # A cross-reference read as an example's marker, after the markers of any items
 # that open on the same line.
 CROSSREF_MARKER_RE = re.compile(
-    rf"^\s*(?:(?:{LIST_MARKER}|{LETTERED})\s+(?:\[[ xX]\]\s+)?)*"
+    rf"^\s*(?:(?:{LIST_MARKER}|{LETTERED})\s+)*"
     rf"(?P<marker>\({CROSSREF}\)|{CROSSREF}[.)])(?!\S)"
 )
-# Pandoc reads a line indented this much past the text around it as code.
+# One marker that opens an item, a misread cross-reference included.
+OPENER_RE = re.compile(rf"\s*(?:{LIST_MARKER}|{LETTERED}|{CROSSREF}[.)])(?:\s+|$)")
+# Pandoc finds no list marker on a line indented this much past the item's text.
 CODE_INDENT = 4
 CLOSING_DIV_RE = re.compile(r"^\s*:{3,}\s*$")
 # The last line of a code fence or of the front matter.
@@ -212,6 +212,16 @@ def indent_of(line: str) -> int:
     return len(text) - len(text.lstrip())
 
 
+def item_columns(line: str) -> List[int]:
+    """The column where the text of each item that opens on ``line`` starts."""
+    columns: List[int] = []
+    opener = OPENER_RE.match(line)
+    while opener:
+        columns.append(len(line[:opener.end()].expandtabs(4)))
+        opener = OPENER_RE.match(line, opener.end())
+    return columns
+
+
 def is_definition(line: str, run: List[str], previous: List[str]) -> bool:
     """Whether ``line`` opens a definition, not a table's caption.
 
@@ -257,19 +267,17 @@ def scan_crossrefs(kept: List[Tuple[int, str]], lines: List[str]) -> List[Findin
             if "`" in raw and "<!--" not in raw and "-->" not in raw:
                 run.append(raw)
             continue
-        if not run and indent - (items[-1] if items else 0) >= CODE_INDENT:
+        if indent - (items[-1] if items else 0) >= CODE_INDENT:
             run.append(line)
             continue
         definition = is_definition(line, run, previous)
         reads_markers = bool(items) or definition or (
             not run and not DEFINITION_RE.match(line))
-        if reads_markers and not opens_math(run):
+        if reads_markers:
             marker = crossref_marker(line, raw)
-            if marker:
+            if marker and not opens_math(run):
                 found.append(Finding(number, marker, "crossref"))
-            opener = OPENERS_RE.match(line) or CROSSREF_MARKER_RE.match(line)
-            if opener:
-                items.append(len(opener.group().expandtabs(4)))
+            items += item_columns(line)
         run.append(line)
     return found
 

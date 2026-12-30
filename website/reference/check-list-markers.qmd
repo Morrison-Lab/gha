@@ -106,8 +106,11 @@ after a finished sentence, so read whether the writer meant a list there.
 - A list inside a blockquote is not read.
 - A marker inside an item of another lettered list, such as `(ii)` under `a)`,
   is not reported.
-- A cross-reference right after a table's last row,
-  or after a line of raw HTML or LaTeX such as `<div>`, is not reported.
+- A misread cross-reference is not reported on the line right after any of these:
+  - a table's last row, or a table caption that ends in a label;
+  - a line of raw HTML or LaTeX, such as `<div>`;
+  - a line block, or a heading underlined with `=` or `-`;
+  - text with an unpaired dollar sign, such as `$5`.
 - A citation key that opens a line, such as `(@smith2020)`,
   is misread in the same way but not reported,
   since it looks the same as the label of a numbered example.
@@ -153,7 +156,8 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Copy to .github/workflows/check-list-markers.yml in your repo.
 # Diff-scoped check: flags a wrapped line of a list item that opens with a
 # lettered or roman marker, such as "(C)", which Pandoc reads as the start of
-# a new list.
+# a new list, and a line that opens with a cross-reference such as
+# "(@sec-foo)", which Pandoc reads as the marker of a numbered example.
 # Fails by default.
 # It needs only contents: read, granted on the job.
 name: Check list markers

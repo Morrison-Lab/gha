@@ -152,7 +152,9 @@ def test_each_crossref_prefix_is_flagged(prefix):
     # Right after the item's own marker.
     ("- (@sec-foo) more", 1),
     ("- - (@sec-foo) more", 1),
-    ("- [ ] (@sec-foo) more", 1),
+    ("- [ ] task\n  (@sec-foo) more", 2),
+    ("- [ ] task\n\n  text\n  (@sec-foo) more", 4),
+    ("- - a\n\n  text\n  (@sec-foo) more", 4),
     ("b. (@sec-foo) more", 1),
     ("C.  (@sec-foo) more", 1),
     ("Term\n:   (@sec-foo) more", 2),
@@ -193,6 +195,7 @@ def test_a_long_row_of_markers_is_read_quickly():
 def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
     assert lines_found("- a\n  (@sec-foo) b\n  (@sec-bar) c") == [2, 3]
     assert lines_found("Text.\n\n@sec-foo. b\n(@sec-bar) c") == [3, 4]
+    assert lines_found("Text.\n\n@sec-foo.\n(@sec-bar) c") == [3, 4]
 
 
 @pytest.mark.parametrize("text", [
@@ -211,6 +214,11 @@ def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
     # Not a label Pandoc accepts.
     "- Some text\n  (@sec-foo--bar) and more",
     "- Some text\n  (@sec-foo.bar) and more",
+    # After a task's box, or indented far past the item's text.
+    "- [ ] (@sec-foo) more",
+    "1. [x] (@sec-foo) more",
+    "- [ ] task\n      (@sec-foo) more",
+    "1. item\n        (@sec-foo) more",
     # In an ordinary paragraph.
     "Some text\n(@sec-foo) more\n(@sec-bar) again",
     "Some text\n- foo\n(@sec-foo) more",
