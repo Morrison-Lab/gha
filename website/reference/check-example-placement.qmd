@@ -32,6 +32,15 @@ of following every definition and result with an example
   An example that cites another example passes,
   since it continues that one.
 
+`joint-example`
+: An example whose title joins the names of two definitions on the page,
+  such as "Frequency and relative frequency",
+  when it follows one of them
+  and either definition has no example of its own
+  ([ai-config#7774](https://github.com/Morrison-Lab/ai-config/issues/7774)).
+  Split it, so that a reader meets each term with its own example.
+  A comparison passes once each definition has an example of its own.
+
 `orphan-example`
 : An example that followed a definition or result at the merge base,
   under the same heading,

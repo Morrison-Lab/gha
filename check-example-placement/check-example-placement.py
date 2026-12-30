@@ -4,7 +4,7 @@
 Flag a definition or result with no example, and an example in the wrong place.
 
 The lab's notes follow each definition and each result with an example of it
-(Morrison-Lab/lds#279), right after what it illustrates. Five rules:
+(Morrison-Lab/lds#279), right after what it illustrates. Six rules:
 
 - ``missing-example``: a definition or result div (``#def-``, ``#thm-``,
   ``#lem-``, ``#cor-``, ``#prp-``) that no example (``#exm-``) or exercise
@@ -15,6 +15,10 @@ The lab's notes follow each definition and each result with an example of it
 - ``misplaced-example``: an example after a run of definitions that links to
   exactly one of them, and not to the last, so it belongs earlier
   (Morrison-Lab/lds#3972, gha#2500).
+- ``joint-example``: an example whose title joins the names of two definitions
+  on the page ("Frequency and relative frequency"), when it follows one of them
+  and either has no example of its own (Ezra on Morrison-Lab/sds#820,
+  Morrison-Lab/ai-config#7774). Each term gets its own example.
 - ``orphan-example``: an example that had a definition or result before it at
   the merge base and lost it, with no new link to say what it illustrates
   and no link to the definition or result it follows now (gha#2411, gha#3013). Moving a theorem to another page, or commenting out its include,
@@ -73,7 +77,7 @@ _spec.loader.exec_module(bdg)
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = False
 RULES = ("missing-example", "exercise-only-definition", "misplaced-example",
-         "orphan-example", "stray-example")
+         "joint-example", "orphan-example", "stray-example")
 WARN_ONLY = {"stray-example"}
 
 TARGETS = ("def", "thm", "lem", "cor", "prp")
@@ -85,6 +89,9 @@ DIV_RE = re.compile(r"^(\s*):{3,}[ \t]*(\{.*|[^\s:{}][^\s{}]*[ \t]*:*[ \t]*)?$")
 ID_RE = re.compile(r"#([A-Za-z][\w:.-]*)")
 CLASS_RE = re.compile(r"\.([A-Za-z][\w-]*)")
 HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s")
+TITLE_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*(?:\{[^{}]*\})?\s*$", re.M)
+# Names of definitions that a title also uses as plain words.
+CONNECTIVES = {"and", "or", "not"}
 BREAK_RE = re.compile(r"^\s*\{\{<\s*(?:slide|page)break\b.*>\}\}\s*$")
 # A line such as `---`, `***` or `* * *`. Pandoc reads it as a horizontal rule,
 # and in revealjs it starts a new slide.
@@ -108,6 +115,12 @@ class Block(NamedTuple):
     line: int
     allowed: bool
     inner: Tuple[str, ...] = ()  # the ids of the divs nested in it
+
+    @property
+    def title(self) -> str:
+        """The heading written inside the div, without its attributes."""
+        found = TITLE_RE.search(self.text)
+        return found.group(1) if found else ""
 
     @property
     def refs(self) -> List[Tuple[bool, str]]:
@@ -312,6 +325,56 @@ def misplaced_examples(blocks: List[Block]) -> Iterator[Finding]:
                 "examples (lds#3972).")
 
 
+def title_words(title: str) -> str:
+    """``title`` in lower case, one space apart, with commas as words and no parentheses.
+
+    Each word loses a plural ending, so that "frequencies" matches "frequency".
+    """
+    plain = re.sub(r"\([^)]*\)|\$[^$]*\$", " ", title.lower())
+    return " ".join(re.sub(r"s$", "", re.sub(r"ies$", "y", word))
+                    for word in re.findall(r"[\w'-]+|,", plain))
+
+
+def joined_names(title: str, names: Dict[str, str]) -> Set[str]:
+    """The ids of the definitions that ``title`` lists as "x and y" or "x, y, and z"."""
+    if not names:
+        return set()
+    any_name = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+    item = rf"(?:(?:an?|the) )?(?:{any_name})(?!\S)"
+    found = re.search(rf"(?<!\S){item}(?: , {item})*(?: ,)? and {item}", title_words(title))
+    if not found:
+        return set()
+    return {names[n] for n in re.findall(rf"(?<!\S)({any_name})(?!\S)", found.group())}
+
+
+def joint_examples(blocks: List[Block]) -> Iterator[Finding]:
+    """Examples whose title joins the names of two definitions that lack an example of their own."""
+    content = [b for b in blocks if b.kind != "support"]
+    names = {title_words(name): b.id for b in content if b.kind == "def"
+             for name in b.title.split(",")}
+    names = {name: ident for name, ident in names.items() if name and name not in CONNECTIVES}
+    runs: Dict[int, List[str]] = {}  # each example's index, with the definitions right before it
+    run: List[str] = []
+    for k, block in enumerate(content):
+        if block.kind == "def":
+            run = run + [block.id] if k and content[k - 1].kind == "def" else [block.id]
+        elif block.kind == "exm":
+            runs[k] = run
+        elif block.kind != "exr":
+            run = []
+    joined = {k: joined_names(content[k].title, names) for k in runs}
+    alone = {runs[k][-1] for k in runs if runs[k] and len(joined[k]) < 2}
+    for k, both in joined.items():
+        block = content[k]
+        if len(both) < 2 or block.allowed or not both & set(runs[k]) or both <= alone:
+            continue
+        listed = " and ".join(f"#{i}" for i in sorted(both))
+        yield Finding(
+            "joint-example", block.id, block.source, block.line,
+            f"#{block.id} illustrates {listed} together. Split it, so that each definition "
+            "has its own example right after it (ai-config#7774).")
+
+
 def stray_examples(blocks: List[Block]) -> Iterator[Finding]:
     """Examples that follow no definition or result in their section, or an exercise after it."""
     # The headings around the block, each with the last definition, result, or
@@ -414,6 +477,8 @@ def page_findings(pages: Dict[str, List[Block]], rules: Set[str]) -> List[Findin
             found.extend(exercise_only_definitions(blocks))
         if "misplaced-example" in rules:
             found.extend(misplaced_examples(blocks))
+        if "joint-example" in rules:
+            found.extend(joint_examples(blocks))
         if "stray-example" in rules:
             stray = list(stray_examples(blocks))
             found.extend(stray)

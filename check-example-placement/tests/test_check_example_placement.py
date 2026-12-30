@@ -329,6 +329,56 @@ def test_a_new_stray_example_warns_even_with_fail(repo):
     assert "::warning file=chapters/page.qmd" in out and "stray-example: #exm-new follows the exercise #exr-b" in out
 
 
+def titled(ident, title):
+    return div(ident, f"#### {title}\n\nText.") + "\n"
+
+
+@pytest.mark.parametrize("title", [
+    "Frequency and relative frequency",
+    "Numerical example: frequency and relative frequency of three rolls",
+    "A frequency, and the relative frequency",
+    "Frequencies and relative frequencies",
+])
+def test_one_example_for_two_definitions_is_joint(tmp_path, title):
+    page = titled("def-a", "Frequency") + titled("def-b", "Relative frequency (proportion)")
+    assert scan(tmp_path, page + titled("exm-a", title)) == [("joint-example", "exm-a")]
+    assert scan(tmp_path, page + ALLOW + "\n" + titled("exm-a", title)) == []
+
+
+@pytest.mark.parametrize("title", [
+    "The frequency of one roll",
+    "Relative frequency",
+    "Frequency as a relative frequency",
+    "Frequency and time",
+])
+def test_a_title_that_joins_no_two_definitions_passes(tmp_path, title):
+    page = titled("def-a", "Frequency") + titled("def-b", "Relative frequency")
+    assert scan(tmp_path, page + titled("exm-a", title)) == []
+
+
+def test_a_list_of_three_definitions_is_joint(tmp_path):
+    page = titled("def-a", "Walk") + titled("def-b", "Trail") + titled("def-c", "Path")
+    assert scan(tmp_path, page + titled("exm-a", "Walks, trails and paths")) == [("joint-example", "exm-a")]
+
+
+def test_a_comparison_after_each_definition_has_its_own_example_passes(tmp_path):
+    page = (titled("def-a", "Walk") + titled("exm-a", "A walk of three edges")
+            + titled("def-b", "Trail") + titled("exm-b", "A trail of three edges"))
+    assert scan(tmp_path, page + titled("exm-c", "A walk and a trail")) == []
+
+
+def test_an_example_of_a_third_definition_is_not_joint(tmp_path):
+    page = (titled("def-a", "Precision") + titled("exm-a", "Seven of ten")
+            + titled("def-b", "Recall") + titled("exr-b", "Find it") + titled("def-c", "Macro-averaging"))
+    found = scan(tmp_path, page + titled("exm-c", "Macro-averaged precision and recall"))
+    assert ("joint-example", "exm-c") not in found
+
+
+def test_a_definition_of_and_is_not_a_name_in_a_title(tmp_path):
+    page = titled("def-and", "And") + titled("exm-and", "One pair") + titled("def-a", "Proposition")
+    assert scan(tmp_path, page + titled("exm-a", "Propositions, and a sentence that is none")) == []
+
+
 def test_an_example_that_one_page_places_is_not_stray(tmp_path):
     (tmp_path / "_exm.qmd").write_text(div("exm-a"))
     include = "\n{{< include _exm.qmd >}}\n"

@@ -360,6 +360,33 @@ def test_these_and_titles_pass(tmp_path, body):
     assert [k for k, _ in kinds(tmp_path, body) if k == "joined-remark"] == []
 
 
+@pytest.mark.parametrize("opening, title", [
+    ("::: {#exm-x}", "Numerical example: order statistics"),
+    ("::: {#exm-x}", "Example: CHD risk"),
+    ("::: {#exm-x}", "Numerical example"),
+    ("::: {#exm-x}", "A worked example"),
+    ("::: {#exm-x}", "Numerical examples of supremum"),
+    ("::: {#exm-x}", "Example 2: two dice"),
+    ("::: {#exr-x}", "Exercise: two dice"),
+])
+def test_a_title_that_repeats_the_label_is_flagged(tmp_path, opening, title):
+    assert kinds(tmp_path, f"{opening}\n#### {title}\n\nText.\n:::\n") == [("type-prefix", 6)]
+
+
+@pytest.mark.parametrize("body", [
+    "::: {#exm-x}\n#### Order statistics of five ages\n:::\n",
+    "::: {#exm-x}\n#### Exemplary dice\n:::\n",
+    # An exercise may ask for examples.
+    "::: {#exr-x}\n#### Examples of binary variables\n:::\n",
+    "::: {#exr-x}\n#### Exercise and blood pressure\n:::\n",
+    # A section heading renders no label of its own.
+    "## Example: credit default\n",
+    "::: {#exm-x}\n#### A toy example <!-- check-heading-titles: allow -->\n:::\n",
+])
+def test_these_example_titles_pass(tmp_path, body):
+    assert [k for k, _ in kinds(tmp_path, body) if k == "type-prefix"] == []
+
+
 def test_only_an_added_remark_title_is_reported(tmp_path, monkeypatch):
     init_repo(tmp_path, "::: {#rem-x}\n#### Old, and kept\n:::\n\nText.\n")
     page = tmp_path / "page.qmd"

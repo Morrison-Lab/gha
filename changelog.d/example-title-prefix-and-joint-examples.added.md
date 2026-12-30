@@ -1,0 +1,2 @@
+- `check-heading-titles`: an example's title that opens with "Example" or "Numerical example", and an exercise's that opens with "Exercise:", is reported, since the div already renders that label (Morrison-Lab/ai-config#7774).
+- `check-example-placement`: the new rule `joint-example` reports one example whose title joins the names of two definitions, when either has no example of its own (Morrison-Lab/ai-config#7774).

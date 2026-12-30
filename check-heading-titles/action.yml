@@ -7,7 +7,9 @@ description: >-
   Also flags a theorem-type div's title that breaks the PDF build (gha#1997),
   and a link in the title of a theorem-type div, data div, proof or callout (Ezra, 2026-12-23).
   The title of a fenced div or callout (a heading inside it, or its title
-  attribute) is checked too. Code fences and comments are not counted.
+  attribute) is checked too. An example's title may not repeat the label that
+  the div renders, as in "Numerical example: ..." (ai-config#7774).
+  Code fences and comments are not counted.
   Lists each title that holds the word "and" in the job summary and the log,
   without failing (psw#803).
   Fails by default.

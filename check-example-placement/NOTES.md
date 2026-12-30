@@ -2,11 +2,13 @@
 
 ## Design
 
-- `check-example-placement/` (Python, stdlib only, gha#2500, partly moved from Morrison-Lab/lds, lds#279) keeps definitions, results, and examples together with five rules.
+- `check-example-placement/` (Python, stdlib only, gha#2500, partly moved from Morrison-Lab/lds, lds#279) keeps definitions, results, and examples together with six rules.
   `missing-example` flags a definition or result div with no `#exm-` or `#exr-` after it.
   `exercise-only-definition` flags a definition that an `#exr-` follows but no `#exm-` (lds#3446).
   A definition that had neither at the merge base is not reported when a change adds only the exercise.
   `misplaced-example` flags an example after a run of definitions that links only to an earlier one (lds#3972).
+  `joint-example` flags an example whose title joins the names of two definitions on the page, when it follows one of them and either has no example of its own (ai-config#7774).
+  It reads titles only, so an example that covers two definitions under another title is left to the reviewer.
   `orphan-example` flags an example whose definition or result moved away (gha#2411).
   `stray-example` flags a new example with no link whose section has no definition or result before it, or an exercise after the last one (gha#2153).
   It warns even with `fail: true`, because what an example illustrates needs judgment.
