@@ -649,8 +649,8 @@ jobs:
             also describe an older commit.
           - For each finding of yours that an answer speaks to, open the code it
             is about and check the answer's evidence. Leave the finding out only
-            when the evidence shows that it is wrong, or that it is fixed in the
-            current code. True evidence that does not settle the finding is no
+            when the evidence shows that the finding is wrong, or is fixed in
+            the current code. True evidence that does not settle the finding is no
             reason to leave it out. You cannot repeat a test run, so accept one
             only when the answer says what was run and what came out, the
             result contradicts your finding, and it fits the code you read.
