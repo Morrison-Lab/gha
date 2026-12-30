@@ -33,12 +33,17 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 BUNDLE_DIR = Path(__file__).resolve().parent / "bundles"
 # Every bundle brings these in, and they only update copies a repository already has.
 UPDATE_ONLY = ("quarto-extensions", "site-includes")
+
+# Whether the site has a file or folder at a path. start_stale_syncs.py plans the
+# same copies with no checkout, so it answers from a list of the site's files.
+Exists = Callable[[str], bool]
 
 
 class Source(NamedTuple):
@@ -54,6 +59,10 @@ class Source(NamedTuple):
 def stop(message: str) -> None:
     """End the run on an input that cannot be read as one plan."""
     sys.exit(f"::error::{message}")
+
+
+def on_disk(path: str) -> bool:
+    return Path(path).exists()
 
 
 def lines(value: str) -> list[str]:
@@ -97,7 +106,7 @@ def refuse_unsafe(dest: str) -> None:
         stop(f"A bundle may not write to '{dest}'.")
 
 
-def plan_files(env: dict[str, str], bundle_dir: Path) -> Plan:
+def plan_files(env: dict[str, str], bundle_dir: Path, exists: Exists = on_disk) -> Plan:
     """Every file and folder to copy with its destination, and the inputs that match nothing."""
     repo = env.get("SOURCE_REPO", "")
     bundles, pairs = lines(env.get("BUNDLES", "")), lines(env.get("DEST_FILES", ""))
@@ -120,10 +129,10 @@ def plan_files(env: dict[str, str], bundle_dir: Path) -> Plan:
     listed_sources = {source for source, _ in rows}
     problems = [f"skip-files names {text}, which no bundle here lists." for source, text in skips.items() if source not in listed_sources]
     rows = [row for row in rows if row[0] not in skips]
-    # main() leaves out an absent folder, which it has to look into anyway.
+    # with_folders() leaves out an absent folder, which it has to look into anyway.
     files = {
         source: dest for source, dest in rows
-        if not source.path.endswith("/") and (source not in optional or Path(dest).is_file())
+        if not source.path.endswith("/") and (source not in optional or exists(dest))
     }
     folders = [(source, dest) for source, dest in rows if source.path.endswith("/")]
 
@@ -165,16 +174,27 @@ def read_modes(repo: str, ref: str) -> dict[str, str]:
     return {entry["path"]: entry["mode"] for entry in tree["tree"] if entry["type"] == "blob"}
 
 
-def folder_files(folder: Source, dest: str, tree: dict[str, str]) -> list[tuple[Source, str]]:
+def folder_files(folder: Source, dest: str, tree: dict[str, str], exists: Exists) -> list[tuple[Source, str]]:
     """The files of one extension that this repository should hold.
 
     A copy with an `_extension.yml` is a whole extension and gets every file.
     A copy without one was picked file by file, so only the files it has are updated.
     """
-    here = Path(dest)
-    whole = (here / "_extension.yml").is_file()
+    whole = exists(f"{dest}_extension.yml")
     names = [path.removeprefix(folder.path) for path in tree if path.startswith(folder.path)]
-    return [(Source(folder.repo, folder.path + name), dest + name) for name in names if whole or (here / name).is_file()]
+    return [(Source(folder.repo, folder.path + name), dest + name) for name in names if whole or exists(dest + name)]
+
+
+def with_folders(plan: Plan, trees: dict[str, dict[str, str]], exists: Exists) -> list[tuple[Source, str]]:
+    """Every file to copy: the plan's own, and those of each folder the site has."""
+    copies = list(plan.files.items())
+    for folder, dest in plan.folders:
+        if not exists(dest):
+            continue
+        # A file the caller placed there itself keeps the caller's source.
+        taken = {placed for _, placed in copies}
+        copies += [(source, placed) for source, placed in folder_files(folder, dest, trees[folder.repo], exists) if placed not in taken]
+    return copies
 
 
 def remove_dropped(folder: Source, dest: str, tree: dict[str, str], previous: dict[str, dict[str, str]]) -> list[str]:
@@ -218,17 +238,18 @@ def old_records(manifest: Path) -> dict[str, dict[str, str]]:
 
 def main() -> None:
     env = dict(os.environ)
-    files, folders, problems = plan_files(env, BUNDLE_DIR)
+    plan = plan_files(env, BUNDLE_DIR)
+    problems = plan.problems
     own_repo, own_ref = env.get("SOURCE_REPO", ""), env.get("SOURCE_REF") or "main"
     manifest = env.get("MANIFEST_PATH", "")
     previous = old_records(Path(manifest)) if manifest else {}
 
     # Most repositories have only some of the extensions; the others cost no request.
-    folders = [(folder, dest) for folder, dest in folders if Path(dest).is_dir()]
-    refs = {source.repo: own_ref if source.repo == own_repo else "main" for source in [*files, *(folder for folder, _ in folders)]}
+    folders = [(folder, dest) for folder, dest in plan.folders if Path(dest).is_dir()]
+    refs = {source.repo: own_ref if source.repo == own_repo else "main" for source in [*plan.files, *(folder for folder, _ in folders)]}
     modes = {repo: read_modes(repo, ref) for repo, ref in refs.items()}
 
-    copies, records, written = list(files.items()), [], []
+    copies, records, written = with_folders(plan, modes, on_disk), [], []
     for folder, dest in folders:
         tree = modes[folder.repo]
         if not any(path.startswith(folder.path) for path in tree):
@@ -236,9 +257,6 @@ def main() -> None:
             problems.append(f"{folder.repo} has no folder {folder.path} on {refs[folder.repo]}, so {dest} was not updated.")
             records += [record for path, record in previous.items() if path.startswith(dest)]
             continue
-        # A file the caller placed there itself keeps the caller's source.
-        taken = {placed for _, placed in copies}
-        copies += [(source, placed) for source, placed in folder_files(folder, dest, tree) if placed not in taken]
         written += remove_dropped(folder, dest, tree, previous)
     repos = list(dict.fromkeys(source.repo for source, _ in copies))
 

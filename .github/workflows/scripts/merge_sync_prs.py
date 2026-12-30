@@ -80,7 +80,9 @@ def request(url: str, token: str, method: str = "GET", body: dict | None = None)
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
     )
     with urllib.request.urlopen(call, timeout=30) as response:  # noqa: S310
-        return json.load(response)
+        text = response.read()
+    # GitHub answers some writes, such as starting a workflow, with no text.
+    return json.loads(text) if text else None
 
 
 def read(url: str, token: str, waits: Iterator[int]) -> object:

@@ -279,3 +279,9 @@ def test_a_label_added_after_the_list_was_read_keeps_it_out_of_the_issue(run, mo
     monkeypatch.setattr(msp, "request", label_nine_late)
     _, merges, issue_calls = run()
     assert len(merges) == 1 and issue_calls == []
+
+
+@pytest.mark.parametrize("answer, value", [(b"", None), (b'{"merged": true}', {"merged": True})])
+def test_a_request_may_get_an_empty_answer(monkeypatch, answer, value):
+    monkeypatch.setattr(msp.urllib.request, "urlopen", lambda call, timeout: BytesIO(answer))
+    assert msp.request("https://api.github.com/x", "t", "POST", {}) == value
