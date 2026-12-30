@@ -96,6 +96,13 @@ function classifyBoundary(line) {
   return 'prose';
 }
 
+// The index of the first line after a YAML front matter block, whose lists are
+// YAML and not Markdown (gha#3266), or 0 when the file has no closed block.
+function bodyStart(lines) {
+  if (!/^---\s*$/.test(lines[0])) return 0;
+  return lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)\s*$/.test(line)) + 1;
+}
+
 function findListItemSplices(path, addedLinesSet) {
   const lines = readFileSync(path, 'utf8').split('\n');
   const findings = [];
@@ -105,7 +112,7 @@ function findListItemSplices(path, addedLinesSet) {
   let prevLine = null;
   let prevLineNo = 0;
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = bodyStart(lines); i < lines.length; i++) {
     const lineNo = i + 1;
     const line = lines[i];
     const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);

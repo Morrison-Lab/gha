@@ -43,6 +43,29 @@ reference to \`data-raw/precompute-true-effects-chunk.R\` (#429).
   assert.match(stdout, /Found 1 list-item merge splice/);
   assert.match(stdout, /splice\.md,line=7/);
 
+  // YAML front matter is not Markdown (gha#3266), but the body after it is read,
+  // and an opening `---` that nothing closes is a thematic break.
+  const runOn = (name, content) => {
+    const file = join(testDir, name);
+    writeFileSync(file, content);
+    try {
+      return execFileSync('node', [scriptPath], {
+        env: { ...process.env, MARKDOWNLINT_GLOBS: file, LIST_ITEM_SPLICE_BASE_REF: 'all' },
+        encoding: 'utf8',
+      });
+    } catch (err) {
+      return err.stdout || String(err);
+    }
+  };
+  const frontMatter = '---\nname: aa\nallowed-tools:\n  - Bash\n  - Read\n---\n';
+  const splice = '\nA paragraph.\n- A merged item.\n';
+  assert.match(runOn('front_matter.md', `${frontMatter}\nText.\n`), /No list-item merge splices found/);
+  assert.match(runOn('front_matter_dots.md', '---\ntags:\n  - a\n...\n\nText.\n'), /No list-item merge splices found/);
+  const afterFrontMatter = runOn('front_matter_splice.md', frontMatter + splice);
+  assert.match(afterFrontMatter, /Found 1 list-item merge splice/);
+  assert.match(afterFrontMatter, /front_matter_splice\.md,line=9/);
+  assert.match(runOn('unclosed.md', `---\n${splice}`), /Found 1 list-item merge splice/);
+
   // Positive control 2: single-line paragraph splice
   const singleLineSpliceFile = join(testDir, 'single_line_splice.md');
   const singleLineSpliceContent = `# Single Line Splice

@@ -17,6 +17,8 @@ tight wrapped continuations and indented paragraphs of loose list items are reco
 so the subsequent list item is admitted without requiring an artificial intervening blank line.
 Thematic break detection requires matching characters and admits spaced delimiters
 (such as `* * *` and `- - -`) per CommonMark.
+It reads a file from the line after its YAML front matter, since a list there is not Markdown (gha#3266).
+
 The check is diff-scoped via `LIST_ITEM_SPLICE_BASE_REF` on PRs (set to `all`
 for a full scan, or skipped with a warning when empty).
 Negative controls in `test_list_item_splices.mjs` verify that ordinary wrapped lists
