@@ -1807,6 +1807,10 @@ A definition that an exercise follows, but no example. An exercise asks the read
 <dd>
 An example after a run of definitions that links to exactly one of them, and not to the last. It belongs directly after the definition it links to. An example that cites another example passes, since it continues that one.
 </dd>
+<dt><code>joint-example</code></dt>
+<dd>
+An example whose title joins the names of two definitions on the page, such as “Frequency and relative frequency”, when it follows one of them and either definition has no example of its own (<a href="https://github.com/Morrison-Lab/ai-config/issues/7774">ai-config#7774</a>). Split it, so that a reader meets each term with its own example. A comparison passes once each definition has an example of its own.
+</dd>
 <dt><code>orphan-example</code></dt>
 <dd>
 An example that followed a definition or result at the merge base, under the same heading, and that no longer has it anywhere before it on the page. Moving a theorem to another page, or commenting out its include, leaves its examples in that state (<a href="https://github.com/Morrison-Lab/gha/issues/2411">gha#2411</a>). An example passes when the change adds a link to a definition or result, when it already links to the one that moved and that link still leads somewhere, when it links to the one it follows now (<a href="https://github.com/Morrison-Lab/gha/issues/3013">gha#3013</a>), or when a definition or result with a new id took its place.
