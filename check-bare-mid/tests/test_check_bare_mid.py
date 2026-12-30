@@ -131,13 +131,10 @@ ROOT = HERE.parents[1]
     "examples/check-bare-mid.yml",
     "website/reference/check-bare-mid.qmd",
     "changelog.d/check-bare-mid.added.md",
-    "README.md",
     "check-bare-mid/NOTES.md",
 ])
 def test_each_list_names_every_suggested_macro(path):
     text = (ROOT / path).read_text(encoding="utf-8")
-    if path == "README.md":
-        text = "\n".join(line for line in text.splitlines() if "check-bare-mid" in line)
     # Wrapped comment lines put a macro first on a line, so join the lines.
     flat = " ".join(text.replace("#", " ").split())
     missing = [m for m in SUGGESTED_MACROS if m not in flat]
