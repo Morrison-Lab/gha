@@ -618,37 +618,34 @@ def removed_comments(diff: str) -> Set[str]:
     return {comment for text in deleted for comment in lhs_comments(text)}
 
 
-def shown_in(body: str) -> str:
-    """``body`` without its HTML comments, which GitHub hides.
+def mentions_exemption(body: str) -> bool:
+    """True when ``body`` names ``def-lhs-ok`` other than as the comment itself.
 
-    A comment quoted in a code span is shown, so it stays.
+    GitHub hides a pasted comment, so ``<!-- def-lhs-ok`` never counts, quoted or
+    not. One accepted form needs no reading of the body's Markdown.
     """
-    out: List[str] = []
-    in_comment = False
-    for raw in body.splitlines():
-        text, in_comment = mdmask.strip_comments(raw, in_comment)
-        out.append(text)
-    return "\n".join(out)
+    return "def-lhs-ok" in LHS_ALLOW_RE.sub("", body).lower()
 
 
 def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
                      removed: Container[str] = ()) -> List[Finding]:
-    """New ``def-lhs-ok`` comments, when ``body`` does not show that word.
+    """New ``def-lhs-ok`` comments, when ``body`` does not name one.
 
     A comment on a touched line is new unless it is in ``removed``, the comments
     that the diff takes off other lines, since an edit beside one, or a move, adds
-    no exemption. GitHub hides an HTML comment in ``body``, so none counts.
+    no exemption.
     """
-    if not body.strip() or "def-lhs-ok" in shown_in(body).lower():
+    if not body.strip() or mentions_exemption(body):
         return []
-    in_div = {n for d in find_divs(lines) for n in range(d.start, d.end + 1)}
+    in_div = {n for d in find_divs(lines) for n in range(d.start + 1, d.start + 1 + len(d.body))}
     in_row = {n for n, text in enumerate(visible_lines(lines)) if "|" in text}
     return [Finding(
         path, n + 1,
         "This pull request adds a def-lhs-ok exemption that its description does not "
         "mention, so only a reader of the source sees that a definition has no symbol. "
         "Write the symbol, or name the exemption and its reason in the description, "
-        "as in \"def-lhs-ok on #def-term: the display is an example\".")
+        "without the comment marks, as in \"def-lhs-ok on #def-term: the display is "
+        "an example\".")
         for n in sorted(in_div | in_row)
         if n + 1 in touched and any(c not in removed for c in lhs_comments(lines[n]))]
 

@@ -558,14 +558,14 @@ def test_only_an_added_exemption_needs_a_mention(repo, monkeypatch, capsys):
     assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="x")[0] == 0
 
 
-def test_a_hidden_mention_does_not_count(repo, monkeypatch, capsys):
+def test_the_comment_itself_is_no_mention(repo, monkeypatch, capsys):
     (repo / "b.qmd").write_text(div(EXEMPT))
     git(repo, "add", ".")
-    for body in ("Adds a term. <!-- def-lhs-ok: an example -->", "Adds a term.\n<!-- def-lhs-ok\n"):
+    for body in ("Adds a term. <!-- def-lhs-ok: an example -->", "Adds `<!--def-lhs-ok: x -->`."):
         got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY=body)
         assert got == 1, body
     got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD",
-                      DE_PR_BODY="Adds `<!-- def-lhs-ok: an example -->` to #def-a.")
+                      DE_PR_BODY="Adds `<!-- def-lhs-ok: x -->`.\n`def-lhs-ok` on #def-a: x.")
     assert got == 0
 
 
@@ -585,7 +585,8 @@ def test_an_edit_beside_an_exemption_adds_none(repo, monkeypatch, capsys):
 def test_the_mention_rule_reads_divs_and_table_rows_only():
     comment = "<!-- def-lhs-ok: x -->"
     row = table(r"$a - b$").replace("text |", f"text {comment} |")
-    for text, count in [(row, 1), (comment, 0), ("```\n" + row + "```\n", 0)]:
+    for text, count in [(row, 1), (comment, 0), ("```\n" + row + "```\n", 0),
+                        (div(comment), 1), (div("x").replace("\n", comment + "\n", 1), 0)]:
         lines = text.split("\n")
         found = de.check_unreported("p.qmd", lines, set(range(1, len(lines) + 1)), "body")
         assert len(found) == count, text

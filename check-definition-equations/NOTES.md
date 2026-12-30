@@ -17,6 +17,8 @@
   They are two equations rather than a chain, but a definition shows one equation, so the finding stands.
 - The rule on unreported `def-lhs-ok` comments (gha#3252) looks for that word alone in the pull request's description,
   since no pattern can judge the reason.
+  A pasted `<!-- def-lhs-ok` never counts, even in a code block that GitHub shows,
+  because one accepted form needs no reading of the description's Markdown.
   It follows `fail` rather than a level of its own, because one line in the description clears it.
   It reads a definition div and any line with a `|`, which covers each table row without finding the table first.
   It compares comments, not lines, with what the diff removed, so an edit beside an exemption is not a new one.
