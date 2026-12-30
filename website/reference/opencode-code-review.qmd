@@ -132,8 +132,8 @@ The last line of the review links every answer the reviewer could read.
 The workflow writes that line, not the model.
 It also says so when the "Dropped findings" heading is missing.
 
-The setting is off by default because it has a cost:
-most answers come from the author of the change,
+The setting is off by default because it lets the author of a change sway its review:
+most answers come from the author,
 and a confident but wrong answer can talk the reviewer out of a true finding.
 The reviewer has no shell, so it takes the result of a test run on trust.
 

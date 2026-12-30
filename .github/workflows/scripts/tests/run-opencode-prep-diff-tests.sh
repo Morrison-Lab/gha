@@ -419,15 +419,18 @@ if grep -q 'Dropped findings' "$prompt"; then fail_answers "the prompt speaks of
 rm -f "$prompt"
 # The wiring around the steps: off unless asked for, and passed on when it is.
 block() { awk -v start="$1" 'index($0, start) == 1 { on = 1; print; next } on && /^      (- name:|[a-z])/ { exit } on' "$workflow"; }
+# has_line BLOCK LINE. Not `block | grep -q`: grep stops at the match, and
+# pipefail then fails on the writer's SIGPIPE, now and then.
+has_line() { grep -qxF "$2" <<< "$(block "$1")"; }
 [[ "$(block '      show-answers:' | sed -n 's/^        default: //p')" == false ]] \
   || fail_answers "show-answers is not off by default"
-block '      - name: Capture answers to earlier findings' | grep -qxF '          inputs.show-answers &&' \
+has_line '      - name: Capture answers to earlier findings' '          inputs.show-answers &&' \
   || fail_answers "the step runs without show-answers"
-block '      - name: Compose prompt file' |
-  grep -qxF '          ANSWERS_FILE: ${{ steps.prep-answers.outputs.answers-file }}' \
+has_line '      - name: Compose prompt file' \
+  '          ANSWERS_FILE: ${{ steps.prep-answers.outputs.answers-file }}' \
   || fail_answers "the prompt step is not given the answers"
-block '      - name: Classify and report OpenCode review result' |
-  grep -qxF '          answer-links-file: ${{ steps.prep-answers.outputs.links-file }}' \
+has_line '      - name: Classify and report OpenCode review result' \
+  '          answer-links-file: ${{ steps.prep-answers.outputs.links-file }}' \
   || fail_answers "the report step is not given the links"
 echo "pass [answers]"
 
