@@ -454,7 +454,9 @@ def _holds_pairs(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
     return all(_in_one_script(math, m, *pair) for pair in exp.paired)
 
 
-# What may stand between a match and the end of its script: braces and spacing.
+# What may stand between a match and the end of its script: braces, blanks, and the
+# one-character spacing commands.  Anything else there, a \quad or a comment too,
+# drops the suggestion, since a missed one costs less than a wrong one.
 SCRIPT_TAIL_RE = re.compile(r"(?:[\s}~]|\\[,;:! ])*")
 
 
