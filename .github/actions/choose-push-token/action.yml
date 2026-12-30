@@ -1,0 +1,30 @@
+name: Choose the push token
+description: >-
+  Decides whether a sync pushes with the caller's WORKFLOW_TOKEN or with the
+  built-in token. Falls back when WORKFLOW_TOKEN is missing, expired, or
+  without access to this repository, and fails when the token is only over
+  GitHub's request limit (gha#3272).
+  A composite action, because a reusable workflow runs without this
+  repository's scripts on disk.
+
+inputs:
+  workflow-token:
+    description: The WORKFLOW_TOKEN secret, or empty when the caller has none.
+    required: false
+    default: ''
+
+outputs:
+  use-workflow-token:
+    description: '`true` when WORKFLOW_TOKEN can read this repository.'
+    value: ${{ steps.choose.outputs.use-workflow-token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Ask GitHub about the token
+      id: choose
+      shell: bash
+      env:
+        WORKFLOW_TOKEN: ${{ inputs.workflow-token }}
+        REPO: ${{ github.repository }}
+      run: bash "$GITHUB_ACTION_PATH/../../workflows/scripts/choose-push-token.sh"

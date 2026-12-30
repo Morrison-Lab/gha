@@ -36,7 +36,8 @@
   `open-sync-pr` composite (`sync-upstream` merges an upstream repo's branch
   into a fork via `git merge --squash` -- which stays out of a `MERGE_HEAD`
   state so `open-sync-pr`'s `git switch -C` works -- then lets `open-sync-pr`
-  commit the merge and open the PR);
+  commit the merge and open the PR;
+  both syncs pick their token with `choose-push-token`, [notes](../../.github/actions/choose-push-token/NOTES.md));
   `request-dependabot-review.yml` similarly calls the internal
   `build-reviewer-args` composite ([notes](../../.github/actions/build-reviewer-args/NOTES.md)) for its reviewer-list
   split/trim logic; `slide-major-tag.yml` runs on dispatch, after a
