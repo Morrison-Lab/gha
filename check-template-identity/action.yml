@@ -21,7 +21,13 @@ inputs:
   files:
     description: >-
       Space-separated git pathspecs of the tracked files to read.
-    default: '_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd'
+    default: '_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd man/*.Rd'
+  prose-files:
+    description: >-
+      Space-separated git pathspecs of the tracked files to read for the
+      listed strings only, because they may credit the template by its
+      address. Empty reads none.
+    default: 'CLAUDE.md AGENTS.md .github/copilot-instructions.md'
   strings:
     description: >-
       Newline-separated extra literals a derived repository must not keep,
@@ -46,6 +52,7 @@ runs:
         CTI_TEMPLATE: ${{ inputs.template }}
         CTI_REPOSITORY: ${{ inputs.repository }}
         CTI_FILES: ${{ inputs.files }}
+        CTI_PROSE_FILES: ${{ inputs.prose-files }}
         CTI_STRINGS: ${{ inputs.strings }}
         CTI_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-template-identity.py"

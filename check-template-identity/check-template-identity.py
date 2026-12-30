@@ -28,6 +28,10 @@ repository keeps both: GitHub redirects the old repository URL, but not the
 old Pages URL, so the sitemap lists pages that no longer exist. A custom
 domain, and a user or organization site with no path, are not compared.
 
+The files in ``prose-files``, such as CLAUDE.md, are read for the ``strings``
+literals only. Those files may credit the template by its address, but a
+derived repository's instructions must not still describe the template.
+
 In the template itself (``repository`` equals ``template``) there is nothing
 to check, and the script says so and exits 0. Elsewhere it stops with an
 error when no tracked file matches ``files``, whatever ``fail`` says, so a
@@ -37,6 +41,7 @@ Configuration (environment variables, set by the composite action):
   CTI_TEMPLATE     owner/name of the template repository (required).
   CTI_REPOSITORY   owner/name of this repository (default: GITHUB_REPOSITORY).
   CTI_FILES        Space-separated git pathspecs of the files to read.
+  CTI_PROSE_FILES  Space-separated git pathspecs of the files to read for CTI_STRINGS only.
   CTI_STRINGS      Newline-separated extra literals a derived repository must not keep.
   CTI_FAIL         "false" => warn only; default "true".
 """
@@ -50,7 +55,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 
-DEFAULT_FILES = "_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd"
+DEFAULT_FILES = ("_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd "
+                 "man/*.Rd")
+DEFAULT_PROSE_FILES = "CLAUDE.md AGENTS.md .github/copilot-instructions.md"
 _REPO_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
 _ALLOW_RE = re.compile(r"check-template-identity:\s*allow:\s*\S")
 # The value may follow a YAML anchor (`site-url: &site-url https://...`) or a quote.
@@ -172,6 +179,7 @@ def main() -> int:
               % repository)
         return 0
     globs = os.environ.get("CTI_FILES", "").split() or DEFAULT_FILES.split()
+    prose_globs = os.environ.get("CTI_PROSE_FILES", DEFAULT_PROSE_FILES).split()
     extra = [s.strip() for s in os.environ.get("CTI_STRINGS", "").splitlines() if s.strip()]
     fail = diffscope.env_flag("CTI_FAIL", True)
     paths = tracked_files(globs)
@@ -180,12 +188,16 @@ def main() -> int:
               "the check read nothing" % " ".join(globs))
         return 2
     findings = scan(paths, forbidden_strings(template, extra), repository)
+    # `git ls-files --` with no pathspec lists every file, so skip an empty list.
+    prose = tracked_files(prose_globs) if prose_globs and extra else []
+    prose = [path for path in prose if path not in paths]
+    findings += scan(prose, [text.lower() for text in extra])
     level = "error" if fail else "warning"
     for f in findings:
         print("::%s file=%s,line=%d,title=Template identity::%s"
               % (level, diffscope.escape_property(f.path), f.line, message(f)))
     print("check-template-identity: examined %d file(s), %d finding(s)"
-          % (len(paths), len(findings)))
+          % (len(paths) + len(prose), len(findings)))
     return 1 if findings and fail else 0
 
 
