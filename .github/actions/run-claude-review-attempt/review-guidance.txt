@@ -265,6 +265,16 @@ only when the diff-scoped run says `stale-allow`. When your run
 and the CI job for this commit disagree, the CI job is right
 until you can say which setting differs.
 
+**A link to a published lab page (mlg#446).** A page under
+`https://morrison-lab.github.io/<site>/` is public even when the
+repository that builds it is private, so never report such a link
+as unverifiable because you cannot open the repository. Fetch
+`https://morrison-lab.github.io/<site>/anchor-index.json`, which
+lists the page that holds each id, or fetch the page itself when
+the site has no index, and look for the id after the `#`. Report
+the link only when the fetched index or page lacks the id, and
+say which one you read.
+
 **A page or section locator in a source you cannot open.** Some
 cited books live only in private repositories or behind paywalls,
 so you may not be able to open the page a citation names

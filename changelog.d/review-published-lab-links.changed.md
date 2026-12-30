@@ -1,0 +1,1 @@
+- `claude-code-review`: the reviewer checks a link to a published lab page on the site itself, instead of calling it unverifiable when the repository is private (mlg#446).
