@@ -1,6 +1,8 @@
 """Tests for run-content-checks.py (gha#1848)."""
 
 import importlib.util
+import io
+import json
 import os
 import re
 import subprocess
@@ -460,6 +462,30 @@ def test_main_reads_pr_labels_as_json(tmp_path, monkeypatch):
     rcc.main(["--config", str(tmp_path / "none.yml"), "--list",
               "--input", 'pr-labels=["docs", "[WIP]", "size-exempt"]'])
     assert seen == [["docs", "[WIP]", "size-exempt"]]
+
+
+@pytest.mark.parametrize("payload, current, exempt", [
+    ("[]", ["mixed-ok"], "true"),  # added after the event
+    ('["mixed-ok"]', [], "false"),  # removed after the event
+])
+def test_main_reads_the_labels_as_they_are_now(tmp_path, monkeypatch, payload, current, exempt):
+    """A re-run repeats the event's old labels (gha#3267)."""
+    seen = []
+    checks = exemptable_checks(tmp_path, "check-pr-concerns")
+    monkeypatch.setattr(rcc, "discover", lambda: checks)
+    monkeypatch.setattr(rcc, "run_all", lambda runs: seen.extend(runs) or [])
+    event = tmp_path / "event.json"
+    event.write_text('{"pull_request": {"number": 7}}')
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "o/r")
+    monkeypatch.setenv("PR_BODY_TOKEN", "job-token")
+    reply = json.dumps({"labels": [{"name": name} for name in current]}).encode()
+    monkeypatch.setattr(rcc.prbody.urllib.request, "urlopen",
+                        lambda *a, **k: io.BytesIO(reply))
+    assert rcc.main(["--config", str(tmp_path / "none.yml"),
+                     "--input", f"pr-labels={payload}"]) == 0
+    [(check, values)] = seen
+    assert check.environment(values)["XX_EXEMPT"] == exempt
 
 
 def test_parse_labels_reads_a_json_array_whole():
