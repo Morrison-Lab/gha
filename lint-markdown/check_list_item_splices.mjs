@@ -96,6 +96,14 @@ function classifyBoundary(line) {
   return 'prose';
 }
 
+// The index of the first line after a YAML front matter block, or 0 for a file
+// with none. A list under a key there is YAML, not a list glued to a paragraph.
+function bodyStart(lines) {
+  if (!/^---\s*$/.test(lines[0])) return 0;
+  const end = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)\s*$/.test(line));
+  return end + 1; // 0 when the block never closes
+}
+
 function findListItemSplices(path, addedLinesSet) {
   const lines = readFileSync(path, 'utf8').split('\n');
   const findings = [];
@@ -105,7 +113,7 @@ function findListItemSplices(path, addedLinesSet) {
   let prevLine = null;
   let prevLineNo = 0;
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = bodyStart(lines); i < lines.length; i++) {
     const lineNo = i + 1;
     const line = lines[i];
     const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
