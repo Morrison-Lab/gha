@@ -422,6 +422,12 @@ had already happened silently -- plus `small-model-agent.yml` missing from
 the `### Pinning third-party actions` subsection; both are fixed in the
 same PR.
 
+The hand-kept lists are gone since gha#1862:
+`website/versioning.qmd` inserts lists that `gen_capability_lists.py` writes from the stubs at render time,
+and `README.md` and `CLAUDE.md` link to that page or name the generator.
+`REGIONS` therefore holds one region, on `website/versioning.qmd`,
+and the script's job is now to check that the page inserts a list for every tag that a stub names.
+
 `.github/workflows/scripts/audit_agent_context.py` (gha#1861) keeps `CLAUDE.md` under 40,000 characters and the notes moved out of it reachable.
 The `agent-context` job in `_selftest.yml` runs its unit tests, then the audit on this repository.
 It reads inline links and reference definitions outside code and HTML comments,

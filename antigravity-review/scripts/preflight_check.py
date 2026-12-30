@@ -81,58 +81,37 @@ def extract_workflow_inputs(workflow_path: str) -> list[str]:
     return inputs
 
 
-def get_doc_search_target(doc_content: str, doc_filename: str) -> str:
-    """Extract search target for doc checking.
-
-    For the README.md summary table, scopes matching to the
-    antigravity-code-review.yml table row line so shared input names are
-    not falsely satisfied by sibling workflow rows.
-    """
-    if doc_filename == "README.md":
-        for line in doc_content.splitlines():
-            if "antigravity-code-review.yml" in line:
-                return line
-    return doc_content
-
-
 def check_action_docs_sync() -> bool:
-    """Ensure inputs in .github/workflows/antigravity-code-review.yml are documented in:
-    1. website/reference/antigravity-code-review.qmd
-    2. README.md
+    """Ensure inputs in .github/workflows/antigravity-code-review.yml are documented in
+    website/reference/antigravity-code-review.qmd.
 
     website/workflows.qmd is not checked: its table is generated from the
-    workflow's own inputs at render time (gha#1862).
+    workflow's own inputs at render time. README.md is not checked either:
+    it no longer lists the inputs (gha#1862).
     """
     passed = True
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     workflow_path = os.path.join(repo_root, ".github", "workflows", "antigravity-code-review.yml")
-    doc_paths = [
-        os.path.join(repo_root, "website", "reference", "antigravity-code-review.qmd"),
-        os.path.join(repo_root, "README.md"),
-    ]
+    doc_path = os.path.join(repo_root, "website", "reference", "antigravity-code-review.qmd")
 
     if not os.path.isfile(workflow_path):
         print(f"❌ Preflight error: Expected workflow missing: {workflow_path}", file=sys.stderr)
         return False
 
-    for doc_path in doc_paths:
-        if not os.path.isfile(doc_path):
-            print(f"❌ Preflight error: Expected doc file missing: {doc_path}", file=sys.stderr)
-            return False
+    if not os.path.isfile(doc_path):
+        print(f"❌ Preflight error: Expected doc file missing: {doc_path}", file=sys.stderr)
+        return False
 
     try:
         inputs = extract_workflow_inputs(workflow_path)
-        for doc_path in doc_paths:
-            with open(doc_path, "r", encoding="utf-8") as f:
-                doc_content = f.read()
+        with open(doc_path, "r", encoding="utf-8") as f:
+            doc_content = f.read()
 
-            search_target = get_doc_search_target(doc_content, os.path.basename(doc_path))
-
-            for input_name in inputs:
-                if f"`{input_name}`" not in search_target:
-                    rel_path = os.path.relpath(doc_path, repo_root)
-                    print(f"❌ Preflight error: input `{input_name}` from workflow is missing in {rel_path}", file=sys.stderr)
-                    passed = False
+        for input_name in inputs:
+            if f"`{input_name}`" not in doc_content:
+                rel_path = os.path.relpath(doc_path, repo_root)
+                print(f"❌ Preflight error: input `{input_name}` from workflow is missing in {rel_path}", file=sys.stderr)
+                passed = False
     except Exception as err:
         print(f"❌ Error checking workflow docs sync: {err}", file=sys.stderr)
         passed = False

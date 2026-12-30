@@ -56,7 +56,7 @@ A consumer repo calls one with a stub (`uses: Morrison-Lab/gha/.github/workflows
 When a repo you are working in hand-maintains a workflow gha already provides, migrate it rather than noting it --- the upgrade is the deliverable.
 Candidates are duplication, drift from a shared version, a named fix gha carries that the local copy lacks, or a `.github/workflows/` that already calls gha for some workflows and not others.
 Not candidates are a workflow with genuinely repo-specific logic gha does not model, a repo a prior decision deliberately pinned off gha, and a repo we cannot merge a PR to.
-Take the inventory from gha's README "Available reusable workflows" table and each capability's tag from its Versioning section, since `@v1` was frozen and the recommended tag varies per workflow.
+Take the inventory from gha's [Workflows page](https://morrison-lab.github.io/gha/workflows.html), and each capability's tag from its `examples/<name>.yml` stub, since `@v1` was frozen and the recommended tag varies per workflow.
 File the migration as its own issue and PR rather than folding it into whatever brought you to the repo.
 Full rule, including the migration hazards and the review-guard case: [`shared/workflow/upgrade-to-gha.md`](https://github.com/Morrison-Lab/ai-config/blob/main/shared/workflow/upgrade-to-gha.md).
 

@@ -122,7 +122,12 @@ class TestUpdateQuartoExtensionsContract(unittest.TestCase):
             f"Missing reference doc: {DEFAULT_REFERENCE}",
         )
         quarto_content = QUARTO_YML.read_text(encoding="utf-8")
-        self.assertIn("reference/update-quarto-extensions.qmd", quarto_content)
+        # By the glob over every reference page (gha#1862), or by name.
+        self.assertRegex(
+            quarto_content,
+            r'(?m)^ *contents: "reference/\*\.qmd"$'
+            r"|reference/update-quarto-extensions\.qmd",
+        )
 
     def test_reference_doc_documents_inputs(self):
         ref_content = DEFAULT_REFERENCE.read_text(encoding="utf-8")

@@ -85,43 +85,24 @@ and when a relative link in this file or the notes names a missing file (gha#186
 
 Central, reusable GitHub Actions for `d-morrison` / `UCD-SERG` / `ucdavis` R-package
 and Quarto repositories (see [`README.md`](README.md)). Each capability ships as a
-composite action plus a `workflow_call` reusable workflow. Consumers pin the
-major tag each capability's own reference page documents (`@v1` for most,
-`@v2` for `request-dependabot-review`, `sync-upstream`,
-`report-failure`, `gemini`,
-`gemini-code-review`, `antigravity-code-review`, `cursor-code-review`, `ai-code-review`,
-`small-model-agent`, `claude-manage-project`, and
-`check-code-similarity` -- see
-the Versioning section
-of `README.md`).
-`@v1` was frozen at the pre-`2.0.0` snapshot and has picked up no fixes since,
-which is why the capabilities above moved to `@v2`,
-while `opposition-research`, `pr-ci-watchdog`, `report-main-failure`, `triage-backlog`, `check-dependency-updates`,
-`check-duplicate-roxygen`, `check-math-definitions`,
-`check-merge-drops`, `check-repo-hygiene`,
-`check-quarto-website`, `check-quarto-book`,
-`check-quarto-manuscript`, `check-quarto-links`,
-`check-source-overlap`, `check-cross-site-links`,
-`check-quarto-prose`, `check-orphaned-images`, `check-r-package`,
-`check-python-package`, `check-typed-output`,
-`check-informal-definitions`, `check-literal-math-letters`, `check-wikipedia-further-reading`, `check-redundant-citations`, `check-self-credits`, `check-one-div-per-subfile`, `check-geometric-figures`, `check-heading-levels`, `check-heading-titles`, `check-result-titles`, `check-title-references`, `check-self-reference`, `check-page-length`, `check-heading-siblings`, `check-figure-placement`, `check-div-ids`, `check-code-messages`, `check-multipart-exercises`, `check-rubric-checklists`, `check-python-qmd-chunks`, `check-single-ask-parts`, `check-split-solutions`, `check-restated-results`, `check-results-in-remarks`, `check-result-definition-links`, `check-corollary-sources`, `check-definition-expectation`, `check-extracted-lemmas`, `check-definition-equations`, `check-hybrid-sentences`, `check-joined-clauses`, `check-back-references`, `check-inline-examples`, `check-equation-runs`, `check-hardcoded-values`, `check-nested-resource-callouts`, `check-format-output-files`, `check-def-title-synonyms`, `check-def-wiktionary`, `check-bare-yes-no`, `check-code-fold`, `check-base-r-tabs`, `check-serial-comma`, `check-exercise-background`, `check-exercise-question-paragraph`, `check-removed-content`, `check-source-credits`, `check-exercise-ends-with-task`, `check-key-equations-displayed`, `check-note-sheet-rows`, `check-definite-antecedents`, `check-iterate-subscripts`, `check-ball-neighborhoods`, `check-index-parens`, `check-number-sets`, `check-raw-operatorname`, `check-coef-subscripts`, `check-cdf-steps`, `check-nav-sync`, `check-errata-label`, `check-bare-mid`, `check-recall-links`, `check-undefined-notation`, `check-mixed-macro-forms`, `check-prose-symbols`, `check-precedence-parens`, `check-double-inequalities`, `check-prose-math-relations`, `check-r-head`, `check-language-suffix-names`, `check-term-links`, `check-dependency-graph`, `check-paired-file-change`, `annotation-gate`, `annotation-gate-run`, `check-local-macros`, `check-fform-paren`, `check-macro-expansions`, `check-write-idiom`, `check-avoided-words`, `check-proof-statements`, `check-gradient-lhs`, `check-equation-renders`, `cleanup-pr-previews`, `student-qmd`, `summary`, `check-caller-permissions`, `check-exm-figures`, `check-lab-exposition`, `check-lab-method`, `check-contour-3d`, `check-static-figures`, `check-function-graphs`, `check-axis-titles`, `check-visualization-figures`, `check-tree-lists`, `check-outtakes-duplicates`, `check-duplicate-definitions`, `check-search-shortcut`, `check-self-contained-captions`, `check-def-commentary`, `check-unexplained-contrasts`, `check-unexplained-choices`, `check-solution-citations`, `check-exercise-before-result`, `check-pr-size`, `check-pr-concerns`, `check-tautological-equations`, `check-double-transposes`, `check-citation-authors`, `check-swallowed-citations`, `check-link-citations`, `check-citation-locators`, `check-chunk-options`, `check-ojs-blocks`, `check-python-requires`, `check-notes-name-links`, `check-crossref-targets`, `check-deleted-files`, `check-synced-files`, `check-quoted-titles`, `check-list-markers`, `check-example-placement`, `check-table-captions`, `check-nested-python-calls`, `check-legend-position`, `check-simulated-data`, `check-page-figures`, `check-citation-placement`, `check-template-identity`, `check-generated-files`, `check-lone-subfloats`, `check-stub-sections`, `check-bitmap-figures`, `check-equation-labels`, `check-figure-alt-text`, `check-figure-keys`, `check-silent-chunks`, `check-step-reasons`, `check-one-repo-only`, `check-page-prefixed-links`, `check-stranded-transitions`, `check-forward-crossrefs`, `check-submodule-includes`, `check-orphaned-submodules`, `check-sources-record`, `check-csv-width`, `check-answer-space`, `check-derivations`, `check-slide-overflow`, `check-pdf-margins`, `check-accessibility`, `content-checks`, `cancel-superseded`, `pkgdown`,
-`test-tools`, `update-quarto-extensions`, `update-snapshots`, and the action-only `landing-page`
-only ever shipped at `@v3` (or moved to `@v3` for `altdoc-multiversion-docs`, `bump-dev-version`, `check-ai-tells`, `check-bibliography-dois`, `check-extra`, `check-formatting`, `check-junk-files`, `check-links`, `check-new-line-breaks`, `check-news`, `check-non-standard-chars`, `check-one-function-per-file`, `check-phi`, `check-secrets`, `check-typos`, `claude`, `claude-code-review`, `lint-changed-files`, `lint-changed-lines`, `lint-markdown`, `lint-qmd`, `lint-workflows`, `lint-yaml`, `opencode-code-review`, `preview`, `preview-deploy`, `quarto-publish`, `r-cmd-check`, `spellcheck`, `test-coverage`, `version-check`,
-`check-equation-renders`, `cleanup-pr-previews`, `summary`, `sync-shared-fragments`, and `update-snapshots`).
+composite action plus a `workflow_call` reusable workflow.
+Consumers pin each capability at the major tag its own `examples/<name>.yml` stub names.
+No file here keeps a list of the capabilities at each tag:
+`gen_capability_lists.py` writes those lists when the website renders (gha#1862),
+and `website/versioning.qmd` shows them.
+`@v1` was frozen at the pre-`2.0.0` snapshot and has picked up no fixes since.
 `v2` last moved on 2026-11-11 and only `v3` moves now, so a stub that shows an input added since then pins `@v3`;
 `audit_capability_versioning_docs.py` fails a stub or reference page that shows an input its frozen tag lacks (gha#2367).
 
 ### Adding a new check
 
 Model a new diff-scoped check on `check-exm-figures` or `check-tree-lists` (composite action, script, tests, reusable workflow, example stub, reference page).
-A new check also has to appear in these lists, or CI fails (gha#1264):
+The website's lists of checks, its catalog table, and its sidebar come from those files at render time (gha#1862),
+so a new check edits no list by hand.
+It does need two more pieces:
 
-- the read-only capability list in `README.md`
-  (`website/permissions.qmd` inserts one generated from the workflows' `permissions:` blocks, gha#1862);
-- the `@v3` lists in `CLAUDE.md` and `README.md` (two), and the table row in `README.md`
-  (`website/versioning.qmd` and `website/workflows.qmd` insert lists and the catalog table generated from the example stubs,
-  the workflows, and the reference pages at render time, gha#1862);
-- `website/_quarto.yml`, a `changelog.d/` fragment, and a selftest job.
+- a `changelog.d/` fragment;
+- a selftest job.
   A new content check's job goes in `.github/workflows/_selftest-content-checks-2.yml`,
   since `_selftest-content-checks.yml` is nearly at GitHub's 500 KB workflow file limit (gha#2891).
   GitHub starts no job of a file over the limit, and the pull request still looks green (gha#1863).

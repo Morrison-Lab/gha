@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Assert the prose lists of read-only capabilities agree with the workflows.
+"""Classify the read-only capabilities, and check any prose list of them.
 
 The same fact -- which reusable workflows need only the default
-``contents: read``, so a caller needs no ``permissions:`` block -- is stated in
-``README.md`` and again in ``website/permissions.qmd``.  Nothing derived one
-from the other, so they drifted: at the time gha#559 was filed README named
+``contents: read``, so a caller needs no ``permissions:`` block -- was once
+stated by hand in ``README.md`` and again in ``website/permissions.qmd``.
+The two drifted: at the time gha#559 was filed README named
 seven and the website named three, while the workflows themselves said
-eighteen.
+eighteen.  ``website/permissions.qmd`` now inserts a list that
+``gen_capability_lists.py`` writes with ``read_only_workflows`` below, and
+``README.md`` links to that page (gha#1862).  So with no ``--doc`` this script
+only checks that every reusable workflow can be classified.
 
 The authoritative source is each reusable workflow's own ``permissions:``
 blocks, which is what this script reads.  A workflow is read-only when every
 permission it declares -- at workflow level or on any job -- is ``read`` or
 ``none``.
 
-Each doc marks its list with HTML comments so the extraction is exact rather
+A doc given by ``--doc`` marks its list with HTML comments so the extraction is exact rather
 than a guess at which bullet is the right one, and so an editor adding a
 capability sees that a check is watching::
 
@@ -61,9 +64,9 @@ BEGIN = "<!--readonly-workflows:begin-->"
 END = "<!--readonly-workflows:end-->"
 
 DEFAULT_WORKFLOWS_DIR = ".github/workflows"
-# website/permissions.qmd inserts a list generated from the same workflows
-# at render time (gha#1862), so it has no hand-kept list to check.
-DEFAULT_DOCS = ("README.md",)
+# No file keeps a list by hand: website/permissions.qmd inserts one generated
+# from the same workflows at render time (gha#1862).
+DEFAULT_DOCS = ()
 
 # A permission value that does not require the caller to grant anything beyond
 # the read-only default token.
@@ -181,6 +184,7 @@ def check(workflows_dir: pathlib.Path, docs: list[pathlib.Path]) -> int:
     expected = read_only_workflows(workflows_dir)
     if not expected:
         die(f"no read-only reusable workflows found under {workflows_dir}.")
+    print(f"OK   {len(expected)} read-only capabilities under {workflows_dir}")
 
     failures = 0
     for doc_path in docs:
@@ -380,6 +384,16 @@ def run_self_test() -> int:
         failures += expect(
             "an undeclared workflow is refused",
             run(wf2, [doc("undeclared.md", "`alpha`")]),
+            False,
+            "cannot be classified",
+        )
+
+        # 8b. With no doc to check, the workflows are still classified, so the
+        #     generated list cannot leave one out silently (gha#1862).
+        failures += expect("no doc, all classified, passes", run(wf, []), True, "2 read-only")
+        failures += expect(
+            "no doc, an undeclared workflow is still refused",
+            run(wf2, []),
             False,
             "cannot be classified",
         )

@@ -82,6 +82,10 @@ def forwarding_failures(cap, action_data, workflow_data):
     return failures
 
 
+# The sidebar entry that lists every page of website/reference (gha#1862).
+REFERENCE_GLOB = r'^ *contents: "reference/\*\.qmd"$'
+
+
 def test_bundled_actions():
     failures = []
     quarto_yml_path = REPO_ROOT / "website" / "_quarto.yml"
@@ -202,9 +206,9 @@ def test_bundled_actions():
         if not ref_path.exists():
             failures.append(f"Missing reference documentation: {ref_path}")
 
-        # 6. Sidebar registration
+        # 6. Sidebar registration: by the glob over every reference page, or by name
         ref_entry = f"reference/{cap}.qmd"
-        if ref_entry not in quarto_text:
+        if not re.search(REFERENCE_GLOB, quarto_text, re.M) and ref_entry not in quarto_text:
             failures.append(f"{ref_entry} is not registered in website/_quarto.yml")
 
         print(f"OK   {cap}: action, workflow, example, and reference doc valid")

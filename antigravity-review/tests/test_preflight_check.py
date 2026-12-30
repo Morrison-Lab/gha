@@ -73,7 +73,6 @@ class TestPreflightCheck(unittest.TestCase):
 
             wf_path = os.path.join(workflow_dir, "antigravity-code-review.yml")
             doc_path = os.path.join(doc_dir, "antigravity-code-review.qmd")
-            readme_path = os.path.join(tmp_dir, "README.md")
 
             with open(wf_path, "w", encoding="utf-8") as f:
                 f.write("on:\n  workflow_call:\n    inputs:\n      mode:\n        type: string\n")
@@ -81,32 +80,12 @@ class TestPreflightCheck(unittest.TestCase):
             with open(doc_path, "w", encoding="utf-8") as f:
                 f.write("| `mode` | string |\n")
 
-            with open(readme_path, "w", encoding="utf-8") as f:
-                f.write("| `antigravity-code-review.yml` | `mode` |\n")
-
             with patch("os.path.abspath", return_value=tmp_dir):
                 self.assertTrue(preflight_check.check_action_docs_sync())
 
             # Missing doc in reference qmd case
             with open(doc_path, "w", encoding="utf-8") as f:
                 f.write("| `other` | string |\n")
-
-            with patch("os.path.abspath", return_value=tmp_dir):
-                self.assertFalse(preflight_check.check_action_docs_sync())
-
-            # Restore reference qmd, make README.md missing input
-            with open(doc_path, "w", encoding="utf-8") as f:
-                f.write("| `mode` | string |\n")
-
-            with open(readme_path, "w", encoding="utf-8") as f:
-                f.write("| `antigravity-code-review.yml` | `other` |\n")
-
-            with patch("os.path.abspath", return_value=tmp_dir):
-                self.assertFalse(preflight_check.check_action_docs_sync())
-
-            # Row scoping test: input `mode` exists in a sibling row but not in antigravity-code-review.yml row
-            with open(readme_path, "w", encoding="utf-8") as f:
-                f.write("| `claude.yml` | `mode` |\n| `antigravity-code-review.yml` | `other` |\n")
 
             with patch("os.path.abspath", return_value=tmp_dir):
                 self.assertFalse(preflight_check.check_action_docs_sync())

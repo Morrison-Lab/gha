@@ -117,19 +117,16 @@ governing principle -- which is the evidence that the rule was right and only
 its stated scope was too narrow.
 
 **Adding a new `workflow_call` input to an existing reusable workflow** needs
-its own doc sync at two sites beyond the workflow file itself, or the input
-is invisible to a consumer skimming the docs:
-
-1. **`README.md`**'s per-workflow table row's "Key inputs" cell.
-2. **`website/reference/<name>.qmd`**'s Inputs table, plus a commented usage
-   line in its `## Example` block.
+its own doc sync beyond the workflow file itself, or the input
+is invisible to a consumer reading the docs:
+**`website/reference/<name>.qmd`**'s Inputs table, plus a commented usage
+line in its `## Example` block.
 
 `website/workflows.qmd`'s table is generated from the workflow's own
 `workflow_call` inputs at render time, so it needs no edit (gha#1862).
 Grep the repo for the workflow's filename (e.g. `claude-code-review.yml`)
-across `README.md` and `website/reference/` rather
-than assuming only one needs the update. Caught across four review rounds on
-gha#161 -- the fix for round 2's finding (missing composite) surfaced round
+rather than assuming one page is all that names the input.
+Caught across four review rounds on gha#161 -- the fix for round 2's finding (missing composite) surfaced round
 3's finding (docs out of sync), whose fix left one more untouched table row
 that round 3 flagged as out-of-scope, fixed anyway before round 4 confirmed
 clean.
