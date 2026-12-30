@@ -76,6 +76,22 @@ def test_ignored_paths_count_as_neither():
     assert content == [] and infra == []
 
 
+def test_a_readme_source_counts_as_neither():
+    content, infra = kinds(["README.Rmd", "README.qmd", "pkg/README.Rmd"])
+    assert content == [] and infra == []
+
+
+def test_a_workflow_with_a_readme_source_passes(tmp_path):
+    repo = make_repo(tmp_path, [".github/workflows/x.yml", "README.Rmd"])
+    assert run(repo, PRC_BASE_REF="HEAD^1").returncode == 0
+
+
+def test_a_workflow_with_another_rmd_still_fails(tmp_path):
+    repo = make_repo(tmp_path, [".github/workflows/x.yml", "README.Rmd", "notes.Rmd"])
+    result = run(repo, PRC_BASE_REF="HEAD^1")
+    assert result.returncode == 1 and "notes.Rmd" in result.stdout
+
+
 def test_the_synced_dependency_graph_script_is_infra():
     content, infra = kinds(["chapters/dependency-graph.js", "dependency-graph.js",
                             "tools/build_dependency_graph.py"])
