@@ -54,6 +54,18 @@ A relation anywhere in the display counts, even inside brackets,
 so the test errs toward passing.
 `<!-- def-lhs-ok: reason -->` exempts this reason alone.
 
+Writers: when a pull request adds a `def-lhs-ok` comment,
+name it and its reason in the pull request's description.
+The comment shows only in the source,
+so the check fails when the description does not contain `def-lhs-ok`
+([gha#3252](https://github.com/Morrison-Lab/gha/issues/3252)).
+A comment that the pull request only moves needs no mention.
+After you edit the description, re-run the job.
+In a private repository, whose job token cannot read the edited description,
+push a commit instead.
+Reviewers: judge whether the reason is good, which the check cannot tell.
+With an empty description, the check reports nothing.
+
 The rule also covers a table
 (Ezra, 2026-12-28, after a row of sds's table of error terms gave only
 `\fitted_\iobs - \outvar_\iobs`).
@@ -156,6 +168,7 @@ It fails by default (gha#1479); `fail: false` only warns.
 | `fail` | `true` | Fail on a finding; `false` warns |
 | `prose-only` | `warn` | What a definition with no display equation gets: `warn`, `fail` (the `fail` input decides), or `off` |
 | `category` | `warn` | What a definition with no category for its term gets: `warn`, `fail` (the `fail` input decides), or `off` |
+| `pr-body` | (empty) | Pull request body, searched for `def-lhs-ok` (composite only; the workflow sets it) |
 | `whole-tree` | `false` | Check every definition, to measure a corpus |
 | `python-version` | `3.x` | Python version |
 | `runs-on` | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label; a self-hosted label only for a private repository |

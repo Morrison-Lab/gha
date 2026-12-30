@@ -53,6 +53,12 @@ whether the category is the right one, so a reviewer still reads it. This is a w
 by default; ``<!-- def-category-ok: reason -->`` in the div exempts it, and needs the
 reason.
 
+A ``def-lhs-ok`` comment shows only in the source, so one that the pull request adds
+must be named in the pull request's description, where its requester reads it
+(gha#3252). The rule looks for the word ``def-lhs-ok`` there; whether the reason is
+good is for a reviewer. With no description to read, as on a local run, it reports
+nothing.
+
 It cannot tell which side of a single ``a = b`` is the defined symbol, so a
 definition that displays one equation between two expressions is not flagged.
 A display with cases (``\begin{cases}``), or several defining equations that each
@@ -79,6 +85,9 @@ Configuration (environment variables, set by the composite action):
                    "off" skips the rule.
   DE_CATEGORY      The same choices for a definition that says what its term does
                    and never names its category.
+  DE_PR_BODY       The pull request body from the event, searched for
+                   ``def-lhs-ok``. With PR_BODY_TOKEN set, the current body is
+                   read instead.
 """
 
 import importlib.util
@@ -92,6 +101,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+import prbody  # noqa: E402
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -595,6 +605,23 @@ def check_category(path: str, lines: List[str],
     return findings
 
 
+def check_unreported(path: str, lines: List[str], touched: Set[int],
+                     body: str) -> List[Finding]:
+    """Touched ``def-lhs-ok`` comments, when ``body`` does not mention that word."""
+    if not body.strip() or "def-lhs-ok" in body.lower():
+        return []
+    in_div = {n for d in find_divs(lines) for n in range(d.start, d.end + 1)}
+    in_row = {n for n, text in enumerate(visible_lines(lines)) if "|" in text}
+    return [Finding(
+        path, n + 1,
+        "This pull request adds a def-lhs-ok exemption that its description does not "
+        "mention, so only a reader of the source sees that a definition has no symbol. "
+        "Write the symbol, or name the exemption and its reason in the description, "
+        "as in \"def-lhs-ok on #def-term: the display is an example\".")
+        for n in sorted(in_div | in_row)
+        if n + 1 in touched and LHS_ALLOW_RE.search(lines[n])]
+
+
 # -- Git plumbing ------------------------------------------------------------
 
 def parse_diff(diff: str) -> Dict[str, Set[int]]:
@@ -637,7 +664,7 @@ class Report(NamedTuple):
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool, prose_only: str = "off",
-              category: str = "off") -> Report:
+              category: str = "off", pr_body: str = "") -> Report:
     paths = diffscope.git_paths(["ls-files", "--", *globs])
     if paths is None:
         return Report([], True)
@@ -672,6 +699,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if category != "off":
             findings.extend(check_category(
                 rel, content, None if touched is None else reworded[rel]))
+        if touched is not None:
+            findings.extend(check_unreported(rel, content, reworded[rel], pr_body))
     return Report(sorted(findings), False)
 
 
@@ -690,7 +719,8 @@ def main() -> int:
             print(f"::error::{name} must be one of {', '.join(_LEVELS)}, got {level!r}")
             return 2
     report = run_check(base_ref, globs, ignores, whole_tree,
-                       levels["prose-only"], levels["category"])
+                       levels["prose-only"], levels["category"],
+                       prbody.current_body(os.environ.get("DE_PR_BODY", "")))
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         print(f"{'::warning::' if base_ref else ''}Skipping the definition-equations "
@@ -709,8 +739,8 @@ def main() -> int:
     doing = sum(f.rule == "category" for f in report.findings)
     more = len(report.findings) - bare - doing
     if more:
-        print(f"\n{more} definition(s) with more than the defining equation, "
-              "or with no left-hand side.")
+        print(f"\n{more} definition(s) with more than the defining equation, with no "
+              "left-hand side, or with an exemption that the description does not name.")
     if bare:
         print(f"\n{bare} definition(s) with no display equation.")
     if doing:
