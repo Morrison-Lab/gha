@@ -587,6 +587,10 @@ def test_an_edit_beside_an_exemption_adds_none(repo, monkeypatch, capsys):
         (repo / "b.qmd").write_text(new)
         got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="body")
         assert got == code, (new, out)
+    (repo / "b.qmd").write_text(row + "\n" + row)
+    git(repo, "commit", "-qam", "two identical rows")
+    (repo / "b.qmd").write_text((row + "\n" + row).replace("a residual", "an error"))
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="body")[0] == 0
 
 
 def test_the_mention_rule_reads_divs_and_table_rows_only():

@@ -25,6 +25,11 @@
   It reads the line where a comment opens, so a new reason on a later line of the same comment passes:
   that exemption is not new.
   An exemption that moves to another definition with the same reason therefore passes.
+  So does a new one whose exact text the same diff deletes from prose or a code example,
+  since the deleted side is read as lines, without its divs.
+  An empty description turns the rule off.
+  A caller of the composite that passes no `pr-body` sends the same empty string,
+  and the rule must not fail a caller for an input it has not adopted.
 - The table rule reads pipe tables only, and only cells that are one formula,
   because a cell of prose that mentions an expression defines nothing with it.
   A row whose other cells include one that is only math passes: a "Symbol" column gives the left-hand side.

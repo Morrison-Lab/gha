@@ -615,8 +615,8 @@ def lhs_comments(text: str) -> List[str]:
 
 def removed_comments(diff: str) -> Counter[str]:
     """The ``def-lhs-ok`` comments on the lines that the diff deletes, counted."""
-    _added, deleted = diffscope.parse_diff(diff)
-    return Counter(comment for text in deleted for comment in lhs_comments(text))
+    return Counter(comment for _old, _new, texts in diffscope.deleted_by_file(diff)
+                   for text in texts for comment in lhs_comments(text))
 
 
 def mentions_exemption(body: str) -> bool:
@@ -644,13 +644,13 @@ def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
         return []
     in_div = {n for d in find_divs(lines) for n in range(d.start + 1, d.start + 1 + len(d.body))}
     in_row = {n for n, text in enumerate(visible_lines(lines)) if "|" in text}
-    added = []
+    added = set()
     for n in sorted(in_div | in_row):
         for comment in lhs_comments(lines[n]) if n + 1 in touched else []:
             if removed[comment]:
                 removed[comment] -= 1
             else:
-                added.append(n)
+                added.add(n)
     return [Finding(
         path, n + 1,
         "This pull request adds a def-lhs-ok exemption that its description does not "
@@ -658,7 +658,7 @@ def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
         "Write the symbol, or name the exemption and its reason in the description, "
         "without the comment marks, as in \"def-lhs-ok on #def-term: the display is "
         "an example\".")
-        for n in added]
+        for n in sorted(added)]
 
 
 # -- Git plumbing ------------------------------------------------------------
