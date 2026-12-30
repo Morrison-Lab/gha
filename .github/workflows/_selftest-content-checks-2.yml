@@ -2400,7 +2400,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet pytest==9.1.1
+          python3 -m pip install --quiet pyyaml==6.0.3 pytest==9.1.1
           python3 -m pytest check-crossref-targets/tests/ -v
       - name: Check this PR against its base
         uses: ./check-crossref-targets

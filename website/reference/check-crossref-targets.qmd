@@ -85,11 +85,11 @@ counts as defined when its chunk's label, `fig-a`, is.
 - a crossref inside a formula, in a document that loads
   [qwx](https://github.com/Morrison-Lab/qwx)'s `math-xrefs.lua` filter,
   which turns the id into a numbered link.
-  The filter, or an extension that contributes it,
-  can be listed in the document's front matter,
-  or in a `_quarto*.yml` or `_metadata.yml` file
-  in the document's folder or a folder above it;
-- inline math that runs over a line break;
+  The check looks for the filter, and for an extension that brings it,
+  in the document's front matter,
+  in the `_quarto*.yml` and `_metadata.yml` files
+  of its folder and the folders above it,
+  and in the files that their `metadata-files` lists name;
 - an email address;
 - code, HTML comments, and front matter;
 - a line with a comment `check-crossref-targets: allow: <reason>`

@@ -36,9 +36,8 @@ automatic id do not.
 Quarto resolves no crossref inside a formula, so a reason such as
 ``\\text{(@eq-a)}`` reaches the reader as "@eq-a", whether or not the id is
 defined (gha#3238). qwx's ``math-xrefs.lua`` filter turns such an id into a
-numbered link, so a document that loads it passes. A document loads it when a
-``_quarto*.yml`` or ``_metadata.yml`` in its folder or a folder above it, or its
-own front matter, lists the filter or an extension that contributes it.
+numbered link, so a document that loads it passes (``quarto_filters.py`` says
+when it does). ``formulas.py`` finds the formulas, as Pandoc does.
 
 - **Diff-scoped by default.** The check reads the tree at HEAD and at the
   merge base, and reports the findings the base lacks, matched by document,
@@ -74,6 +73,10 @@ import basetree  # noqa: E402
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 
+sys.path.insert(0, str(HERE))
+import formulas  # noqa: E402
+import quarto_filters  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location(
     "build_dependency_graph_engine",
     HERE.parent / "build-dependency-graph" / "build_dependency_graph.py")
@@ -94,15 +97,9 @@ SUBFIGURE_RE = re.compile(r"^(.+)-\d+$")
 ALIASES_RE = re.compile(r"\{[^{}]*?\baliases=[\"']([^\"']*)[\"']")
 # The qwx filter that resolves a crossref inside a formula.
 MATH_FILTER = "math-xrefs.lua"
-# A YAML list entry that is one word, such as a filter: "- a.lua" or
-# "- path: a.lua", or a "path:" key on a line of its own.
-LIST_ENTRY_RE = re.compile(
-    r"""^\s*(?:-\s+(?:path:\s*)?|path:\s*)["']?([^\s"'#]+)["']?\s*(?:#.*)?$""")
-# "filters: [a.lua, b]" on one line.
-FLOW_FILTERS_RE = re.compile(r"^\s*filters:\s*\[([^\]]*)\]")
-# What a finding is: an id nothing defines, in a crossref or in a link, or a
-# crossref inside a formula that no filter resolves.
-CROSSREF, LINK, FORMULA = "crossref", "link", "formula"
+# What a finding is: an id nothing defines, in a crossref, in a link, or in a
+# formula whose ids the filter resolves; or any id in a formula with no filter.
+CROSSREF, LINK, UNDEFINED_IN_FORMULA, FORMULA = "crossref", "link", "undefined", "formula"
 # Folders a site scan never reads: build output, caches, and hidden folders.
 SKIP_DIRS = {"_site", "_freeze", "node_modules", "site_libs"}
 
@@ -118,8 +115,18 @@ class Finding(NamedTuple):
     kind: str
 
 
+class TextLine(NamedTuple):
+    """A line of prose or math, and the same line with code and comments blanked."""
+
+    masked: str
+    raw: str
+    source: Path
+    number: int
+    allowed: bool
+
+
 class Citation(NamedTuple):
-    """A crossref or a link, where it is, and whether it is inside a formula."""
+    """A crossref or a link, where it is, and whether it is a crossref in a formula."""
 
     id: str
     source: Path
@@ -127,44 +134,6 @@ class Citation(NamedTuple):
     text: str
     is_link: bool
     in_math: bool
-
-
-class MathTracker:
-    """Finds the formulas on each line, carrying an open ``$$`` display along."""
-
-    def __init__(self) -> None:
-        self.in_display = False
-        self.display_allowed = False
-
-    def read(self, raw: str, masked: str, allowed: bool) -> Tuple[List[Tuple[int, int]], bool]:
-        """The spans of ``masked`` that are math, and whether a pragma covers the line.
-
-        A pragma that covers the line where a display opens covers all of it.
-        """
-        if not raw.strip(" \t>"):
-            self.in_display = False  # a blank line ends a paragraph, and so a display
-        opened_before = self.in_display
-        spans, self.in_display = mdmask.math_spans(masked, self.in_display)
-        if opened_before:
-            allowed = allowed or self.display_allowed
-        elif self.in_display:
-            self.display_allowed = allowed
-        return [span for span in spans if is_formula(masked, *span)], allowed
-
-
-def is_formula(line: str, start: int, end: int) -> bool:
-    """Whether Pandoc reads ``line[start:end]``, a span of ``math_spans``, as math.
-
-    In "It costs $5, as @fig-cost shows, not $6", the dollar signs are prices:
-    inline math has no space just inside either ``$`` and no digit after it.
-    A display, or a part of one, needs no such test.
-    """
-    opened_inline = line[:start].endswith("$") and not line[:start].endswith("$$")
-    if not opened_inline:
-        return True
-    body, after = line[start:end], line[end:end + 2]
-    return (after.startswith("$") and not after[1:].isdigit()
-            and bool(body) and not body[0].isspace() and not body[-1].isspace())
 
 
 def patterns(prefixes: List[str]) -> Tuple["re.Pattern[str]", "re.Pattern[str]", "re.Pattern[str]"]:
@@ -192,7 +161,7 @@ class Reader:
         """
         defined: Set[str] = set()
         cited: List[Citation] = []
-        math = MathTracker()
+        block: List[TextLine] = []
         fence = ""
         in_comment = False
         front: Optional[Path] = None  # the file whose front matter is open
@@ -217,6 +186,8 @@ class Reader:
                     defined.add(found.group(1))
                 continue
             if mark and not in_comment:
+                cited.extend(self.citations(block))
+                block = []
                 fence = mark.group(1)
                 continue
             allowed = allowed_next or bool(ALLOW_RE.search(raw))
@@ -224,13 +195,39 @@ class Reader:
             masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
             defined.update(m.group(1) for m in self.attr.finditer(masked))
             defined.update(id_ for m in ALIASES_RE.finditer(masked) for id_ in m.group(1).split())
-            formulas, allowed = math.read(raw, masked, allowed)
-            if allowed:
-                continue
-            cited.extend(Citation(m["id"], source, number, raw.strip(), bool(m["link"]),
-                                  any(start <= m.start() < end for start, end in formulas))
-                         for m in self.ref.finditer(masked))
+            blank = not raw.strip(" \t>")
+            if block and (blank or formulas.starts_block(raw, block[0].raw)):
+                cited.extend(self.citations(block))
+                block = []
+            if not blank:
+                block.append(TextLine(masked, raw, source, number, allowed))
+        cited.extend(self.citations(block))
         return defined, cited
+
+    def citations(self, block: List[TextLine]) -> List[Citation]:
+        """The crossrefs and links in one block that no pragma covers.
+
+        A pragma that covers the line where a formula opens covers the formula.
+        """
+        text = "\n".join(line.masked for line in block)
+        # A code span can run over a line break, and no formula is inside one.
+        found = formulas.find_formulas(
+            mdmask.PARAGRAPH_CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), text))
+        cited: List[Citation] = []
+        opens = 0  # where the line starts in the text
+        line_of = {}  # the line that holds each position where a formula starts
+        for line in block:
+            end = opens + len(line.masked) + 1
+            line_of.update({f.start: line for f in found if opens <= f.start < end})
+            for m in self.ref.finditer(line.masked):
+                at = opens + m.start()
+                formula = next((f for f in found if formulas.in_formula(text, at, f)), None)
+                if line.allowed or (formula and line_of[formula.start].allowed):
+                    continue
+                cited.append(Citation(m["id"], line.source, line.number, line.raw.strip(),
+                                      bool(m["link"]), bool(formula) and not m["link"]))
+            opens = end
+        return cited
 
 
 def expanded(page: Path) -> Iterator[Tuple[str, Path, int]]:
@@ -255,56 +252,19 @@ def all_sources(root: Path) -> List[Path]:
     return sorted(found)
 
 
-def listed(lines: List[str]) -> Set[str]:
-    """The one-word list entries of YAML ``lines``, filters among them."""
-    entries: Set[str] = set()
-    for line in lines:
-        entry, flow = LIST_ENTRY_RE.match(line), FLOW_FILTERS_RE.match(line)
-        if entry:
-            entries.add(entry.group(1))
-        elif flow:
-            entries.update(item.strip(" \"'") for item in flow.group(1).split(","))
-    return entries
+def prints_raw_ids(root: Path, page: Path) -> bool:
+    """Whether the page prints a crossref inside a formula as written.
 
-
-def front_matter(page: Path) -> List[str]:
-    """The lines of the page's front matter, or none."""
-    lines = bdg.source_lines(page)
-    if not lines or not FRONT_MATTER_RE.match(lines[0]):
-        return []
-    end = next((n for n, line in enumerate(lines[1:], 1) if line.strip() in ("---", "...")), 0)
-    return lines[1:end]
-
-
-def contributes_math_filter(folder: Path, name: str) -> bool:
-    """Whether ``name`` is an extension under ``folder`` that contributes the filter.
-
-    Quarto finds ``qwx`` in ``_extensions/qwx`` or in any owner's folder, such
-    as ``_extensions/Morrison-Lab/qwx``.
+    It does not when it loads the filter. A config that is not valid YAML
+    cannot say, so no formula is reported then.
     """
-    top = folder / "_extensions"
-    homes = [top, *(p for p in top.iterdir() if p.is_dir())] if top.is_dir() else []
-    configs = [home / name / f"_extension.{end}" for home in homes for end in ("yml", "yaml")]
-    # os.path.isfile, since a list entry can be too long to be a file name.
-    return any(is_math_filter(entry) for config in configs if os.path.isfile(config)
-               for entry in listed(bdg.source_lines(config)))
+    import yaml
 
-
-def is_math_filter(entry: str) -> bool:
-    """Whether the filter entry names the file ``math-xrefs.lua``, in any folder."""
-    return entry.rsplit("/", 1)[-1] == MATH_FILTER
-
-
-def loads_math_filter(root: Path, page: Path) -> bool:
-    """Whether ``page``, or a config file that covers it, loads the filter."""
-    folders = [f for f in page.parents if f == root or root in f.parents]
-    configs = [config for folder in folders for pattern in ("_quarto*.y*ml", "_metadata.y*ml")
-               for config in sorted(folder.glob(pattern))]
-    entries = listed(front_matter(page))
-    for config in configs:
-        entries |= listed(bdg.source_lines(config))
-    return any(is_math_filter(entry) for entry in entries) or any(
-        contributes_math_filter(folder, entry) for folder in folders for entry in entries)
+    try:
+        return not quarto_filters.loads_filter(root, page, MATH_FILTER)
+    except yaml.YAMLError as err:
+        print(f"Not checking the formulas of {page.name}: a config file is not valid YAML ({err}).")
+        return False
 
 
 def tree_findings(root: Path, names: List[str], scope: str, reader: Reader) -> List[Finding]:
@@ -328,12 +288,12 @@ def tree_findings(root: Path, names: List[str], scope: str, reader: Reader) -> L
     for name, (defined, cited) in pages.items():
         known = everywhere if scope == "site" else defined
         raw_math = (any(c.in_math for c in cited)
-                    and not loads_math_filter(root, root / name))
+                    and prints_raw_ids(root, root / name))
         for c in cited:
             if raw_math and c.in_math:
                 kind = FORMULA
             elif not resolves(c.id, known):
-                kind = LINK if c.is_link else CROSSREF
+                kind = LINK if c.is_link else UNDEFINED_IN_FORMULA if c.in_math else CROSSREF
             else:
                 continue
             found.append(Finding(name, rel(c.source), c.line, c.id, c.text, kind))
@@ -370,9 +330,10 @@ def explain(id_: str, kind: str, scope: str, documents_: str) -> str:
     where = ("in the same document, a page or a file it includes" if scope == "document"
              else "in any .qmd or .md file of the repository")
     cited = f"](#{id_})" if kind == LINK else f"@{id_}"
-    effect = "the link goes nowhere" if kind == LINK else f"Quarto prints ?@{id_}"
+    effect = {LINK: "the link goes nowhere",
+              UNDEFINED_IN_FORMULA: f"the formula prints @{id_}"}.get(kind, f"Quarto prints ?@{id_}")
     return (f"{cited} names an id that nothing defines {where} (in {documents_}), so {effect}. "
-            f"Define it, include the file that does, or drop the {kind}.")
+            f"Define it, include the file that does, or drop the {'link' if kind == LINK else 'crossref'}.")
 
 
 def report(findings: List[Finding], scope: str, fail: bool) -> None:

@@ -22,14 +22,20 @@
 - A crossref inside a formula is a finding too, defined or not, in a document that does not load qwx's `math-xrefs.lua` (gha#3238).
   Quarto resolves none there, so rme's page on additive models printed `@eq-edf-sensitivity-one` to readers.
   It is a rule here rather than a new check because it asks the same question, whether the crossref resolves, of the same documents.
-- `loads_math_filter` reads the config files by line, so the check needs no YAML package.
-  It takes a one-word list entry, or a one-line `filters: [...]`, that ends in `math-xrefs.lua` or names an extension whose `_extension.yml` lists that filter.
-  Naming the extension's folder is not enough: rme vendors qwx and loads two of its other filters by path.
+- `quarto_filters.py` decides whether a document loads the filter.
+  It parses the front matter and each config file with PyYAML, follows `metadata-files`,
+  and looks in each extension that the document uses as a filter, a format, or a project type.
+  Vendoring an extension is not enough: rme vendors qwx and loads two of its other filters by path.
+  The first version read the YAML line by line and missed four valid spellings, so do not go back to that.
   A site that loads the filter for one format or one profile counts as loading it, and so misses the others.
+  When a config file is not valid YAML, no formula is reported.
 - A document that loads the filter passes whatever the id,
   although the filter leaves a figure, a table, a section, or an equation on another page as written, and logs a warning in the render.
-- `is_formula` applies Pandoc's test for inline math to what `mdmask.math_spans` returns, since a price such as `$5` opened a span that ran to the end of the line.
-  Inline math that runs over a line break is missed.
+- `formulas.py` reads a whole paragraph by the rules of Pandoc's Markdown reader,
+  since a price such as `$5`, or a shell's `$$`, opens a formula only when something closes it.
+  `mdmask.math_spans` reads one line at a time and cannot tell.
+  Compared with `quarto pandoc -t json` on 2026-12-30 over 700 pages of the sites, it found the same 734 ids in formulas.
+  Not handled: a formula in an indented code block, in a fence inside a blockquote, or in raw HTML such as `<pre>` is read as a formula.
 - A pragma above a `$$` display covers all of it, because a comment inside the display would be part of the formula.
 - Measured 2026-12-30 with `whole-tree: true` on fifteen sites: the two ids in rme, and no other change from the version before.
   Five other sites (lads, mds, pds, sds, vcods) hold 733 ids inside formulas and load the filter.
@@ -40,5 +46,5 @@
 ## Tests
 
 `check-crossref-targets/tests/test_check_crossref_targets.py` is a pytest suite.
-It covers each way of defining an id, links, what is not a crossref (code, comments, front matter, email addresses, cross-site refs), formulas (displays, inline math, prices, each way of loading the filter, and the ways that do not load it), the pragma, both scopes, the merge-base comparison in a scratch git repository, the skip with no base, and the defaults of the script, `action.yml`, and the reusable workflow.
+It covers each way of defining an id, links, what is not a crossref (code, comments, front matter, email addresses, cross-site refs), formulas (displays, inline math, prices, each way of loading the filter, and the lookalikes that do not load it), the pragma, both scopes, the merge-base comparison in a scratch git repository, the skip with no base, and the defaults of the script, `action.yml`, and the reusable workflow.
 CI runs it in the `crossref-targets` job in `_selftest-content-checks-2.yml`, followed by real `uses: ./check-crossref-targets` calls over a staged page.

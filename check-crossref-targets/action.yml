@@ -67,6 +67,12 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
+    # content-checks bundles a check that installs only its own requirements,
+    # in exactly this form (gha#2473).
+    - name: Install PyYAML, to read the filters a document loads
+      shell: bash
+      run: python3 -m pip install --quiet -r "$GITHUB_ACTION_PATH/../content-checks/requirements.txt"
+
     - name: Check crossref targets
       shell: bash
       env:

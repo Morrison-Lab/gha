@@ -134,6 +134,32 @@ STEP = exr("exr-a") + "\n$$\n\\ba\ny &= x\n&& \\text{(@exr-a)}\n\\ea\n$$\n"
     ("It costs $5 (@exr-a) or $x$.\n", []),
     ("It costs US$ 5 (@exr-a)$.\n", []),
     ("It costs \\$5 (@exr-a)\\$.\n", []),
+    ("It costs \\$5 (@exr-a)$.\n", []),
+    # A price before formulas does not shift the pairs.
+    ("It costs $5, so let $x$/(@exr-a)/$y$.\n", []),
+    ("It costs $5 and $\\text{(@exr-a)}$.\n", ["exr-a"]),
+    ("$x\n\\text{(@exr-a)}$ runs over a line.\n", ["exr-a"]),
+    ("$\\text{if $x$, by @exr-a}$\n", ["exr-a"]),
+    ("$x\\$ \\text{(@exr-a)}$\n", ["exr-a"]),
+    ("$ x \\text{(@exr-a)}$\n", []),
+    ("So \\( x \\text{ by @exr-a} \\) is text.\n", []),
+    # A ``$$`` that nothing closes is text.
+    ("Bash writes its PID as $$, as @exr-a shows.\n", []),
+    ("- Bash writes $$.\n- As in @exr-a.\n- Or $$.\n", []),
+    ("## Bash writes $$\nSee @exr-a, or $$.\n", []),
+    ("| $$ | a |\n| @exr-a | $$ |\n", []),
+    ("::: note\nIt is $$\n:::\nSee @exr-a, or $$.\n", []),
+    ("- $$\n  - x \\text{(@exr-a)}\n  $$\n", []),
+    ("$$\n- x \\text{(@exr-a)}\n$$\n", ["exr-a"]),
+    ("> $$\n> x \\text{(@exr-a)}\n> $$\n", ["exr-a"]),
+    # A code span over a line break, and a TeX comment.
+    ("`$$\n\\text{(@exr-a)} $$`\n", []),
+    ("$$\nx % was @exr-a\n$$\n", []),
+    ("$$\nx % so\ny \\text{(@exr-a)}\n$$\n", ["exr-a"]),
+    ("$$\n5\\% \\text{(@exr-a)}\n$$\n", ["exr-a"]),
+    ("With 5% off, $x \\text{(@exr-a)}$.\n", ["exr-a"]),
+    # A link in a formula is not a crossref.
+    ("$x \\text{[s](#exr-a)}$\n", []),
     # A blank line ends a display that was never closed.
     ("$$\ny = x\n\nAs in @exr-a.\n", []),
     ("$$\ny = x <!-- @exr-a -->\n$$\n", []),
@@ -159,8 +185,17 @@ def test_a_pragma_above_a_display_covers_it(tmp_path, pragma, text, expected):
     assert formulas(tmp_path) == expected
 
 
+def test_a_pragma_above_a_display_does_not_cover_the_text_after_it(tmp_path):
+    write(tmp_path, {"p.qmd": "<!-- check-crossref-targets: allow: shows the raw id -->\n"
+                              "$$\nx \\text{(@exr-a)}\n$$ and @exr-gone.\n"})
+    found = cxt.tree_findings(tmp_path, ["p.qmd"], "site", READER)
+    assert [(f.id, f.kind) for f in found] == [("exr-gone", cxt.CROSSREF)]
+
+
 QWX = {"_extensions/Morrison-Lab/qwx/_extension.yml":
        "contributes:\n  filters:\n    - cross-page-refs.lua\n    - math-xrefs.lua\n"}
+LAB = {"_extensions/lab/_extension.yml":
+       "contributes:\n  formats:\n    html:\n      filters: [math-xrefs.lua]\n"}
 OTHER = {"_extensions/me/other/_extension.yml":
          "contributes:\n  filters:\n    # - math-xrefs.lua\n    - other.lua\n"}
 
@@ -174,6 +209,20 @@ OTHER = {"_extensions/me/other/_extension.yml":
     {"_quarto-website.yml": "format:\n  html:\n    filters:\n      - math-xrefs.lua\n"},
     {"_quarto.yml": "filters:\n  - Morrison-Lab/qwx\n", **QWX},
     {"_quarto.yml": "filters:\n  - qwx\n", **QWX},
+    {"_quarto.yml": "filters: [other.lua,\n  math-xrefs.lua]\n"},
+    {"_quarto.yml": "filters:\n  - {path: math-xrefs.lua, at: pre-quarto}\n"},
+    {"_quarto.yml": "filters: math-xrefs.lua\n"},
+    {"_quarto.yml": "x: !expr f()\nfilters: [math-xrefs.lua]\n"},
+    {"_quarto.yml": "metadata-files: [conf/_a.yml]\n",
+     "conf/_a.yml": "metadata-files: [/_b.yml]\n",
+     "_b.yml": "metadata-files: [conf/_a.yml]\nformat:\n  html:\n    filters: [math-xrefs.lua]\n"},
+    {"chapters/p.qmd": "---\nmetadata-files:\n  - _f.yml\n---\n\n" + STEP,
+     "chapters/_f.yml": "filters: [math-xrefs.lua]\n"},
+    {"_quarto.yml": "format: lab-html\n", **LAB},
+    {"_quarto.yml": "format:\n  html: default\n  lab-html+x:\n    toc: true\n", **LAB},
+    {"_quarto.yml": "project:\n  type: lab\n", **LAB},
+    # What cannot be read is not reported.
+    {"_quarto.yml": "filters: [\n"},
     {"chapters/_metadata.yml": "filters:\n  - ../math-xrefs.lua\n"},
     {"chapters/p.qmd": "---\nfilters:\n  - math-xrefs.lua\n---\n\n" + STEP},
 ])
@@ -192,11 +241,31 @@ def test_a_document_that_loads_the_filter_passes(tmp_path, files):
     {"_quarto.yml": "filters:\n  - not-math-xrefs.lua\n"},
     {"slides/_metadata.yml": "filters:\n  - math-xrefs.lua\n"},
     # An entry too long to be a file name.
-    {"_quarto.yml": "links:\n  - https://example.org/" + "y" * 300 + "\n", **QWX},
+    {"_quarto.yml": "filters:\n  - " + "y" * 300 + "\n", **QWX},
+    # The name under another key.
+    {"_quarto.yml": "project:\n  resources: [math-xrefs.lua]\ncategories: [qwx]\n", **QWX},
+    {"_quarto.yml": "title: !expr f()\nfilters: [other.lua]\n"},
+    {"_quarto.yml": "description: |\n  - math-xrefs.lua\n"},
+    {"_quarto.yml": "metadata-files: [gone.yml]\nformat: lab-html\n"},
+    {"_quarto-x.yml/a.txt": "A folder.\n"},
 ])
 def test_a_document_that_does_not_load_it_is_flagged(tmp_path, files):
     write(tmp_path, {"chapters/p.qmd": STEP, **files})
     assert formulas(tmp_path, "chapters/p.qmd") == ["exr-a"]
+
+
+def test_a_dangling_config_link_is_passed_over(tmp_path):
+    write(tmp_path, {"p.qmd": STEP})
+    (tmp_path / "_metadata.yml").symlink_to(tmp_path / "gone.yml")
+    assert formulas(tmp_path) == ["exr-a"]
+
+
+def test_an_undefined_id_in_a_formula_the_filter_reads(tmp_path, capsys):
+    write(tmp_path, {"p.qmd": "So $x \\text{ by @exr-gone}$.\n",
+                     "_quarto.yml": "filters: [math-xrefs.lua]\n"})
+    cxt.report(cxt.tree_findings(tmp_path, ["p.qmd"], "site", READER), "site", False)
+    out = capsys.readouterr().out
+    assert "names an id that nothing defines" in out and "so the formula prints @exr-gone." in out
 
 
 def test_a_formula_finding_names_the_subfile_and_the_fix(tmp_path, capsys):
