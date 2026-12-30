@@ -117,19 +117,23 @@ CROSSREF_PREFIXES = (
 )
 # A label Pandoc accepts for a numbered example: words joined by one "-" or "_".
 CROSSREF = rf"@(?i:{'|'.join(CROSSREF_PREFIXES)})-[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*"
-# A bullet, a number, "#.", or an example list's "(@)".
-LIST_MARKER = r"(?:[-*+]|\d+[.)]|\(\d+\)|#\.|\(@[\w-]*\))"
+# A bullet, a number, "#.", an example list's "(@)", or a definition list's ":".
+LIST_MARKER = r"(?:[-*+]|\d+[.)]|\(\d+\)|#\.|\(@[\w-]*\)|:)"
 ITEM_RE = re.compile(rf"^\s*{LIST_MARKER}\s")
-# A definition list's ":", right under its term. Elsewhere ":" opens a caption.
+# The markers of every item that opens on a line, with any task box.
+OPENERS_RE = re.compile(rf"^\s*(?:(?:{LIST_MARKER}|{LETTERED})\s+(?:\[[ xX]\]\s+)?)+")
 DEFINITION_RE = re.compile(r"^\s*:\s")
-# A cross-reference read as an example's marker, after any markers of the items
+# A cross-reference read as an example's marker, after the markers of any items
 # that open on the same line.
 CROSSREF_MARKER_RE = re.compile(
-    rf"^\s*(?:(?:{LIST_MARKER}|:|{LETTERED})\s+(?:\[[ xX]\]\s+)?)*"
+    rf"^\s*(?:(?:{LIST_MARKER}|{LETTERED})\s+(?:\[[ xX]\]\s+)?)*"
     rf"(?P<marker>\({CROSSREF}\)|{CROSSREF}[.)])(?!\S)"
 )
-# Outside a list item, Pandoc reads a line indented this far as code.
-CODE_INDENT_RE = re.compile(r"^(?: {4}| {0,3}\t)")
+# Pandoc reads a line indented this much past the text around it as code.
+CODE_INDENT = 4
+CLOSING_DIV_RE = re.compile(r"^\s*:{3,}\s*$")
+# The last line of a code fence or of the front matter.
+FENCE_END_RE = re.compile(r"^\s*(?:`{3,}|~{3,}|---|\.\.\.)\s*$")
 INDENTED_RE = re.compile(r"^(?: {2,}|\t)\s*\S")
 # A blank line, a div fence, or a heading ends a run of lines.
 BREAK_RE = re.compile(r"^\s*(?:$|:{3,}|#{1,6}\s)")
@@ -203,6 +207,73 @@ def crossref_marker(line: str, raw: str) -> str:
     return marker.group("marker") if marker else ""
 
 
+def indent_of(line: str) -> int:
+    text = line.expandtabs(4)
+    return len(text) - len(text.lstrip())
+
+
+def is_definition(line: str, run: List[str], previous: List[str]) -> bool:
+    """Whether ``line`` opens a definition, not a table's caption.
+
+    A definition follows a term of one line, or an earlier definition, with or
+    without a blank line between them. A table takes two lines or more.
+    """
+    above = run or previous
+    return bool(DEFINITION_RE.match(line)) and bool(above) and (
+        len(above) == 1 or bool(DEFINITION_RE.match(above[0]))
+        or bool(DEFINITION_RE.match(above[1])))
+
+
+def scan_crossrefs(kept: List[Tuple[int, str]], lines: List[str]) -> List[Finding]:
+    """The cross-references in ``kept`` that Pandoc reads as example markers.
+
+    Pandoc looks for a list marker at the start of a block and on every line of
+    a list item, but not inside an ordinary paragraph. So this follows the
+    blocks, and the column where the text of each open item starts.
+    """
+    found: List[Finding] = []
+    run: List[str] = []  # the lines of the current block, before this one
+    previous: List[str] = []  # the lines of the block before that
+    items: List[int] = []  # the text columns of the open items
+    last = 0
+    for number, line in kept:
+        raw = lines[number - 1]
+        if number != last + 1:
+            above = lines[number - 2]
+            # An allowed line is skipped too, and does not end a block.
+            run = [] if FENCE_END_RE.match(above) or not above.strip() else [above]
+        last = number
+        if not raw.strip():
+            previous, run = run or previous, []
+            continue
+        if CLOSING_DIV_RE.match(line) or (not run and BREAK_RE.match(line) and line.strip()):
+            previous, run, items = [], [], []
+            continue
+        indent = indent_of(raw)
+        if not run:
+            while items and items[-1] > indent:
+                items.pop()
+        if not line.strip():  # only a comment or a code span
+            if "`" in raw and "<!--" not in raw and "-->" not in raw:
+                run.append(raw)
+            continue
+        if not run and indent - (items[-1] if items else 0) >= CODE_INDENT:
+            run.append(line)
+            continue
+        definition = is_definition(line, run, previous)
+        reads_markers = bool(items) or definition or (
+            not run and not DEFINITION_RE.match(line))
+        if reads_markers and not opens_math(run):
+            marker = crossref_marker(line, raw)
+            if marker:
+                found.append(Finding(number, marker, "crossref"))
+            opener = OPENERS_RE.match(line) or CROSSREF_MARKER_RE.match(line)
+            if opener:
+                items.append(len(opener.group().expandtabs(4)))
+        run.append(line)
+    return found
+
+
 def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     # The engine drops fenced, front-matter, and allowed lines, so a gap in the
@@ -226,27 +297,14 @@ def scan_file(lines: List[str]) -> Tuple[List[Finding], int]:
         # line as text.
         if bare and not run:
             found.append(Finding(number, bare.group("marker"), "bare"))
-        # The raw line above decides whether a block starts here: a comment's
-        # line is blank once masked, but it does not end a paragraph.
-        starts_block = not run and (
-            number == 1 or bool(BREAK_RE.match(lines[number - 2])))
         # After a blank line, only an indented line continues an item.
-        in_item = in_item and (bool(run) or bool(INDENTED_RE.match(line)))
-        defines = bool(run) and bool(DEFINITION_RE.match(line)) \
-            and not run[-1].lstrip().startswith("|")
-        crossref = crossref_marker(line, lines[number - 1])
-        if crossref and not opens_math(run) and (
-                in_item or defines
-                or (starts_block and not CODE_INDENT_RE.match(line))):
-            found.append(Finding(number, crossref, "crossref"))
-            in_item = True
-        # Inside an ordinary paragraph, Pandoc reads an item's marker as text.
-        in_item = in_item or defines or (
-            not run and bool(ITEM_RE.match(line) or MARKER_RE.match(line)))
+        in_item = bool(ITEM_RE.match(line)) or (
+            in_item and (bool(run) or bool(INDENTED_RE.match(line))))
         if in_item and not bare and misread(line, run):
             found.append(Finding(number, line.split()[0]))
         run.append(line)
-    return found, examined
+    found += scan_crossrefs(kept, lines)
+    return sorted(found), examined
 
 
 def format_message(finding: Finding) -> str:

@@ -106,6 +106,8 @@ after a finished sentence, so read whether the writer meant a list there.
 - A list inside a blockquote is not read.
 - A marker inside an item of another lettered list, such as `(ii)` under `a)`,
   is not reported.
+- A cross-reference right after a table's last row,
+  or after a line of raw HTML or LaTeX such as `<div>`, is not reported.
 - A citation key that opens a line, such as `(@smith2020)`,
   is misread in the same way but not reported,
   since it looks the same as the label of a numbered example.

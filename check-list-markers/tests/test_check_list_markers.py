@@ -52,6 +52,8 @@ def test_each_marker_form_is_flagged_in_an_item(marker):
     ("1.  Item\n\n    Text here\n    (C) either", 4),
     ("- Item text wraps\n  onto two and\n  (C) either", 3),
     ("Term\n:   text\n    (C) either", 3),
+    ("Term\n\n:   text\n    (C) either", 4),
+    ("<div>\n- text\n  (C) either\n</div>", 3),
     ("- We choose\n  (a) this or that", 2),
     ("- Finished sentence.\n  (c) not a first marker", 2),
 ])
@@ -154,15 +156,31 @@ def test_each_crossref_prefix_is_flagged(prefix):
     ("b. (@sec-foo) more", 1),
     ("C.  (@sec-foo) more", 1),
     ("Term\n:   (@sec-foo) more", 2),
+    ("Term\n\n:   (@sec-foo) more", 3),
+    ("Term\n\n:   text\n    (@sec-foo) more", 4),
+    ("Term\n:   text\n\n    text\n    (@sec-foo) more", 5),
+    ("Term\n\n:   a\n    b\n\n:   c\n    (@sec-foo) more", 7),
+    ("Term\n:   a\n    b\n\n:   c\n    (@sec-foo) more", 6),
+    ("- a\n  - b\n\n  text\n  (@sec-foo) more", 5),
     # At the start of a block.
     ("(@sec-foo) more", 1),
     ("Text.\n\n@sec-foo. More", 3),
     ("Text.\n\n   (@sec-foo) more", 3),
     ("::: {.callout-note}\n(@sec-foo) more\n:::", 2),
     ("## Heading\n(@sec-foo) more", 2),
+    ("```r\nx\n```\n(@sec-foo) more", 4),
+    ("---\ntitle: x\n---\n(@sec-foo) more", 4),
+    ("Text.\n\n<!-- a comment -->\n(@sec-foo) more", 4),
+    ("Text.\n\n<!-- `f` -->\n(@sec-foo) more", 4),
+    ("Text.\n\n<!--\nb\n-->\n(@sec-foo) more", 6),
+    ("::: {.callout-note}\nText.\n:::\n(@sec-foo) more", 4),
 ])
 def test_a_crossref_in_an_item_or_at_a_block_start_is_flagged(text, line):
     assert lines_found(text) == [line]
+
+
+def test_findings_of_all_rules_are_in_line_order():
+    assert lines_found("- a\n  (@sec-foo) b\n\n10.\n") == [2, 4]
 
 
 def test_a_long_row_of_markers_is_read_quickly():
@@ -202,7 +220,16 @@ def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
     "- item\n\nSome text\n(@sec-foo) more",
     "Some text\n<!-- a comment -->\n(@sec-foo) more",
     "$$\nx\n$$\n(@sec-foo) more",
+    "Some text\n# 3 of them\n(@sec-foo) more",
+    "Text.\n\n`f`\n(@sec-foo) more",
+    "Some text <!-- check-list-markers: allow: x -->\nmore\n(@sec-foo) more",
+    # In a paragraph that an item's indent does not reach.
+    "1. a\n\n  text\n(@sec-foo) more",
+    "-   a\n\n  text\n(@sec-foo) more",
+    "- a\n\n## Heading\n  text\n  (@sec-foo) more",
     # In a table's caption.
+    "+---+\n| a |\n+---+\n: A caption\n(@sec-foo) more",
+    "a | b\n--|--\nc | d\n\n: A caption\n(@sec-foo) more",
     "| a |\n|---|\n| b |\n\n: A caption\n(@sec-foo) more",
     "| a |\n|---|\n| b |\n: A caption\n(@sec-foo) more",
     # Not at the start of the line's text.
@@ -211,6 +238,10 @@ def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
     # Code, math, a comment, and an allowed line.
     "- a <!-- b\n  (@sec-foo) c --> more",
     "Text.\n\n    (@sec-foo) more",
+    "- a\n\n      (@sec-foo) more",
+    "- a\n\n<!-- a comment -->\n    (@sec-foo) more",
+    "- a\n\n`f`\n(@sec-foo) more",
+    "Term\n:   a\n\n    b\n\n$$\nx\n$$\n(@sec-foo) more",
     "- a\n\n  ```markdown\n  (@sec-foo) more\n  ```",
     "- as in $f\n  (@sec-foo) x$ and",
     "- a\n  (@sec-foo) b <!-- check-list-markers: allow: shows the fault -->",

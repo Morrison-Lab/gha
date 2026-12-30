@@ -13,7 +13,8 @@
   It blocks by default (`fail: true`), because the defect shows only in the render.
   The allow comment needs a reason: `<!-- check-list-markers: allow: <reason> -->`.
   Since gha#3236 it also flags a cross-reference that opens a line as `(@sec-foo)`, `@sec-foo.`, or `@sec-foo)`, which Pandoc reads as a numbered example's marker.
-  Pandoc does so in a list item and at the start of a block, not inside a paragraph, so the scan tracks which of these a line is in.
+  Pandoc does so in a list item and at the start of a block, not inside a paragraph, so `scan_crossrefs` follows the blocks and the text column of each open item.
+  The two older rules keep their simpler tracking.
   Only Quarto's prefixes count, because nothing tells a citation key such as `(@smith2020)` from a real example label.
   Its reference page holds the writer and reviewer instructions.
   Its env vars use the `CLM_` prefix.
