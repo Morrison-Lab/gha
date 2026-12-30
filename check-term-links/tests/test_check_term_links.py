@@ -2,8 +2,10 @@
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -719,6 +721,45 @@ def test_cli_phrases_dirs_teach_only_whole_phrases(prereq_repo, tmp_path):
     assert len(found) == 1 and found[0].startswith("  ex.qmd:7: [unlinked-first-use] 'diagonal matrix'")
     res = run_cli(repo, BASE_REF="main", FAIL="true", TERMS_DIRS=str(site), PHRASES_DIRS=str(site))
     assert "'mean' is a defined term" in res.stdout
+
+
+@pytest.mark.parametrize("key,whole", [
+    ("mutual information", True), ("minimum description length", True), ("almost surely", True),
+    ("entropy", False), ("matrix of", False), ("entropy given", False), ("information about", False),
+    ("almost every", False), ("on average", False), ("these codes", False),
+])
+def test_a_whole_phrase_has_no_function_word_at_either_end(key, whole):
+    assert ctl.is_whole_phrase(key) is whole
+
+
+SITES_STEP_RE = re.compile(r"        id: terms-from\n.*?        run: \|\n(.*?)(?=\n      - name:)", re.S)
+
+
+@pytest.mark.parametrize("repo,terms,phrases", [
+    ("Morrison-Lab/pds", "mds", "lads vcods"),
+    ("Morrison-Lab/sds", "mds pds", "lads vcods"),
+    ("Morrison-Lab/itds", "mds pds", "lads vcods"),
+    ("Morrison-Lab/rme", "mds pds sds", "lads vcods"),
+    ("Morrison-Lab/lds", "mds pds sds", "lads vcods itds"),
+    ("Morrison-Lab/mlg", "mds pds sds lds", "lads vcods itds"),
+    ("Morrison-Lab/dds", "mds pds sds lds", "lads vcods itds"),
+    ("someone/else", "", ""),
+])
+def test_the_workflow_reads_the_sites_before_each_repository(tmp_path, repo, terms, phrases):
+    """Run the workflow's own step, with a `git` that makes an empty clone (gha#3259)."""
+    workflow = (SCRIPT.parents[1] / ".github/workflows/check-term-links.yml").read_text()
+    step = textwrap.dedent(SITES_STEP_RE.search(workflow).group(1))
+    fake_git = tmp_path / "bin" / "git"
+    fake_git.parent.mkdir()
+    fake_git.write_text('#!/usr/bin/env bash\nmkdir -p "${@: -1}"\n')
+    fake_git.chmod(0o755)
+    output = tmp_path / "output"
+    subprocess.run(["bash", "-c", step], check=True, env={
+        "PATH": f"{fake_git.parent}:{os.environ['PATH']}", "REPO": repo, "TERMS_FROM": "", "PHRASES_FROM": "",
+        "GH_TOKEN": "x", "RUNNER_TEMP": str(tmp_path), "GITHUB_OUTPUT": str(output)})
+    read = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    names = {key: " ".join(d.rsplit("__", 1)[1] for d in dirs.split()) for key, dirs in read.items()}
+    assert names == {"dirs": terms, "phrases-dirs": phrases}
 
 
 def test_cli_without_terms_dirs_the_prerequisite_term_is_unknown(prereq_repo):

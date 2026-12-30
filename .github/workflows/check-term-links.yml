@@ -54,8 +54,9 @@ on:
           vector's entries. Only their terms of two or more words, such as
           "diagonal matrix", are known here (gha#2397). Left empty, it defaults
           to lads and vcods for the notes sites after them in the course
-          sequence, and to none for any other repository. `none` turns the
-          default off, and so does `terms-from: none`.
+          sequence, with itds too for lds, mlg, and dds (gha#3259), and to none
+          for any other repository. `none` turns the default off, and so does
+          `terms-from: none`.
         type: string
         default: ''
       allow-file:
@@ -120,7 +121,7 @@ jobs:
             explicit=false
             case "$repo_lc" in
               morrison-lab/pds | morrison-lab/cds | morrison-lab/mcs) TERMS_FROM="Morrison-Lab/mds" ;;
-              morrison-lab/sds | morrison-lab/ids) TERMS_FROM="Morrison-Lab/mds Morrison-Lab/pds" ;;
+              morrison-lab/sds | morrison-lab/itds) TERMS_FROM="Morrison-Lab/mds Morrison-Lab/pds" ;;
               morrison-lab/lds | morrison-lab/rme) TERMS_FROM="Morrison-Lab/mds Morrison-Lab/pds Morrison-Lab/sds" ;;
               # dds (deep learning) builds on lds; lds is private, so without
               # WORKFLOW_TOKEN its clone only warns, and mds, pds, and sds still load (gha#1523).
@@ -133,7 +134,10 @@ jobs:
           if [ -z "$PHRASES_FROM" ] && [ "$TERMS_FROM" != "none" ]; then
             phrases_explicit=false
             case "$repo_lc" in
-              morrison-lab/pds | morrison-lab/sds | morrison-lab/ids | morrison-lab/lds | morrison-lab/rme | morrison-lab/mlg | morrison-lab/dds) PHRASES_FROM="Morrison-Lab/lads Morrison-Lab/vcods" ;;
+              morrison-lab/pds | morrison-lab/sds | morrison-lab/itds | morrison-lab/rme) PHRASES_FROM="Morrison-Lab/lads Morrison-Lab/vcods" ;;
+              # lds builds on itds (information theory), and mlg and dds build on lds.
+              # sds and rme do not rely on itds (gha#3259).
+              morrison-lab/lds | morrison-lab/mlg | morrison-lab/dds) PHRASES_FROM="Morrison-Lab/lads Morrison-Lab/vcods Morrison-Lab/itds" ;;
             esac
           fi
           # Clone each site shallowly and leave the directories in $dirs.
