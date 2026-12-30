@@ -1510,6 +1510,9 @@ jobs:
       - name: Run prior-verdict link rewrite tests (gha#1766)
         shell: bash
         run: bash .github/workflows/scripts/tests/run-placeholder-link-tests.sh
+      - name: Run prior review context tests (gha#3256)
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-prior-context-tests.sh
       - name: Run detect-review-request matcher tests
         shell: bash
         run: bash .github/workflows/scripts/tests/run-detect-review-request-tests.sh
