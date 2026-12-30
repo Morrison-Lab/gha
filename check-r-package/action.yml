@@ -114,10 +114,10 @@ inputs:
     description: Path to R source files.
     default: 'R'
   check-extra:
-    description: Run extra package checks (warnings as errors, readme freshness, or random-order tests).
+    description: Run extra package checks (warnings as errors, readme freshness, random-order tests, or roxygen2 documentation).
     default: 'false'
   extra-check:
-    description: Which extra check to run (warnings, random-order, or readme).
+    description: Which extra check to run (warnings, random-order, readme, or docs).
     default: 'warnings'
   check-formatting:
     description: Check R formatting with Air.
