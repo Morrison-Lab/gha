@@ -1064,6 +1064,29 @@ def test_document_without_site_links_fetches_no_index(project, sites):
     assert sites == []
 
 
+KEEP_LINKS = ("--resolve-site-links", "false")
+
+
+def test_site_links_stay_as_written_when_resolving_is_off(project, sites):
+    write(project / "hw" / "hw2.qmd", LINKED + "\nSee @down:def-x.\n")
+    assert generate(*KEEP_LINKS, sources=("hw/hw2.qmd",)) == 0
+    question, _, _ = LINKED.partition("::: {.sol}")
+    assert (project / "out" / "hw2.qmd").read_text() == f"{question}See @down:def-x.\n"
+    assert sites == []
+
+
+@needs_quarto
+def test_check_with_resolving_off_wants_the_links_as_written(project, sites, capsys):
+    write(project / "hw" / "hw2.qmd", LINKED + "\nSee @down:def-x.\n")
+    assert generate(*KEEP_LINKS, sources=("hw/hw2.qmd",)) == 0
+    assert check(*KEEP_LINKS, sources=("hw/hw2.qmd",)) == 0, capsys.readouterr().out
+    assert sites == []
+    path = project / "out" / "hw2.qmd"
+    path.write_text(path.read_text().replace("table](@mcs:def-truth-table)", f"table]({MCS}#def-truth-table)"))
+    assert check(*KEEP_LINKS, sources=("hw/hw2.qmd",)) == 1
+    assert "does not match" in capsys.readouterr().out
+
+
 def test_moved_label_is_linked_on_the_one_site_that_has_it(sites, capsys):
     lines = student_qmd_links.resolve_links(["[a](@mcs:def-moved) [b](@mcs:def-moved)"], [False])
     address = "https://morrison-lab.github.io/dsc/chapters/graphs.html#def-moved"

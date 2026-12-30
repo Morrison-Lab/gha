@@ -18,6 +18,8 @@
 #                                 resolved against the including file
 #   <root>/misnamed/       the same project with its answer in a `.solution`
 #                          div, which the assign filter does not hide
+#   <root>/site-links/     the same project with a link to a lab site that does
+#                          not exist, so resolving its links must fail
 #   <root>/unrenderable/   the same project with a second source, hw2.qmd,
 #                          that passes the check but cannot be rendered
 #
@@ -78,6 +80,9 @@ cp -R "$good" "$root/misnamed"
 sed -i.bak 's/^::: {\.sol}$/::: {.solution}/' "$root/misnamed/hw/hw1.qmd"
 rm "$root/misnamed/hw/hw1.qmd.bak"
 grep -q '^::: {\.solution}$' "$root/misnamed/hw/hw1.qmd"
+
+cp -R "$good" "$root/site-links"
+printf '\nRead about [proofs](@nosite:def-proof).\n' >> "$root/site-links/hw/hw1.qmd"
 
 cp -R "$good" "$root/unrenderable"
 cat > "$root/unrenderable/hw/hw2.qmd" <<'EOF'

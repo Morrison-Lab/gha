@@ -44,6 +44,10 @@ on:
         description: Top-level front-matter keys, separated by spaces, to remove from each student file.
         type: string
         default: ''
+      resolve-site-links:
+        description: Give each [text](@site:id) link its address; false leaves it as written.
+        type: boolean
+        default: true
       require-answers:
         description: Fail a source that has no answer-key-only div, rather than warn.
         type: boolean
@@ -118,6 +122,7 @@ jobs:
           drop-render-chunks: ${{ inputs.drop-render-chunks }}
           prune-macros: ${{ inputs.prune-macros }}
           drop-front-matter-keys: ${{ inputs.drop-front-matter-keys }}
+          resolve-site-links: ${{ inputs.resolve-site-links }}
           require-answers: ${{ inputs.require-answers }}
           check: ${{ inputs.check }}
           render: ${{ inputs.render }}

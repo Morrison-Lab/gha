@@ -45,6 +45,9 @@
   It reads neither the filter's `cross-site-xrefs:` settings nor the bibliography,
   so a bibliography key shaped like a label on a lab site (`mcs:def-x`) is refused.
   A document with no such link fetches no index.
+  `resolve-site-links: false` turns both sides off (gha#3276).
+  csci201 publishes files that this action writes, and its own filter resolves their links,
+  so a fixed address there breaks when a label moves to another page.
   The writer puts the address in place,
   except on a line with a `|`, where it makes a same-width reference link, `[text][#mcs:def-x]`,
   and defines the address at the end of the file.
@@ -74,6 +77,8 @@ writer with no student file written, and fail the checker's source-side
 check, while a `<div class="note">` control must pass both;
 the writer's five `:::` spellings of an answer div are also run through the
 checker, so the two cannot disagree about them unnoticed.
+The selftest's `site-links` project has a link to a site that does not exist,
+so its run passes only when `resolve-site-links: false` reaches both scripts.
 The cross-site link cases replace `anchor_index.fetch`, so they need no network.
 The cases that need Quarto skip without it unless
 `STUDENT_QMD_REQUIRE_QUARTO=1` is set, as the `student-qmd` selftest job sets

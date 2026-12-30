@@ -61,6 +61,14 @@ inputs:
       An included file that sets one of these keys gets no warning for it,
       so also name here a key that only your own tools read.
     default: ''
+  resolve-site-links:
+    description: >-
+      Give each link to a label on another lab site, `[text](@site:id)`, its
+      address, for a student whose own Quarto has no filter to resolve it.
+      Set it to false when a lab site that has the filter
+      (qwx's cross-site-xrefs.lua) renders the files:
+      the references then stay as written.
+    default: 'true'
   require-answers:
     description: >-
       Fail a source that has no answer-key-only div, since nothing about its
@@ -170,6 +178,7 @@ runs:
         INPUT_DROP_RENDER_CHUNKS: ${{ inputs.drop-render-chunks }}
         INPUT_PRUNE_MACROS: ${{ inputs.prune-macros }}
         INPUT_DROP_FRONT_MATTER_KEYS: ${{ inputs.drop-front-matter-keys }}
+        INPUT_RESOLVE_SITE_LINKS: ${{ inputs.resolve-site-links }}
         INPUT_INDEX_TITLE: ${{ inputs.index-title }}
         INPUT_INDEX_BACK_HREF: ${{ inputs.index-back-href }}
       run: |
@@ -191,6 +200,7 @@ runs:
           --drop-render-chunks "$INPUT_DROP_RENDER_CHUNKS" \
           --prune-macros "$INPUT_PRUNE_MACROS" \
           --drop-front-matter-keys "$INPUT_DROP_FRONT_MATTER_KEYS" \
+          --resolve-site-links "$INPUT_RESOLVE_SITE_LINKS" \
           --index-title "$INPUT_INDEX_TITLE" \
           --index-back-href "$INPUT_INDEX_BACK_HREF" \
           --list-file "$list"
@@ -213,6 +223,7 @@ runs:
         INPUT_DROP_RENDER_CHUNKS: ${{ inputs.drop-render-chunks }}
         INPUT_PRUNE_MACROS: ${{ inputs.prune-macros }}
         INPUT_DROP_FRONT_MATTER_KEYS: ${{ inputs.drop-front-matter-keys }}
+        INPUT_RESOLVE_SITE_LINKS: ${{ inputs.resolve-site-links }}
         INPUT_REQUIRE_ANSWERS: ${{ inputs.require-answers }}
       run: |
         set -euo pipefail
@@ -227,6 +238,7 @@ runs:
           --drop-render-chunks "$INPUT_DROP_RENDER_CHUNKS" \
           --prune-macros "$INPUT_PRUNE_MACROS" \
           --drop-front-matter-keys "$INPUT_DROP_FRONT_MATTER_KEYS" \
+          --resolve-site-links "$INPUT_RESOLVE_SITE_LINKS" \
           --require-answers "$INPUT_REQUIRE_ANSWERS"
 
     # A student renders the file on their own machine, outside the project,

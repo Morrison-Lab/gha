@@ -24,6 +24,7 @@ jobs:
       # drop-render-chunks: true      # also drop `quarto render` code blocks
       # prune-macros: true            # drop unused LaTeX macro definitions
       # drop-front-matter-keys: canvas  # drop instructor-only front-matter keys
+      # resolve-site-links: false     # keep @site:id links, for a lab site that renders the files
       # require-answers: false        # warn, not fail, on a source with no answers
       # render: false                 # skip rendering (e.g. cells need R)
       # artifact-name: student-qmd    # upload the files

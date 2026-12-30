@@ -6478,6 +6478,22 @@ jobs:
           # ran and the check is what stopped it.
           grep -q 'FIXTURE-ANSWER-B' _ci-student-qmd/misnamed/_student/hw1.qmd
 
+      # The link names a site that does not exist, so the writer or the check
+      # fails if `resolve-site-links: false` does not reach it (gha#3276).
+      - name: Links to other lab sites must stay when resolving is off
+        uses: ./student-qmd
+        with:
+          working-directory: _ci-student-qmd/site-links
+          sources: hw/*.qmd
+          output-dir: _student
+          resolve-site-links: 'false'
+          render: 'false'
+          install-quarto: 'false'
+
+      - name: Assert the link is as written
+        shell: bash
+        run: grep -qF '[proofs](@nosite:def-proof)' _ci-student-qmd/site-links/_student/hw1.qmd
+
       # One Quarto call renders every student file (gha#2702), so a file that
       # cannot be rendered must fail the action even when an earlier one can.
       - name: A student file that cannot be rendered must fail the action

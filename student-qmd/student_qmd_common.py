@@ -97,6 +97,7 @@ class Config:
     drop_render_chunks: bool = False
     prune_macros: bool = False
     drop_front_matter_keys: frozenset[str] = frozenset()
+    resolve_site_links: bool = True
     misnamed: frozenset[str] = field(init=False)
 
     def __post_init__(self) -> None:
