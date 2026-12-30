@@ -4,9 +4,11 @@
 # 1. Every book and article must have a DOI field
 # 2. Every DOI must resolve to a valid URL
 # 3. Reference information must match the document at the DOI URL
+# 4. No file may define a key twice, whatever the entry's type
 #
 # Keys listed in the BIB_EXCLUDE_KEYS environment variable (space/comma
-# separated) are skipped -- use this for older works that have no DOI.
+# separated) are skipped by checks 1 to 3 -- use this for older works that
+# have no DOI.
 
 suppressPackageStartupMessages({
   library(bib2df)
@@ -57,6 +59,89 @@ check_doi_field <- function(entry) {
   }
 
   return(list(has_doi = TRUE, error = NULL))
+}
+
+#' Find where a BibTeX entry closes
+#'
+#' @param opener Position of the entry's opening brace
+#' @param braces Data frame of every brace: its position `at`, and the `depth`
+#'   after it
+#' @return Position of the closing brace, or NA when the entry never closes
+find_entry_end <- function(opener, braces) {
+  own_depth <- braces$depth[match(opener, braces$at)]
+  braces$at[which(braces$at > opener & braces$depth < own_depth)[1]]
+}
+
+#' Locate the entries of a BibTeX file
+#'
+#' An entry starts on a line whose first visible character is `@`, the rule
+#' [bib2df::bib2df()] uses, and runs to the brace that closes it, so an `@`
+#' that opens a line inside a value starts no entry. An entry that never closes
+#' runs to the next one. `@string`, `@preamble` and `@comment` hold no key.
+#' An entry in parentheses is not read, since Pandoc rejects a file with one.
+#'
+#' @param filepath Path to BibTeX file
+#' @return Data frame with one row per entry: its `key`, the `line` it starts
+#'   on, and its `text` with every run of white space written as one space
+locate_entries <- function(filepath) {
+  # A byte that is not UTF-8, as in a Latin-1 file, becomes its code.
+  lines <- iconv(readLines(filepath, warn = FALSE), "UTF-8", "UTF-8", sub = "byte")
+  # In a locale that is not UTF-8, readLines() keeps a byte order mark.
+  lines <- str_remove(lines, "^\\x{feff}")
+  text <- paste(lines, collapse = "\n")
+  line_starts <- cumsum(c(1, nchar(lines) + 1))
+
+  # Pandoc prints an escaped brace, `\{`, as text, so it opens nothing.
+  unescaped_brace <- "(?<!\\\\)(?:\\\\\\\\)*[{}]"
+  braces <- data.frame(at = str_locate_all(text, unescaped_brace)[[1]][, "end"])
+  braces$depth <- cumsum(ifelse(str_sub(text, braces$at, braces$at) == "{", 1, -1))
+
+  heads <- str_locate_all(
+    text,
+    regex("^\\h*@\\s*[[:alnum:]]+\\s*\\{", multiline = TRUE)
+  )[[1]]
+  closes <- vapply(heads[, "end"], find_entry_end, numeric(1), braces = braces)
+  inside_another <- heads[, "start"] < c(0, cummax(ifelse(is.na(closes), 0, closes)))[seq_len(nrow(heads))]
+  heads <- heads[!inside_another, , drop = FALSE]
+  closes <- closes[!inside_another]
+  next_start <- c(heads[-1, "start"] - 1, nchar(text))
+  closes[is.na(closes)] <- next_start[is.na(closes)]
+
+  bodies <- str_squish(str_sub(text, heads[, "start"], closes))
+  parts <- str_match(bodies, "^@\\s*([[:alnum:]]+)\\s*\\{\\s*([^,\\s]+)\\s*,")
+  has_key <- !is.na(parts[, 3]) &
+    !(tolower(parts[, 2]) %in% c("string", "preamble", "comment"))
+  data.frame(
+    key = parts[has_key, 3],
+    line = findInterval(heads[has_key, "start"], line_starts),
+    text = bodies[has_key]
+  )
+}
+
+#' Describe each key that a BibTeX file defines more than once
+#'
+#' Pandoc shows the last copy and says nothing about the others, so an edit to
+#' an earlier copy never reaches the page. Keys are compared as Pandoc compares
+#' them: `Smith2020` and `smith2020` are two keys.
+#'
+#' @inheritParams locate_entries
+#' @return Character vector with one message per repeated key
+find_repeated_keys <- function(filepath) {
+  entries <- locate_entries(filepath)
+  repeated <- unique(entries$key[duplicated(entries$key)])
+  vapply(repeated, function(key) {
+    copies <- entries[entries$key == key, ]
+    same <- length(unique(copies$text)) == 1
+    sprintf(
+      "Key '%s' is defined %d times in %s, on lines %s. %s",
+      key, nrow(copies), filepath, paste(copies$line, collapse = ", "),
+      if (same) {
+        "The copies are the same: delete all but one."
+      } else {
+        "The copies differ, and Pandoc uses the last: keep the correct one."
+      }
+    )
+  }, character(1), USE.NAMES = FALSE)
 }
 
 #' Validate that a DOI resolves to a valid URL
@@ -464,7 +549,10 @@ check_bibliography_file <- function(filepath,
     ))
   }
 
-  errors <- c()
+  errors <- find_repeated_keys(filepath)
+  for (error_msg in errors) {
+    cat(sprintf("  ❌ %s\n", error_msg))
+  }
   warnings <- c()
   checked_count <- 0
 

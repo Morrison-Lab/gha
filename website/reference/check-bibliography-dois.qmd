@@ -3,7 +3,23 @@ title: "check-bibliography-dois.yml"
 ---
 
 Validate that book and article BibTeX entries have DOIs that resolve and match
-CrossRef metadata.
+CrossRef metadata, and that no `.bib` file defines a key twice.
+
+## Repeated keys
+
+The check fails when one `.bib` file defines a key more than once.
+The message names the key and the line of each copy,
+and says whether the copies are the same.
+Pandoc shows the last copy without a warning,
+so an edit to an earlier copy never reaches the page.
+
+- Every entry type counts, although only books and articles need a DOI.
+- `exclude-keys` does not exempt a repeated key.
+- Two files may define the same key.
+- `Smith2020` and `smith2020` are two keys, as they are to Pandoc.
+- An entry inside a `@comment{...}` block does not count.
+- Neither does one that starts partway through a line,
+  although Pandoc reads it.
 
 ## Inputs
 

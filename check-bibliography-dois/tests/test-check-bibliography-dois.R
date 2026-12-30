@@ -385,4 +385,148 @@ check("book missing DOI has_doi", check_doi_field(entry_book_missing_doi)$has_do
 entry_misc_without_doi <- list(CATEGORY = "misc", BIBTEXKEY = "misc_entry")
 check("misc without DOI has_doi", check_doi_field(entry_misc_without_doi)$has_doi, TRUE)
 
+# Test 13 (gha#3244): a key defined twice in one file fails.
+write_bib <- function(...) {
+  path <- tempfile(fileext = ".bib")
+  writeLines(c(...), path)
+  path
+}
+wiki <- c("@misc{wiki_bayes,", "  title = {Bayes},", "  year = {2026}", "}")
+
+# 13a: identical copies, written with different spacing and a comment between.
+same_copies <- write_bib(
+  wiki, "", "% an old note", "@misc{wiki_bayes, title = {Bayes},   year = {2026} }"
+)
+check(
+  "identical copies are named with both lines",
+  find_repeated_keys(same_copies),
+  paste0(
+    "Key 'wiki_bayes' is defined 2 times in ", same_copies, ", on lines 1, 7. ",
+    "The copies are the same: delete all but one."
+  )
+)
+# 13b: copies that differ only in a field's second line, after an `@` that
+# starts no entry.
+long_title <- function(end) {
+  c("@misc{wiki_bayes,", "  note = {talk @ JSM},", "  title = {Bayes", paste0("    ", end, "}"), "}")
+}
+different_copies <- write_bib(long_title("theorem"), long_title("rule"))
+check(
+  "different copies are reported as different",
+  grepl("on lines 1, 6\\. The copies differ", find_repeated_keys(different_copies)),
+  TRUE
+)
+# 13c: the same key in two separate files is allowed.
+check("one copy in each of two files", find_repeated_keys(write_bib(wiki)), character(0))
+# 13d: these repeat a word after the brace, but none repeats a key.
+no_repeat <- write_bib(
+  "@string{jasa={JASA, US}}", "@string{jasa={JASA, US}}",
+  "@comment{wiki_bayes, old}", "@comment{wiki_bayes, old}",
+  "@preamble{a, b}", "@preamble{a, b}",
+  wiki, "% @misc{wiki_bayes,", "@misc{Wiki_Bayes, note = {see @misc{wiki_bayes, x}}}"
+)
+check("strings, comments and case do not repeat a key", find_repeated_keys(no_repeat), character(0))
+check("a file with no entries", find_repeated_keys(write_bib("% empty")), character(0))
+# 13d2: an `@` that opens a line inside a value starts no entry, so the titles
+# after it are compared.
+note_first <- function(note, title) {
+  c("@misc{wiki_bayes,", note, paste0("  title = {", title, "}"), "}")
+}
+posts <- list(
+  c("  note = {Posted by", "@user on X},"),
+  c("  note = {Copied from", "@misc{other, x}},")
+)
+for (post in posts) {
+  check(
+    paste("copies that differ after the line", post[2]),
+    grepl("The copies differ", find_repeated_keys(write_bib(note_first(post, "One"), note_first(post, "Two")))),
+    TRUE
+  )
+}
+# 13d2b: an escaped brace closes nothing, so the titles after it are compared.
+escaped <- c("  note = {a \\} b},")
+check(
+  "copies that differ after an escaped brace",
+  grepl("The copies differ", find_repeated_keys(write_bib(note_first(escaped, "One"), note_first(escaped, "Two")))),
+  TRUE
+)
+# 13d3: text between two copies is not part of either.
+check(
+  "a comment with braces between identical copies",
+  grepl("same", find_repeated_keys(write_bib(wiki, "% added by {Ann} (2024)", wiki))),
+  TRUE
+)
+# 13d4: a parenthesis opens no entry, in or out of a value.
+for (mention in list(c("@misc{thanks, note = {Thanks to", "@ann (for help}}"), "@ann (for help")) {
+  check(
+    paste("copies between", mention[length(mention)], "and a later parenthesis"),
+    grepl("defined 2 times", find_repeated_keys(write_bib(mention, wiki, wiki, "@misc{other, title = {(x)}}"))),
+    TRUE
+  )
+}
+check(
+  "a key after a parenthesis is not a copy",
+  find_repeated_keys(write_bib("@misc(wiki_bayes, title = {x})", wiki)),
+  character(0)
+)
+# 13d5: a copy inside a comment block does not count, and Pandoc skips it too.
+check(
+  "a copy inside a comment block",
+  find_repeated_keys(write_bib("@comment{", wiki, "}", wiki)),
+  character(0)
+)
+# 13d6: an entry that never closes does not hide the ones after it.
+check(
+  "an entry that never closes",
+  grepl("on lines 3, 7", find_repeated_keys(write_bib("@misc{open,", "  title = {Open", wiki, wiki))),
+  TRUE
+)
+open_entry <- c("@misc{open,", "  title = {Open},")
+check(
+  "an entry that never closes ends at the next one",
+  grepl("The copies are the same", find_repeated_keys(write_bib(open_entry, wiki, open_entry))),
+  TRUE
+)
+# 13d7: a Latin-1 file, whose bytes are not UTF-8.
+latin1_copies <- function(first, second) {
+  path <- tempfile(fileext = ".bib")
+  entry <- function(byte) c(charToRaw("@misc{muller, author = {M"), as.raw(byte), charToRaw("ller}}\n"))
+  writeBin(c(entry(first), entry(second)), path)
+  find_repeated_keys(path)
+}
+check("a Latin-1 file", grepl("on lines 1, 2\\. The copies are the same", latin1_copies(0xfc, 0xfc)), TRUE)
+check("copies that differ in a Latin-1 letter", grepl("The copies differ", latin1_copies(0xfc, 0xf6)), TRUE)
+# 13d8: a byte order mark or a no-break space before an entry, in each locale,
+# since readLines() drops the mark in a UTF-8 one only.
+old_locale <- Sys.getlocale("LC_CTYPE")
+for (locale in c("C", "C.UTF-8")) {
+  invisible(Sys.setlocale("LC_CTYPE", locale))
+  for (before in list(c(0xef, 0xbb, 0xbf), c(0xc2, 0xa0))) {
+    marked <- tempfile(fileext = ".bib")
+    writeBin(c(as.raw(before), charToRaw("@misc{a, t={x}}\n@misc{a, t={x}}\n")), marked)
+    check(
+      paste("before the entry:", paste(as.hexmode(before), collapse = " "), "in", locale),
+      grepl("on lines 1, 2\\.", find_repeated_keys(marked)),
+      TRUE
+    )
+  }
+}
+invisible(Sys.setlocale("LC_CTYPE", old_locale))
+# 13e: three copies are one message.
+check(
+  "three copies",
+  grepl("defined 3 times .* on lines 1, 5, 9", find_repeated_keys(write_bib(wiki, wiki, wiki))),
+  TRUE
+)
+# 13f: the whole-file check counts the repeated key as an error, for an entry
+# type whose DOI it does not read, and makes no request for it.
+call_count <- 0
+res_repeated <- check_bibliography_file(
+  same_copies,
+  http_get = mock_get_should_not_call,
+  backoff_base_sec = 0
+)
+check("a repeated key is an error of the file", res_repeated$errors_count, 1L)
+check("a repeated key needs no request", call_count, 0)
+
 cat("All check-bibliography-dois R unit tests passed!\n")
