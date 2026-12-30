@@ -460,18 +460,30 @@ jobs:
           # prompt asks a confirming review to link the prior verdict, and
           # without a URL here the reviewer wrote a made-up
           # `#issuecomment-placeholder` link (Morrison-Lab/bcs#1122).
+          # Each of the three parts has a limit of its own. Under one limit
+          # for all, two long reviews cut off the replies, and the next
+          # review said that there were none (gha#3256). `newest` keeps the
+          # newest items that fit, oldest first, and cuts the first that
+          # does not fit.
+          NEWEST='def newest($max):
+            reduce reverse[] as $item ({room: $max, kept: []};
+              if .room <= 0 then .
+              elif ($item | length) <= .room
+              then .room -= ($item | length) | .kept = [$item] + .kept
+              else .kept = [$item[:.room] + "\n\n... (the rest is cut)"] + .kept | .room = 0 end)
+            | .kept | join("\n\n");'
           SUMMARY=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
             --jq '.[] | select((.user.login == "github-actions[bot]" or .user.login == "claude[bot]") and ((.body // "") | test("### (Code Review|Verdict)"))) | {created_at, html_url, body}' \
-            2>/dev/null | jq -rs '.[-3:] |
-                  map("=== Summary posted \(.created_at) at \(.html_url) ===\n\(.body)") | join("\n\n")' \
+            2>/dev/null | jq -rs "$NEWEST"' .[-3:] |
+                  map("=== Summary posted \(.created_at) at \(.html_url) ===\n\(.body)") | newest(16000)' \
             2>/dev/null || true)
           # PR review comments hold the per-line inline findings — these are the
           # most important for deduplication since the prompt tells Claude not to
           # restate inline findings in the summary.
           INLINE=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/comments?per_page=100" \
             --jq '.[] | select(.user.login == "claude[bot]") | {path, line, original_line, body}' \
-            2>/dev/null | jq -rs '.[-30:] |
-                  map("=== Inline finding on \(.path):\(.line // .original_line) ===\n\(.body)") | join("\n\n")' \
+            2>/dev/null | jq -rs "$NEWEST"' .[-30:] |
+                  map("=== Inline finding on \(.path):\(.line // .original_line) ===\n\(.body)") | newest(16000)' \
             2>/dev/null || true)
           # Replies from people (not bots) hold the author's rebuttals. A
           # rebuttal posted as a PR comment has no review thread to resolve,
@@ -483,10 +495,10 @@ jobs:
           # the reviewer's prompt.
           REPLIES=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments?per_page=100" \
             --jq '.[] | select(.user.type != "Bot" and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")) | {created_at, html_url, login: .user.login, body}' \
-            2>/dev/null | jq -rs '.[-5:] |
-                  map("=== Reply by \(.login) posted \(.created_at) at \(.html_url) ===\n\(.body)") | join("\n\n")' \
+            2>/dev/null | jq -rs "$NEWEST"' .[-5:] |
+                  map("=== Reply by \(.login) posted \(.created_at) at \(.html_url) ===\n\(.body)") | newest(8000)' \
             2>/dev/null || true)
-          REVIEWS=$(printf '%s\n\n%s\n\n%s' "$INLINE" "$SUMMARY" "$(printf '%s' "$REPLIES" | head -c 4000)" | head -c 16000)
+          REVIEWS=$(printf '%s\n\n%s\n\n%s' "$INLINE" "$SUMMARY" "$REPLIES")
           DELIMITER="eof_$(openssl rand -hex 8)"
           {
             echo "prior-context<<${DELIMITER}"
