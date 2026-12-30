@@ -170,6 +170,37 @@ def test_main_reads_files_and_strings_from_the_environment(tmp_path):
     assert result.returncode == 1 and "'other title'" in result.stdout
 
 
+TITLE_IN_PROSE = {"_quarto.yml": "website:\n  title: Mine\n",
+                  "CLAUDE.md": "This is Template Title, made from https://%s\n" % REPO_URL}
+
+
+def test_main_reads_prose_files_for_the_strings_only(tmp_path):
+    result = run_main(tmp_path, TITLE_IN_PROSE, CTI_STRINGS="Template Title")
+    assert result.returncode == 1
+    assert "file=CLAUDE.md,line=1," in result.stdout
+    assert "still holds the template's 'template title'" in result.stdout
+    assert "examined 2 file(s), 1 finding(s)" in result.stdout
+
+
+@pytest.mark.parametrize("env", [{}, {"CTI_STRINGS": "Template Title", "CTI_PROSE_FILES": ""}])
+def test_main_reads_no_prose_file_without_strings_or_with_an_empty_list(tmp_path, env):
+    result = run_main(tmp_path, TITLE_IN_PROSE, **env)
+    assert result.returncode == 0 and "examined 1 file(s), 0 finding(s)" in result.stdout
+
+
+def test_main_reads_a_file_in_both_lists_once(tmp_path):
+    result = run_main(tmp_path, TITLE_IN_PROSE, CTI_STRINGS="Template Title",
+                      CTI_FILES="_quarto.yml CLAUDE.md")
+    assert "examined 2 file(s), 2 finding(s)" in result.stdout
+
+
+def test_main_reads_the_package_help_page_by_default(tmp_path):
+    (tmp_path / "man").mkdir()
+    result = run_main(tmp_path, {"man/tpl-package.Rd": "\\title{tpl: Template Title}\n"},
+                      CTI_STRINGS="Template Title")
+    assert result.returncode == 1 and "file=man/tpl-package.Rd,line=1," in result.stdout
+
+
 @pytest.mark.parametrize("bad", ["", "no-slash", "a/b/c"])
 def test_main_rejects_a_malformed_template(tmp_path, bad):
     assert run_main(tmp_path, STALE, CTI_TEMPLATE=bad).returncode == 2
@@ -188,4 +219,5 @@ def _declared_default(path, key):
 ])
 def test_declared_defaults_agree_with_the_script(path):
     assert _declared_default(path, "files") == cti.DEFAULT_FILES
+    assert _declared_default(path, "prose-files") == cti.DEFAULT_PROSE_FILES
     assert _declared_default(path, "fail") == "true"

@@ -13,6 +13,10 @@
   It also reports a `site-url:` or `repo-url:` that names another repository,
   because itds (named `ids` before) published a sitemap of `/ids/` addresses that answer 404 (seen 2026-12-29).
   A line that already holds the template's value gets one finding, not two.
+  The defaults read `man/*.Rd` too, and read `CLAUDE.md` and the other files in `prose-files` for the `strings` literals only:
+  vcods and lads, both made from qwt, kept the template's title in the package help page and in `CLAUDE.md` for almost three weeks (December 2026).
+  `prose-files` skips the template's addresses because a derived repository's instructions often credit the template by link.
+  `README.md` is not in the default, because the one in itds rightly credits the "Quarto website template" by name.
   It takes its file listing and flag reader from `check-common/diffscope.py`, so keep `check-common` beside it.
   Its env vars use the `CTI_` prefix.
 
@@ -23,6 +27,6 @@ the derived needles, the flagged lines (either URL, any case, or a listed litera
 the addresses of another repository in `site-url:` and `repo-url:`,
 the unflagged ones (another repository in any other key, a longer name, and the allow comment, whose reason is required),
 and `main()` in throwaway git repos: its blocking default, its warn mode, the skip in the template,
-the error when no file matches, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
+the error when no file matches, the files read for `strings` only, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.
 CI runs it in the `template-identity` job in `_selftest.yml`, followed by real
 `uses: ./check-template-identity` calls over a staged config file.

@@ -22,7 +22,14 @@ on:
         description: >-
           Space-separated git pathspecs of the tracked files to read.
         type: string
-        default: '_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd'
+        default: '_quarto.yml _quarto-website.yml _quarto-book.yml DESCRIPTION index.qmd man/*.Rd'
+      prose-files:
+        description: >-
+          Space-separated git pathspecs of the tracked files to read for the
+          listed strings only, because they may credit the template by its
+          address. Empty reads none.
+        type: string
+        default: 'CLAUDE.md AGENTS.md .github/copilot-instructions.md'
       strings:
         description: >-
           Newline-separated extra literals a derived repository must not
@@ -52,5 +59,6 @@ jobs:
           python-version: ${{ inputs.python-version }}
           template: ${{ inputs.template }}
           files: ${{ inputs.files }}
+          prose-files: ${{ inputs.prose-files }}
           strings: ${{ inputs.strings }}
           fail: ${{ inputs.fail }}
