@@ -143,7 +143,7 @@ QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 ALLOW_RE = re.compile(r"<!--\s*def-equiv-ok\b", re.IGNORECASE)
 LHS_ALLOW_RE = re.compile(r"<!--\s*def-lhs-ok\b", re.IGNORECASE)
 # The whole comment, or its first line when it runs on.
-LHS_COMMENT_RE = re.compile(r"<!--\s*def-lhs-ok\b(?:(?!-->).)*", re.IGNORECASE)
+LHS_COMMENT_RE = re.compile(r"<!--\s*def-lhs-ok\b(?:(?!--!?>).)*", re.IGNORECASE)
 PROSE_ALLOW_RE = re.compile(r"<!--\s*def-prose-ok:\s*(?!-->)\S", re.IGNORECASE)
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s")
 # Pandoc's rule: no space inside the dollars, and no digit after the closing one.

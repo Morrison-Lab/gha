@@ -593,6 +593,11 @@ def test_an_edit_beside_an_exemption_adds_none(repo, monkeypatch, capsys):
     assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="body")[0] == 0
 
 
+def test_a_comment_ends_at_either_closing_mark():
+    for end in ("-->", "--!>"):
+        assert de.lhs_comments(f"<!-- def-lhs-ok: x {end} | note |") == ["<!-- def-lhs-ok: x"]
+
+
 def test_the_mention_rule_reads_divs_and_table_rows_only():
     comment = "<!-- def-lhs-ok: x -->"
     row = table(r"$a - b$").replace("text |", f"text {comment} |")
