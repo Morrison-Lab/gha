@@ -1,0 +1,66 @@
+name: Check callout setup
+description: >-
+  Fails when a change adds a lab callout, such as `::: {.reading}`, that the
+  site's configuration does not set up, so it renders as plain text with no
+  error (gha#3248). A callout needs an entry of its name under
+  `custom-callout:` and the custom-callout extension under `filters:`.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA whose merge base with HEAD is compared with the working
+      tree. On a pull request the reusable workflow passes `HEAD^1`, the base
+      tip GitHub built the merge ref on. This needs the base commit in history
+      (checkout with fetch-depth: 0); with no base-ref, or a merge base git
+      cannot read, the check is skipped.
+    default: ''
+  whole-tree:
+    description: >-
+      Read every matching file in full instead of only the boxes a pull
+      request adds. Use it to measure a corpus.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check (recursive).
+    default: '*.qmd'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip. Supports
+      `*`, `?`, and recursive `**`.
+    default: ''
+  classes:
+    description: >-
+      Space-separated callout classes. Each needs an entry of its name under
+      `custom-callout:` and the custom-callout extension; `class:filter.lua`
+      names one more filter that the class needs.
+    default: 'videos reading objectives recall'
+  fail:
+    description: >-
+      Fail when a box is not set up (else warn).
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    # content-checks bundles a check that installs only its own requirements,
+    # in exactly this form (gha#2473).
+    - name: Install PyYAML, to read the site's configuration
+      shell: bash
+      run: python3 -m pip install --quiet -r "$GITHUB_ACTION_PATH/../content-checks/requirements.txt"
+
+    - name: Check callout setup
+      shell: bash
+      env:
+        CALLOUT_SETUP_BASE_REF: ${{ inputs.base-ref }}
+        CALLOUT_SETUP_WHOLE_TREE: ${{ inputs.whole-tree }}
+        CALLOUT_SETUP_GLOBS: ${{ inputs.globs }}
+        CALLOUT_SETUP_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        CALLOUT_SETUP_CLASSES: ${{ inputs.classes }}
+        CALLOUT_SETUP_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-callout-setup.py"

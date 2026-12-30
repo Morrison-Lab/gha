@@ -15,7 +15,8 @@ A second rule, on the aspect ratio of 3D scenes, fails by default.
 A contour call, inside a code fence, is one of these:
 
 - `geom_contour`, `geom_contour_filled`, `stat_contour`;
-- plotly's `add_contour` or `type = "contour"`;
+- plotly's `add_contour`, `go.Contour`, or `type = "contour"`
+  (`type: "contour"` in JavaScript);
 - base R's `contour(` and `filled.contour(`;
 - matplotlib's `.contour(` and `.contourf(`;
 - `Plot.contour`.
@@ -23,7 +24,8 @@ A contour call, inside a code fence, is one of these:
 A file has a 3D plot when any of these conditions holds:
 
 - it holds a 3D call in a code fence
-  (`add_surface`, `plot_surface`, `plot_trisurf`, `persp`, `type = "surface"`);
+  (`add_surface`, `plot_surface`, `plot_trisurf`, `persp`, `go.Surface`,
+  `type = "surface"`, or `type: "surface"` in JavaScript);
 - it includes a 3D figure subfile (`{{< include ..._3d.qmd >}}` or `...-3d.qmd`);
 - a sibling subfile named `<stem>-3d.qmd` sits beside it;
 - it holds an HTML comment `<!-- no-3d: reason -->` with a non-empty reason,

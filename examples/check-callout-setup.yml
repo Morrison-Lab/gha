@@ -1,0 +1,25 @@
+# Copy to .github/workflows/check-callout-setup.yml in your repo.
+# Fails when a PR adds a lab callout, such as a Read box (.reading), that the
+# site's configuration does not set up, so it would render as plain text.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check callout setup
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-callout-setup.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'latex-macros/**'        # skip vendored or submodule paths
+      # classes: 'videos reading'              # callout classes to check
+      # fail: false                            # warn instead of block

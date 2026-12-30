@@ -9,18 +9,41 @@
 # then target the runner with the label `private-runner`.
 #
 # Idempotent: if a runner is already configured in $RUNNER_DIR, it checks the
-# runner group again and only starts the runner process when none is running.
+# runner group again (unless RUNNER_TOKEN_STDIN=1) and only starts the runner
+# process when none is running.
 #
-# Needs the gh CLI logged in as an organization owner (admin:org scope), and
-# jq. Creating a runner group needs the GitHub Team plan or higher.
-# The registration token is minted here, passed to the runner through its
-# environment (not its command line, which other users of the host can read),
-# and never printed or written to disk.
+# Needs jq, and, unless RUNNER_TOKEN_STDIN=1, the gh CLI logged in as an
+# organization owner (admin:org scope). Creating a runner group needs the
+# GitHub Team plan or higher.
+# The registration token is minted here, or read from standard input. It is
+# passed to the runner through its environment (not its command line, which
+# other users of the host can read), and never printed or written to disk.
+#
+# On a host where gh is not logged in, set RUNNER_TOKEN_STDIN=1 and give the
+# token on standard input. The script then never calls gh, so it neither
+# creates the runner group nor looks at it. Create the group first, check that
+# it admits private repositories only (scripts/runner-group-is-private.sh reads
+# its JSON), then say so with RUNNER_GROUP_IS_PRIVATE=1. One token serves every
+# instance, for an hour. A runner that is already configured needs no token.
+#   gh api -X POST orgs/<org>/actions/runners/registration-token --jq .token |
+#     ssh <host> 'ORG=<org> RUNNER_TOKEN_STDIN=1 RUNNER_GROUP_IS_PRIVATE=1 bash <this script>'
+# Do not put the token itself on a command line or in a file.
+#
+# RUNNER_NO_DEFAULT_LABELS=1 leaves out the labels that config.sh adds by itself
+# (self-hosted, Linux, X64), so RUNNER_LABELS, which it then requires, is the
+# whole list. A runner that only submits to the clusters takes
+# RUNNER_LABELS=self-hosted,cluster-submit. Register one such runner, read its
+# labels from the API, then register the rest.
+#
+# RUNNER_PATH=<path> is the PATH its jobs get. Without it config.sh records this
+# shell's PATH, which over ssh is often a short one. It replaces the PATH of a
+# runner that is already configured too, from that runner's next start.
 #
 # Safety: the runner joins a runner group that admits PRIVATE repositories
 # only, because a pull request from a fork of a public repository can run
-# arbitrary code on this machine. The script creates the group if missing and
-# refuses to use an existing group that admits public repositories. A group
+# arbitrary code on this machine. Unless RUNNER_TOKEN_STDIN=1, the script creates
+# the group if missing and refuses to use an existing group that admits public
+# repositories. A group
 # with visibility `all` is accepted only when `allows_public_repositories` is
 # exactly the boolean `false`, since "all" then means every non-public
 # repository; scripts/runner-group-is-private.sh makes that decision.
@@ -66,9 +89,24 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ORG="${ORG:?set ORG to the organization name}"
 # The settings the caller chose, so the @reboot line can repeat them.
 forwarded=""
-for v in RUNNER_DIR RUNNER_NAME RUNNER_LABELS RUNNER_GROUP RUNNER_WORK_DIRECTORY RUNNER_ALLOW_HOME_WORK; do
+for v in RUNNER_DIR RUNNER_NAME RUNNER_LABELS RUNNER_GROUP RUNNER_WORK_DIRECTORY RUNNER_ALLOW_HOME_WORK \
+  RUNNER_NO_DEFAULT_LABELS RUNNER_PATH; do
   if [ -n "${!v:-}" ]; then forwarded+=" $v=$(printf '%q' "${!v}")"; fi
 done
+if [ "${RUNNER_NO_DEFAULT_LABELS:-}" = 1 ] && [ -z "${RUNNER_LABELS:-}" ]; then
+  echo "RUNNER_NO_DEFAULT_LABELS=1 needs RUNNER_LABELS, the runner's whole list of labels." >&2
+  exit 1
+fi
+if [ "${RUNNER_TOKEN_STDIN:-}" = 1 ]; then
+  if [ "${RUNNER_GROUP_IS_PRIVATE:-}" != 1 ]; then
+    echo "RUNNER_TOKEN_STDIN=1 skips the check of the runner group. Check that it admits private repositories only, then set RUNNER_GROUP_IS_PRIVATE=1." >&2
+    exit 1
+  fi
+  if [ "${INSTALL_REBOOT_CRON:-}" = 1 ]; then
+    echo "INSTALL_REBOOT_CRON=1 cannot go with RUNNER_TOKEN_STDIN=1: at boot nothing gives the script a token." >&2
+    exit 1
+  fi
+fi
 RUNNER_NAME="${RUNNER_NAME:-private-$(hostname -s)}"
 # The default directory carries the host name, so two hosts that share a home
 # directory (NFS) do not share a runner. A runner an earlier version of this
@@ -115,6 +153,40 @@ install_reboot_cron() {
   echo "Installed the @reboot crontab line (${tag})."
 }
 
+# Set `token` from the first line of standard input, with RUNNER_TOKEN_STDIN=1.
+token=""
+read_token() {
+  [ "${RUNNER_TOKEN_STDIN:-}" = 1 ] || return 0
+  # -s: a token pasted in a terminal is not shown, and -p asks only there.
+  read -r -s -p "Registration token: " token || true
+  if [ -t 0 ]; then echo >&2; fi
+  if [ -z "$token" ]; then
+    echo "RUNNER_TOKEN_STDIN=1, but standard input holds no token." >&2
+    exit 1
+  fi
+}
+
+# Run this script for one instance, with the settings in the environment.
+# The first instance would otherwise read the token that the others need too.
+# printf is a shell builtin, so the token is on no command line, and a pipe
+# keeps it off the disk, where a here-string can write it.
+run_instance() {
+  if [ -n "$token" ]; then
+    printf '%s\n' "$token" | bash "${BASH_SOURCE[0]}"
+  else
+    bash "${BASH_SOURCE[0]}"
+  fi
+}
+
+# Whether every instance is configured already, so that none needs a token.
+all_configured() {
+  local k suffix=""
+  for ((k = 1; k <= RUNNER_INSTANCES; k++)); do
+    [ -f "${RUNNER_DIR}${suffix}/.runner" ] || return 1
+    suffix="-$((k + 1))"
+  done
+}
+
 RUNNER_INSTANCES="${RUNNER_INSTANCES:-1}"
 case "$RUNNER_INSTANCES" in
   '' | *[!0-9]* | 0) echo "RUNNER_INSTANCES must be a positive integer." >&2; exit 1 ;;
@@ -124,14 +196,15 @@ if [ "$RUNNER_INSTANCES" -gt 1 ]; then
   # One instance failing does not stop the others from starting; the exit
   # status reports that any failed.
   failed=0
+  if [ "${DRY_RUN_CONFIG:-}" != 1 ] && ! all_configured; then read_token; fi
   for ((k = 1; k <= RUNNER_INSTANCES; k++)); do
     if [ "$k" -eq 1 ]; then
-      INSTALL_REBOOT_CRON=0 RUNNER_INSTANCES=1 bash "${BASH_SOURCE[0]}" || failed=1
+      INSTALL_REBOOT_CRON=0 RUNNER_INSTANCES=1 run_instance || failed=1
     else
       INSTALL_REBOOT_CRON=0 RUNNER_INSTANCES=1 RUNNER_DIR="${RUNNER_DIR}-${k}" \
         RUNNER_NAME="${RUNNER_NAME}-${k}" \
         RUNNER_WORK_DIRECTORY="${RUNNER_WORK_DIRECTORY}-${k}" \
-        bash "${BASH_SOURCE[0]}" || failed=1
+        run_instance || failed=1
     fi
   done
   install_reboot_cron
@@ -146,7 +219,10 @@ if [ "${DRY_RUN_CONFIG:-}" = 1 ]; then
   exit 0
 fi
 
-for tool in gh jq; do
+# With a token on standard input, gh is not used.
+tools=(gh jq)
+if [ "${RUNNER_TOKEN_STDIN:-}" = 1 ]; then tools=(jq); fi
+for tool in "${tools[@]}"; do
   command -v "$tool" > /dev/null || { echo "$tool is not installed" >&2; exit 1; }
 done
 
@@ -162,7 +238,16 @@ if [ -f "$RUNNER_DIR/.runner" ]; then
 else
   bash "${SCRIPT_DIR}/check-runner-work-folder.sh" "$RUNNER_WORK_DIRECTORY" >&2 || exit 1
 fi
-gh auth status > /dev/null
+if [ "${RUNNER_TOKEN_STDIN:-}" != 1 ]; then gh auth status > /dev/null; fi
+
+# With RUNNER_PATH, make it the PATH of the runner in the current directory,
+# over one that .env already sets, which pin-runner-path.sh would keep.
+record_runner_path() {
+  [ -n "${RUNNER_PATH:-}" ] || return 0
+  printf '%s\n' "$RUNNER_PATH" > .path
+  if [ -f .env ]; then sed -i '/^PATH=/d' .env; fi
+  RUNNER_DIR="$RUNNER_DIR" bash "${SCRIPT_DIR}/pin-runner-path.sh"
+}
 
 start_runner() {
   # The runner's tool cache is <work folder>/_tool, so seed that one.
@@ -171,6 +256,7 @@ start_runner() {
     bash "${SCRIPT_DIR}/seed-runner-python-toolcache.sh" ||
     echo "warning: Python toolcache seeding failed; Python-based checks may fail" >&2
   cd "$RUNNER_DIR"
+  record_runner_path
   # The listener's command line holds the physical path.
   physical_dir=$(pwd -P)
   if pgrep -f "${physical_dir}/(run.sh|bin/Runner.Listener)" > /dev/null; then
@@ -209,12 +295,14 @@ refuse_unless_private() {
 
 if [ -f "$RUNNER_DIR/.runner" ]; then
   echo "Runner already configured in $RUNNER_DIR."
-  group=$(find_group)
-  if [ -z "$group" ]; then
-    echo "Runner group ${RUNNER_GROUP} does not exist; refusing to start the runner." >&2
-    exit 1
+  if [ "${RUNNER_TOKEN_STDIN:-}" != 1 ]; then
+    group=$(find_group)
+    if [ -z "$group" ]; then
+      echo "Runner group ${RUNNER_GROUP} does not exist; refusing to start the runner." >&2
+      exit 1
+    fi
+    refuse_unless_private "$group"
   fi
-  refuse_unless_private "$group"
   start_runner
   install_reboot_cron
   exit 0
@@ -226,20 +314,25 @@ case "$(uname -m)" in
   *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
-# Mint the token first, so a missing admin:org scope fails before any download
-# or group change.
-token=$(gh api -X POST "orgs/${ORG}/actions/runners/registration-token" --jq .token)
-
-group=$(find_group)
-if [ -z "$group" ]; then
-  gh api -X POST "orgs/${ORG}/actions/runner-groups" \
-    -f name="$RUNNER_GROUP" -f visibility=private > /dev/null
-  echo "Created runner group ${RUNNER_GROUP} (private repositories only)."
+if [ "${RUNNER_TOKEN_STDIN:-}" = 1 ]; then
+  read_token
+  release=$(curl -sSLf https://api.github.com/repos/actions/runner/releases/latest)
 else
-  refuse_unless_private "$group"
-fi
+  # Mint the token first, so a missing admin:org scope fails before any download
+  # or group change.
+  token=$(gh api -X POST "orgs/${ORG}/actions/runners/registration-token" --jq .token)
 
-release=$(gh api repos/actions/runner/releases/latest)
+  group=$(find_group)
+  if [ -z "$group" ]; then
+    gh api -X POST "orgs/${ORG}/actions/runner-groups" \
+      -f name="$RUNNER_GROUP" -f visibility=private > /dev/null
+    echo "Created runner group ${RUNNER_GROUP} (private repositories only)."
+  else
+    refuse_unless_private "$group"
+  fi
+
+  release=$(gh api repos/actions/runner/releases/latest)
+fi
 version=$(jq -r .tag_name <<< "$release")
 version=${version#v}
 asset="actions-runner-linux-${arch}-${version}.tar.gz"
@@ -263,12 +356,14 @@ fi
 tar xzf runner.tar.gz
 rm runner.tar.gz
 
+label_options=(--labels "$RUNNER_LABELS")
+if [ "${RUNNER_NO_DEFAULT_LABELS:-}" = 1 ]; then label_options+=(--no-default-labels); fi
 # The runner reads the token from this variable and removes it from its
 # environment, so it never appears in the process list.
 ACTIONS_RUNNER_INPUT_TOKEN="$token" ./config.sh --unattended \
   --url "https://github.com/${ORG}" \
   --name "$RUNNER_NAME" \
-  --labels "$RUNNER_LABELS" \
+  "${label_options[@]}" \
   --runnergroup "$RUNNER_GROUP" \
   --work "$RUNNER_WORK_DIRECTORY"
 unset token

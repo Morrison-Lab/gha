@@ -31,7 +31,8 @@ inputs:
   paths-ignore:
     description: >-
       Comma/newline-separated globs counted as neither, in addition to the
-      built-in lock, `_freeze/`, `docs/` and `changelog.d/` paths.
+      built-in lock, `_freeze/`, `docs/`, `changelog.d/`, `README.Rmd`,
+      and `README.qmd` paths.
     default: ''
   exempt:
     description: >-
