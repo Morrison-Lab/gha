@@ -252,6 +252,12 @@ def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
     "- a\n\n  (@fig-a) x | y\n  -----------|---\n  1 | 2",
     "- a\n\n  x | y\n  ---|---\n  (@fig-a) x | y",
     "(@fig-a) x    more\n----------   -----\n1            2",
+    # In a caption right under a table with such a row.
+    "(@fig-a) x | y\n---|---\n1 | 2\n: A caption\n(@sec-foo) more",
+    "- (@fig-a) x | y\n  ---|---\n  1 | 2",
+    # In a table that dashes open and end, whose rows stand apart.
+    "Text\n\n---------------\nFigure    Note\n-----     -----\na         b\n\n(@fig-a) x    more\n\nc         d\n---------------\n",
+    "-----     -----\na         b\n\n(@fig-a) x    more\n-----     -----",
     # Code, math, a comment, and an allowed line.
     "- a <!-- b\n  (@sec-foo) c --> more",
     "Text.\n\n    (@sec-foo) more",
@@ -265,6 +271,26 @@ def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
 ])
 def test_crossrefs_that_pandoc_reads_as_references_pass(text):
     assert lines_found(text) == []
+
+
+@pytest.mark.parametrize("text, line", [
+    # The table has no closing line, so it ends at the blank line.
+    ("Figure    Note\n-----     -----\na         b\n\n(@fig-a) x    more", 5),
+    ("-----     -----\na         b\n\n(@fig-a) x    more", 4),
+    # The dashes under a table's header row open no table.
+    ("Figure    Note\n-----     -----\na         b\n\n(@fig-a) x    more\n\n---", 5),
+    # A row that is an item's first line leaves the item open.
+    ("- (@fig-a) x | y\n  ---|---\n  1 | 2\n\n    (@sec-foo) more", 5),
+    # Nor do the dashes around the front matter.
+    ("---\ntitle: A\n---\nText\n\n(@sec-foo) more\n\n---", 6),
+    # The closing line of the first table opens no second one.
+    ("-----     -----\na         b\n\nc         d\n-----     -----\n\n(@fig-a) x\n\nTitle\n---", 7),
+    ("-----     -----\na         b\n-----     -----\n\n(@fig-a) x\n\n-----     -----\n\nmore", 5),
+    # A horizontal rule opens no table.
+    ("Text\n\n---\n\n(@fig-a) x\n\n---", 5),
+])
+def test_crossref_beside_a_framed_table_is_flagged(text, line):
+    assert lines_found(text) == [line]
 
 
 def test_allow_comment_needs_a_reason():

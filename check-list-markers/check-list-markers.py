@@ -79,7 +79,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import List, NamedTuple, Tuple
+from typing import List, NamedTuple, Set, Tuple
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -133,6 +133,8 @@ OPENER_RE = re.compile(rf"\s*(?:{LIST_MARKER}|{LETTERED}|{CROSSREF}[.)])(?:\s+|$
 CODE_INDENT = 4
 # The line under a table's header row: dashes, with any "|", ":", or "+".
 TABLE_RULE_RE = re.compile(r"^(?=.*-)[\s|:+-]+$")
+# The first and last line of a table whose rows may stand apart: only dashes.
+DASHES_RE = re.compile(r"^\s*--[\s-]*$")
 CLOSING_DIV_RE = re.compile(r"^\s*:{3,}\s*$")
 # The last line of a code fence or of the front matter.
 FENCE_END_RE = re.compile(r"^\s*(?:`{3,}|~{3,}|---|\.\.\.)\s*$")
@@ -220,6 +222,27 @@ def in_table(line: str, below: str, run: List[str]) -> bool:
         "|" in line and any(TABLE_RULE_RE.match(above) for above in run))
 
 
+def framed_rows(kept: List[Tuple[int, str]], lines: List[str]) -> Set[int]:
+    """The lines inside a table that opens and ends with a line of dashes.
+
+    Blank lines may separate the rows of such a table. It opens at the start of
+    a block, with a row right below, and ends where a blank line follows.
+    """
+    rows: Set[int] = set()
+    table: List[int] = []  # the lines of the table that is open
+    starts = {number for number, _ in kept}
+    for number, line in enumerate(lines, 1):
+        dashes = bool(DASHES_RE.match(line))
+        above = lines[number - 2].strip() if number > 1 else ""
+        below = lines[number].strip() if number < len(lines) else ""
+        if table and dashes and not below:
+            rows.update(table)
+            table = []
+        elif table or (dashes and below and not above and number in starts):
+            table.append(number)
+    return rows
+
+
 def item_columns(line: str) -> List[int]:
     """The column where the text of each item that opens on ``line`` starts."""
     columns: List[int] = []
@@ -258,6 +281,7 @@ def scan_crossrefs(kept: List[Tuple[int, str]], lines: List[str]) -> List[Findin
     previous: List[str] = []  # the lines of the block before that
     items: List[int] = []  # the text columns of the open items
     last = 0
+    framed = framed_rows(kept, lines)
     for number, line in kept:
         raw = lines[number - 1]
         if number != last + 1:
@@ -288,7 +312,11 @@ def scan_crossrefs(kept: List[Tuple[int, str]], lines: List[str]) -> List[Findin
         if reads_markers:
             marker = crossref_marker(line, raw)
             below = lines[number] if number < len(lines) else ""
-            if marker and not opens_math(run) and not in_table(line, below, run):
+            is_row = number in framed or in_table(line, below, run)
+            if marker and is_row and raw.lstrip().startswith(marker):
+                run.append(line)  # a cell, so it opens no item
+                continue
+            if marker and not is_row and not opens_math(run):
                 found.append(Finding(number, marker, "crossref"))
             items += item_columns(line)
         run.append(line)
