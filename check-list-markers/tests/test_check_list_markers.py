@@ -255,6 +255,7 @@ def test_every_crossref_that_opens_a_line_of_an_item_is_flagged():
     # In a caption right under a table with such a row.
     "(@fig-a) x | y\n---|---\n1 | 2\n: A caption\n(@sec-foo) more",
     "- (@fig-a) x | y\n  ---|---\n  1 | 2",
+    "- a\n\n  x         y\n  -----     -----\n  (@fig-a) x    more\n  c         d",
     # In a table that dashes open and end, whose rows stand apart.
     "Text\n\n---------------\nFigure    Note\n-----     -----\na         b\n\n(@fig-a) x    more\n\nc         d\n---------------\n",
     "-----     -----\na         b\n\n(@fig-a) x    more\n-----     -----",
@@ -286,6 +287,8 @@ def test_crossrefs_that_pandoc_reads_as_references_pass(text):
     # The closing line of the first table opens no second one.
     ("-----     -----\na         b\n\nc         d\n-----     -----\n\n(@fig-a) x\n\nTitle\n---", 7),
     ("-----     -----\na         b\n-----     -----\n\n(@fig-a) x\n\n-----     -----\n\nmore", 5),
+    # One run of dashes underlines a heading.
+    ("- a\n\n  Heading\n  -------\n  (@sec-foo) more", 5),
     # A horizontal rule opens no table.
     ("Text\n\n---\n\n(@fig-a) x\n\n---", 5),
 ])

@@ -219,7 +219,9 @@ def indent_of(line: str) -> int:
 def in_table(line: str, below: str, run: List[str]) -> bool:
     """Whether ``line`` is a row of a table, whose cells hold no list marker."""
     return bool(TABLE_RULE_RE.match(below)) or (
-        "|" in line and any(TABLE_RULE_RE.match(above) for above in run))
+        "|" in line and any(TABLE_RULE_RE.match(above) for above in run)) or any(
+        # A gap tells the columns' dashes from an underlined heading.
+        DASHES_RE.match(above) and len(above.split()) > 1 for above in run)
 
 
 def framed_rows(kept: List[Tuple[int, str]], lines: List[str]) -> Set[int]:

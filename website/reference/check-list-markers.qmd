@@ -114,6 +114,7 @@ after a finished sentence, so read whether the writer meant a list there.
   - a table's last row, or a table caption that ends in a label;
   - a line of raw HTML or LaTeX, such as `<div>`;
   - a line block, or a heading underlined with `=` or `-`.
+- A misread cross-reference at the start of a grid table's cell is not reported.
 - A misread cross-reference between two lines of dashes is not reported
   when text sits right under the first line,
   since Pandoc may read the lines between them as a table.
