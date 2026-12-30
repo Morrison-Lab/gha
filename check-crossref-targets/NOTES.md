@@ -33,6 +33,7 @@
   although the filter leaves a figure, a table, a section, or an equation on another page as written, and logs a warning in the render.
 - `formulas.py` reads a whole paragraph by the rules of Pandoc's Markdown reader,
   since a price such as `$5`, or a shell's `$$`, opens a formula only when something closes it.
+  Code spans are filled with letters there, because a space before the closing `$` of ``$`r b`$`` would shift every later pair.
   `mdmask.math_spans` reads one line at a time and cannot tell.
   Compared with `quarto pandoc -t json` on 2026-12-30 over 700 pages of the sites, it found the same 734 ids in formulas.
   Not handled: a formula in an indented code block, in a fence inside a blockquote, or in raw HTML such as `<pre>` is read as a formula.

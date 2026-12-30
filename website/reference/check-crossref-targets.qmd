@@ -29,7 +29,9 @@ Flagged, since Quarto resolves no crossref inside a formula:
 
 ```markdown
 $$
-(a + b)^2 = a^2 + 2ab + b^2 && \text{(@exr-squares)}
+\begin{aligned}
+(a + b)^2 &= a^2 + 2ab + b^2 && \text{(@exr-squares)}
+\end{aligned}
 $$
 ```
 
@@ -40,7 +42,9 @@ and describe the step in words beside it.
 Expanding the square as in @exr-squares gives
 
 $$
-(a + b)^2 = a^2 + 2ab + b^2 && \text{(expand the square)}
+\begin{aligned}
+(a + b)^2 &= a^2 + 2ab + b^2 && \text{(expand the square)}
+\end{aligned}
 $$
 ```
 

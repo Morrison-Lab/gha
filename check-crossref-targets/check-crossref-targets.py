@@ -37,7 +37,7 @@ Quarto resolves no crossref inside a formula, so a reason such as
 ``\\text{(@eq-a)}`` reaches the reader as "@eq-a", whether or not the id is
 defined (gha#3238). qwx's ``math-xrefs.lua`` filter turns such an id into a
 numbered link, so a document that loads it passes (``quarto_filters.py`` says
-when it does). ``formulas.py`` finds the formulas, as Pandoc does.
+when it does, with PyYAML). ``formulas.py`` finds the formulas, as Pandoc does.
 
 - **Diff-scoped by default.** The check reads the tree at HEAD and at the
   merge base, and reports the findings the base lacks, matched by document,
@@ -116,9 +116,14 @@ class Finding(NamedTuple):
 
 
 class TextLine(NamedTuple):
-    """A line of prose or math, and the same line with code and comments blanked."""
+    """A line of prose or math, and the same line with code and comments blanked.
+
+    ``masked`` holds spaces for code and ``filled`` holds letters, since a space
+    before a ``$`` would keep it from closing a formula such as ``$`r b`$``.
+    """
 
     masked: str
+    filled: str
     raw: str
     source: Path
     number: int
@@ -192,6 +197,7 @@ class Reader:
                 continue
             allowed = allowed_next or bool(ALLOW_RE.search(raw))
             allowed_next = bool(ALLOW_RE.search(raw))
+            filled, _ = mdmask.mask_markdown_line(raw, in_comment, code_fill="x")
             masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
             defined.update(m.group(1) for m in self.attr.finditer(masked))
             defined.update(id_ for m in ALIASES_RE.finditer(masked) for id_ in m.group(1).split())
@@ -200,7 +206,7 @@ class Reader:
                 cited.extend(self.citations(block))
                 block = []
             if not blank:
-                block.append(TextLine(masked, raw, source, number, allowed))
+                block.append(TextLine(masked, filled, raw, source, number, allowed))
         cited.extend(self.citations(block))
         return defined, cited
 
@@ -209,10 +215,11 @@ class Reader:
 
         A pragma that covers the line where a formula opens covers the formula.
         """
-        text = "\n".join(line.masked for line in block)
         # A code span can run over a line break, and no formula is inside one.
-        found = formulas.find_formulas(
-            mdmask.PARAGRAPH_CODE_SPAN_RE.sub(lambda m: " " * len(m.group(0)), text))
+        text = mdmask.PARAGRAPH_CODE_SPAN_RE.sub(
+            lambda m: re.sub(r"[^\n]", "x", m.group(0)),
+            "\n".join(line.filled for line in block))
+        found = formulas.find_formulas(text)
         cited: List[Citation] = []
         opens = 0  # where the line starts in the text
         line_of = {}  # the line that holds each position where a formula starts

@@ -158,6 +158,14 @@ STEP = exr("exr-a") + "\n$$\n\\ba\ny &= x\n&& \\text{(@exr-a)}\n\\ea\n$$\n"
     ("$$\nx % so\ny \\text{(@exr-a)}\n$$\n", ["exr-a"]),
     ("$$\n5\\% \\text{(@exr-a)}\n$$\n", ["exr-a"]),
     ("With 5% off, $x \\text{(@exr-a)}$.\n", ["exr-a"]),
+    # Inline R in a formula, at its end or its start.
+    ("The slope is $`r b`$, as in @exr-a ($n = 10$).\n", []),
+    ("- $\\mu = `r a`$: see @exr-a for ($\\omega$).\n", []),
+    ("So $`r b` \\text{ by @exr-a}$.\n", ["exr-a"]),
+    ("$$\n`r b\n` % @exr-a\n$$\n", []),
+    ("$$\n% `r b\n` \\text{(@exr-a)}\n$$\n", ["exr-a"]),
+    # Pandoc's Markdown starts no heading or list in the middle of a paragraph.
+    ("It costs $5\n## See @exr-a costs$\n", ["exr-a"]),
     # A link in a formula is not a crossref.
     ("$x \\text{[s](#exr-a)}$\n", []),
     # A blank line ends a display that was never closed.
