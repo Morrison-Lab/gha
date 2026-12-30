@@ -1789,13 +1789,13 @@ cookieconsent.run({
 </header>
 
 
-<p>Validate that book and article BibTeX entries have DOIs that resolve and match CrossRef metadata, and that no <code>.bib</code> file defines a key twice.</p>
+<p>Validate that book and article BibTeX entries have DOIs that resolve and match CrossRef metadata, and warn about a key that one <code>.bib</code> file defines twice.</p>
 <section id="repeated-keys" class="level2">
 <h2 class="anchored" data-anchor-id="repeated-keys">Repeated keys</h2>
-<p>The check fails when one <code>.bib</code> file defines a key more than once. The message names the key and the line of each copy, and says whether the copies are the same. Pandoc shows the last copy without a warning, so an edit to an earlier copy never reaches the page.</p>
+<p>The check prints a warning in its log when one <code>.bib</code> file defines a key more than once. Set <code>fail-on-repeated-keys: true</code> to make it fail instead, once your files have no repeated key. The message names the key and the line of each copy, and says whether the copies are the same. Pandoc shows the last copy without a warning, so an edit to an earlier copy never reaches the page.</p>
 <ul>
 <li>Every entry type counts, although only books and articles need a DOI.</li>
-<li><code>exclude-keys</code> does not exempt a repeated key.</li>
+<li><code>exclude-keys</code> does not hide a repeated key.</li>
 <li>Two files may define the same key.</li>
 <li><code>Smith2020</code> and <code>smith2020</code> are two keys, as they are to Pandoc.</li>
 <li>An entry inside a <code>@comment{...}</code> block does not count.</li>
@@ -1833,18 +1833,24 @@ cookieconsent.run({
 <td>Space- or comma-separated BibTeX keys to skip.</td>
 </tr>
 <tr class="even">
+<td><code>fail-on-repeated-keys</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Fail when one <code>.bib</code> file defines a key more than once, instead of printing a warning.</td>
+</tr>
+<tr class="odd">
 <td><code>include-submodules</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Also scan <code>.bib</code> files inside git submodules. They are skipped by default, since a submodule’s bibliography belongs to its own repository.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>preinstalled-toolchain</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>The runner already provides R with pak and has no sudo, as a self-hosted runner does. Skips the R setup steps, so <code>install-quarto</code> has no effect. Implied on a self-hosted runner, including one the <code>CI_RUNNER</code> variable picks, so a caller rarely sets it.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1878,10 +1884,11 @@ cookieconsent.run({
 <span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3</span></span>
 <span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
 <span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a><span class="co">    #   exclude-keys: vapnik1998   # BibTeX keys without DOIs to skip</span></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-quarto: false</span></span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   no-metadata-check: false</span></span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   include-submodules: false              # true also scans .bib files inside submodules</span></span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner               # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail-on-repeated-keys: true           # a key defined twice in one file fails, not only warns</span></span>
+<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="co">    #   install-quarto: false</span></span>
+<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   no-metadata-check: false</span></span>
+<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   include-submodules: false              # true also scans .bib files inside submodules</span></span>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner               # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-bibliography-dois.yml"><code>examples/check-bibliography-dois.yml</code></a> for the full caller stub.</p>
 
 
