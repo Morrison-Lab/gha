@@ -93,7 +93,7 @@ turn one of them off instead.
 | `duplicate-roxygen-path` | string | `'.'` | Directory path to scan for duplicate roxygen docs. |
 | `check-one-function-per-file` | boolean | `true` | Enforce one function per file in `R/`. |
 | `one-function-per-file-path` | string | `'R'` | Path to R directory. |
-| `check-extra` | boolean | `false` | Run extra R checks (`warnings`, `random-order`, `readme`). |
+| `check-extra` | boolean | `false` | Run extra R checks (`warnings`, `random-order`, `readme`, `docs`). |
 | `extra-check` | string | `'warnings'` | Extra check type to run. |
 | `check-formatting` | boolean | `true` | Enable Air R code formatting check. |
 | `air-version` | string | `'0.11.0'` | Air release version to install. |

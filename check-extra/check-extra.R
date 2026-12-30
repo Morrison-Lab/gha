@@ -1,18 +1,21 @@
 #!/usr/bin/env Rscript
+# check-one-function-per-file: allow-multiple
 # Extra R-package checks adapted from IndrajeetPatil/workflows
 # check-extra.yaml (MIT):
 # https://github.com/IndrajeetPatil/workflows
 #
-# Three independent checks, selected by CHECK:
+# Four independent checks, selected by CHECK:
 #   warnings      -- examples, tests, and vignettes under options(warn = 2L)
 #   random-order  -- testthat with shuffle=TRUE and a logged seed
 #   readme        -- render README.Rmd under warn=2, optionally require a
 #                    clean README.md afterwards
+#   docs          -- run roxygen2 and require that the committed
+#                    documentation does not change (not adapted; gha#1136)
 #
 # Sourced by tests/test-check-extra.R (sys.nframe() > 0); run as a script
 # from the composite (sys.nframe() == 0).
 
-VALID_CHECKS <- c("warnings", "random-order", "readme")
+VALID_CHECKS <- c("warnings", "random-order", "readme", "docs")
 
 parse_flag <- function(x, default = TRUE) {
   x <- tolower(trimws(as.character(x)))
@@ -234,6 +237,52 @@ run_readme_check <- function(check_freshness = TRUE) {
   invisible()
 }
 
+git_lines <- function(...) {
+  # system2() pastes its arguments into one command line, so quote them.
+  out <- system2("git", shQuote(c("--no-pager", ...)), stdout = TRUE)
+  if (!is.null(attr(out, "status"))) {
+    stop("git ", paste(...), " failed", call. = FALSE)
+  }
+  out
+}
+
+check_docs_freshness <- function() {
+  # `git status` also lists a help page that was never committed.
+  pages <- git_lines("status", "--porcelain", "--untracked-files=all", "--", "man", "NAMESPACE")
+  # A newer roxygen2 records its own version in DESCRIPTION, which is no
+  # reason to fail (gha#1136). Any other change, such as to Collate, is.
+  description <- git_lines(
+    "diff",
+    "-I^Config/roxygen2/version:",
+    "-I^RoxygenNote:",
+    "--",
+    "DESCRIPTION"
+  )
+  if (length(pages) || length(description)) {
+    stop(
+      "The committed documentation is out of date. ",
+      "Run roxygen2::roxygenise() and commit the result.\n",
+      paste(c(pages, git_lines("diff", "--", "man", "NAMESPACE"), description), collapse = "\n"),
+      call. = FALSE
+    )
+  }
+  invisible()
+}
+
+run_docs_check <- function() {
+  require_pkgs("roxygen2")
+  fields <- colnames(read.dcf("DESCRIPTION"))
+  if (!any(c("Config/roxygen2/version", "RoxygenNote") %in% fields)) {
+    stop(
+      "DESCRIPTION records no roxygen2 version, so roxygen2 does not write ",
+      "this package's documentation. Leave check-docs off.",
+      call. = FALSE
+    )
+  }
+  roxygen2::roxygenise()
+  check_docs_freshness()
+}
+
 run_check <- function(check, pkg_path = ".", check_readme_freshness = TRUE) {
   if (!check %in% VALID_CHECKS) {
     stop(
@@ -250,6 +299,7 @@ run_check <- function(check, pkg_path = ".", check_readme_freshness = TRUE) {
       warnings = run_warnings_as_errors(),
       `random-order` = run_random_test_order(),
       readme = run_readme_check(check_readme_freshness),
+      docs = run_docs_check(),
       stop("unhandled check: ", check, call. = FALSE)
     )
   })
@@ -274,7 +324,7 @@ main <- function(args = commandArgs(trailingOnly = TRUE)) {
   }
   if (!nzchar(check)) {
     stop(
-      "CHECK is empty. Pass warnings, random-order, or readme.",
+      "CHECK is empty. Pass warnings, random-order, readme, or docs.",
       call. = FALSE
     )
   }

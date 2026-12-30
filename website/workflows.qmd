@@ -175,10 +175,12 @@ These run on pull requests (and often on `main`) to keep a repo's content clean.
   [pkgdown](https://pkgdown.r-lib.org/) website,
   and deploys it to the `gh-pages` branch from the default branch or a tag.
   A pull request only builds the site.
-- `check-extra.yml` runs three R-package checks that `R CMD check` passes
+- `check-extra.yml` runs R-package checks that `R CMD check` passes
   over: warnings as errors on examples, tests, and vignettes; tests in
-  random order with a logged seed; and a `README.Rmd` render that also
-  fails when the knitted `README.md` is stale. Each check is its own job
+  random order with a logged seed; a `README.Rmd` render that also
+  fails when the knitted `README.md` is stale; and, when asked,
+  roxygen2 documentation that is stale.
+  Each check is its own job
   so every failure surfaces at once.
 - `r-cmd-check.yml` runs `R CMD check` across an OS x R-version matrix
   (r-lib's 5-way default).
