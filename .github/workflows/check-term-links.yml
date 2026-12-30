@@ -47,6 +47,17 @@ on:
           A private repository needs the `terms-from-token` secret.
         type: string
         default: ''
+      phrases-from:
+        description: >-
+          Space-separated `owner/repo` names of sites that define ordinary
+          words in a narrow sense, such as lads, where "mean" is the mean of a
+          vector's entries. Only their terms of two or more words, such as
+          "diagonal matrix", are known here (gha#2397). Left empty, it defaults
+          to lads and vcods for the notes sites after them in the course
+          sequence, and to none for any other repository. `none` turns the
+          default off, and so does `terms-from: none`.
+        type: string
+        default: ''
       allow-file:
         description: >-
           Path to a file of terms to leave alone, one per line.
@@ -96,16 +107,17 @@ jobs:
         shell: bash
         env:
           TERMS_FROM: ${{ inputs.terms-from }}
+          PHRASES_FROM: ${{ inputs.phrases-from }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.WORKFLOW_TOKEN || github.token }}
         run: |
           set -euo pipefail
+          repo_lc=$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')
           # Default: the sites before this one in the course sequence
           # (ai-config shared/writing/course-sequence.md).
           explicit=true
           if [ -z "$TERMS_FROM" ]; then
             explicit=false
-            repo_lc=$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')
             case "$repo_lc" in
               morrison-lab/pds | morrison-lab/cds | morrison-lab/mcs) TERMS_FROM="Morrison-Lab/mds" ;;
               morrison-lab/sds | morrison-lab/ids) TERMS_FROM="Morrison-Lab/mds Morrison-Lab/pds" ;;
@@ -116,30 +128,47 @@ jobs:
               *) TERMS_FROM="" ;;
             esac
           fi
-          if [ "$TERMS_FROM" = "none" ]; then
-            TERMS_FROM=""
+          # Sites that define ordinary words narrowly, for the sites after them (gha#2397).
+          phrases_explicit=true
+          if [ -z "$PHRASES_FROM" ] && [ "$TERMS_FROM" != "none" ]; then
+            phrases_explicit=false
+            case "$repo_lc" in
+              morrison-lab/pds | morrison-lab/sds | morrison-lab/ids | morrison-lab/lds | morrison-lab/rme | morrison-lab/mlg | morrison-lab/dds) PHRASES_FROM="Morrison-Lab/lads Morrison-Lab/vcods" ;;
+            esac
           fi
-          dirs=""
-          for repo in $TERMS_FROM; do
-            dest="$RUNNER_TEMP/terms-from/${repo//\//__}"
-            url="https://x-access-token:${GH_TOKEN}@github.com/${repo}.git"
-            if git -c credential.helper= clone --quiet --depth 1 "$url" "$dest"; then
-              rm -rf "$dest/.git"
-              dirs="$dirs $dest"
-            elif [ "$explicit" = true ]; then
-              exit 1
-            else
-              # A defaulted site the token cannot read (a private repository)
-              # must not turn a previously green job red.
-              echo "::warning::Could not clone ${repo} for its terms; pass WORKFLOW_TOKEN or set terms-from: none."
-            fi
-          done
+          # Clone each site shallowly and leave the directories in $dirs.
+          clone_sites() {
+            local required=$1 repo dest
+            shift
+            dirs=""
+            for repo in "$@"; do
+              if [ "$repo" = "none" ]; then continue; fi
+              dest="$RUNNER_TEMP/terms-from/${repo//\//__}"
+              if [ -d "$dest" ] || git -c credential.helper= clone --quiet --depth 1 \
+                "https://x-access-token:${GH_TOKEN}@github.com/${repo}.git" "$dest"; then
+                rm -rf "$dest/.git"
+                dirs="$dirs $dest"
+              elif [ "$required" = true ]; then
+                exit 1
+              else
+                # A defaulted site the token cannot read (a private repository)
+                # must not turn a previously green job red.
+                echo "::warning::Could not clone ${repo} for its terms; pass WORKFLOW_TOKEN or set terms-from (or phrases-from) to none."
+              fi
+            done
+          }
+          # shellcheck disable=SC2086  # the lists are split on spaces on purpose
+          clone_sites "$explicit" $TERMS_FROM
           echo "dirs=${dirs# }" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2086
+          clone_sites "$phrases_explicit" $PHRASES_FROM
+          echo "phrases-dirs=${dirs# }" >> "$GITHUB_OUTPUT"
 
       - name: Check term links at first use
         uses: Morrison-Lab/gha/check-term-links@v3
         with:
           terms-dirs: ${{ steps.terms-from.outputs.dirs }}
+          phrases-dirs: ${{ steps.terms-from.outputs.phrases-dirs }}
           python-version: ${{ inputs.python-version }}
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}

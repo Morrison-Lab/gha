@@ -48,6 +48,12 @@ inputs:
       terms known here, so a term they define must be linked at its first use
       in each div. The directories are read, never scanned for findings.
     default: ''
+  phrases-dirs:
+    description: >-
+      Space-separated directories holding sites that define ordinary words in a
+      narrow sense, such as lads. Only their terms of two or more words are
+      known here (gha#2397).
+    default: ''
   allow-file:
     description: >-
       Path to a file of terms to leave alone, one per line (`#` starts a
@@ -87,6 +93,7 @@ runs:
         TERM_LINKS_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         TERM_LINKS_TERMS_FILE: ${{ inputs.terms-file }}
         TERM_LINKS_TERMS_DIRS: ${{ inputs.terms-dirs }}
+        TERM_LINKS_PHRASES_DIRS: ${{ inputs.phrases-dirs }}
         TERM_LINKS_ALLOW_FILE: ${{ inputs.allow-file }}
         TERM_LINKS_TOUCHED_DIVS: ${{ inputs.touched-divs }}
         TERM_LINKS_MACROS: ${{ inputs.macros }}
