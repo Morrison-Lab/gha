@@ -187,6 +187,9 @@ inputs:
   check-bibliography-dois:
     description: Validate DOIs in BibTeX bibliography files (.bib).
     default: 'true'
+  bib-fail-on-repeated-keys:
+    description: Fail, rather than warn, when one .bib file defines a key more than once.
+    default: 'false'
   bib-exclude-keys:
     description: BibTeX keys to skip for DOI validation.
     default: ''
@@ -331,6 +334,7 @@ runs:
       uses: Morrison-Lab/gha/check-bibliography-dois@v3
       with:
         exclude-keys: ${{ inputs.bib-exclude-keys }}
+        fail-on-repeated-keys: ${{ inputs.bib-fail-on-repeated-keys }}
         # A self-hosted runner has no passwordless sudo, so setup-r cannot
         # apt-get install R there. It already carries R and pak (gha#2483).
         preinstalled-toolchain: ${{ runner.environment == 'self-hosted' }}

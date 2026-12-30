@@ -6,12 +6,15 @@ Validates:
 - check-bibliography-dois.R guards top-level execution with sys.nframe() == 0L
 - check-bibliography-dois/action.yml is valid composite action
 - Reusable workflow .github/workflows/check-bibliography-dois.yml is valid workflow_call
+- The repeated-key input is off by default and reaches the script from each workflow
 - Executes R unit tests via Rscript if Rscript is available on PATH
 """
 
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 try:
     import yaml
@@ -90,6 +93,71 @@ def test_action_and_workflow_structure():
     return failures
 
 
+def step_of(path, name):
+    """The step called `name` in an action or a one-job workflow, and its file's inputs."""
+    data = yaml.safe_load((REPO_ROOT / path).read_text(encoding="utf-8"))
+    on_data = data.get("on") or data.get(True)
+    if on_data:
+        [job] = data["jobs"].values()
+        steps, inputs = job["steps"], on_data["workflow_call"]["inputs"]
+    else:
+        steps, inputs = data["runs"]["steps"], data["inputs"]
+    [step] = [step for step in steps if step.get("name") == name]
+    return step, inputs
+
+
+def test_repeated_keys_wiring():
+    """Every caller-facing file has the input off by default and hands it on."""
+    own, suite = "fail-on-repeated-keys", "bib-fail-on-repeated-keys"
+    links = [
+        (".github/workflows/check-bibliography-dois.yml", "Check bibliography DOIs", own, own),
+    ]
+    for kind in ("book", "manuscript", "website"):
+        links += [
+            (f".github/workflows/check-quarto-{kind}.yml", f"Run Quarto {kind} checks", suite, suite),
+            (f"check-quarto-{kind}/action.yml", "Check bibliography DOIs", suite, own),
+        ]
+    failures = []
+    for path, name, takes, gives in links:
+        step, inputs = step_of(path, name)
+        if str(inputs[takes]["default"]).lower() != "false":
+            failures.append(f"{path}: {takes} is not off by default")
+        if step["with"].get(gives) != f"${{{{ inputs.{takes} }}}}":
+            failures.append(f"{path}: {takes} does not reach {gives}")
+    return failures + flag_failures(own)
+
+
+def flag_failures(name):
+    """Run the action's own step with a stand-in Rscript that prints its arguments."""
+    step, inputs = step_of("check-bibliography-dois/action.yml", "Check bibliography DOIs")
+    failures = []
+    if inputs[name]["default"] != "false":
+        failures.append(f"action.yml: {name} is not off by default")
+    if step["env"]["FAIL_ON_REPEATED_KEYS"] != f"${{{{ inputs.{name} }}}}":
+        failures.append(f"action.yml: {name} does not reach the step")
+    with tempfile.TemporaryDirectory() as tmp:
+        stand_in = Path(tmp, "Rscript")
+        stand_in.write_text('#!/bin/sh\necho "args: $*"\n', encoding="utf-8")
+        stand_in.chmod(0o755)
+        Path(tmp, "a.bib").touch()
+        for value in ("true", "false"):
+            env = dict(
+                os.environ,
+                PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                GITHUB_ACTION_PATH=str(REPO_ROOT / "check-bibliography-dois"),
+                NO_METADATA_CHECK="false",
+                INCLUDE_SUBMODULES="false",
+                FAIL_ON_REPEATED_KEYS=value,
+            )
+            proc = subprocess.run(
+                ["bash", "-c", step["run"]], cwd=tmp, env=env, capture_output=True, text=True
+            )
+            given = f"--{name}" in proc.stdout
+            if "a.bib" not in proc.stdout.split("args:")[-1] or given != (value == "true"):
+                failures.append(f"action.yml: {name}={value} ran with {proc.stdout!r} {proc.stderr!r}")
+    return failures
+
+
 def test_r_unit_tests():
     rscript = shutil.which("Rscript")
     if not rscript:
@@ -119,6 +187,8 @@ def main():
     all_failures = []
     all_failures.extend(test_r_script_structure())
     all_failures.extend(test_action_and_workflow_structure())
+    if HAVE_YAML:
+        all_failures.extend(test_repeated_keys_wiring())
     all_failures.extend(test_r_unit_tests())
 
     if all_failures:

@@ -1,8 +1,8 @@
 name: Check bibliography DOIs
 description: >-
   Validate that every book/article BibTeX entry has a DOI that resolves and
-  whose CrossRef metadata is consistent with the entry, and that no .bib file
-  defines a key twice. Scans all *.bib files
+  whose CrossRef metadata is consistent with the entry, and warn about a key
+  that one .bib file defines twice. Scans all *.bib files
   in the caller's repository, except those inside a git submodule unless
   `include-submodules` is true.
 inputs:
@@ -15,8 +15,13 @@ inputs:
   exclude-keys:
     description: >-
       Space/comma-separated BibTeX keys whose DOI is not checked (e.g. older
-      books without DOIs). A repeated key fails even when it is listed here.
+      books without DOIs). A repeated key is reported even when it is listed here.
     default: ''
+  fail-on-repeated-keys:
+    description: >-
+      Fail when one .bib file defines a key more than once. By default the
+      check only prints a warning in its log.
+    default: 'false'
   include-submodules:
     description: >-
       Also scan .bib files inside git submodules. By default they are skipped:
@@ -90,6 +95,7 @@ runs:
         # --no-metadata-check CLI flag the R script parses from commandArgs().
         BIB_EXCLUDE_KEYS: ${{ inputs.exclude-keys }}
         NO_METADATA_CHECK: ${{ inputs.no-metadata-check }}
+        FAIL_ON_REPEATED_KEYS: ${{ inputs.fail-on-repeated-keys }}
         INCLUDE_SUBMODULES: ${{ inputs.include-submodules }}
       run: |
         set -euo pipefail
@@ -110,9 +116,10 @@ runs:
 
         ARGS=()
         if [ "$NO_METADATA_CHECK" = "true" ]; then ARGS+=("--no-metadata-check"); fi
+        if [ "$FAIL_ON_REPEATED_KEYS" = "true" ]; then ARGS+=("--fail-on-repeated-keys"); fi
         Rscript "$GITHUB_ACTION_PATH/check-bibliography-dois.R" "${ARGS[@]}" "${BIB_FILES[@]}"
 
     - name: Summary
       if: success()
       shell: bash
-      run: echo "✓ All bibliography entries have valid DOIs, and no file repeats a key"
+      run: echo "✓ All bibliography entries have valid DOIs"

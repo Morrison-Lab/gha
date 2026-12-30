@@ -3,18 +3,21 @@ title: "check-bibliography-dois.yml"
 ---
 
 Validate that book and article BibTeX entries have DOIs that resolve and match
-CrossRef metadata, and that no `.bib` file defines a key twice.
+CrossRef metadata, and warn about a key that one `.bib` file defines twice.
 
 ## Repeated keys
 
-The check fails when one `.bib` file defines a key more than once.
+The check prints a warning in its log
+when one `.bib` file defines a key more than once.
+Set `fail-on-repeated-keys: true` to make it fail instead,
+once your files have no repeated key.
 The message names the key and the line of each copy,
 and says whether the copies are the same.
 Pandoc shows the last copy without a warning,
 so an edit to an earlier copy never reaches the page.
 
 - Every entry type counts, although only books and articles need a DOI.
-- `exclude-keys` does not exempt a repeated key.
+- `exclude-keys` does not hide a repeated key.
 - Two files may define the same key.
 - `Smith2020` and `smith2020` are two keys, as they are to Pandoc.
 - An entry inside a `@comment{...}` block does not count.
@@ -28,6 +31,7 @@ so an edit to an earlier copy never reaches the page.
 | `install-quarto`    | boolean | `false` | Install Quarto when setting up R dependencies. |
 | `no-metadata-check` | boolean | `false` | Skip the CrossRef metadata comparison.         |
 | `exclude-keys`      | string  | `''`    | Space- or comma-separated BibTeX keys to skip. |
+| `fail-on-repeated-keys` | boolean | `false` | Fail when one `.bib` file defines a key more than once, instead of printing a warning. |
 | `include-submodules` | boolean | `false` | Also scan `.bib` files inside git submodules. They are skipped by default, since a submodule's bibliography belongs to its own repository. |
 | `preinstalled-toolchain` | boolean | `false` | The runner already provides R with pak and has no sudo, as a self-hosted runner does. Skips the R setup steps, so `install-quarto` has no effect. Implied on a self-hosted runner, including one the `CI_RUNNER` variable picks, so a caller rarely sets it. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
@@ -59,6 +63,7 @@ jobs:
     uses: Morrison-Lab/gha/.github/workflows/check-bibliography-dois.yml@v3
     # with:
     #   exclude-keys: vapnik1998   # BibTeX keys without DOIs to skip
+    #   fail-on-repeated-keys: true           # a key defined twice in one file fails, not only warns
     #   install-quarto: false
     #   no-metadata-check: false
     #   include-submodules: false              # true also scans .bib files inside submodules

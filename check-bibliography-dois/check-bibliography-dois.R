@@ -5,6 +5,7 @@
 # 2. Every DOI must resolve to a valid URL
 # 3. Reference information must match the document at the DOI URL
 # 4. No file may define a key twice, whatever the entry's type
+#    (a warning, unless --fail-on-repeated-keys is given)
 #
 # Keys listed in the BIB_EXCLUDE_KEYS environment variable (space/comma
 # separated) are skipped by checks 1 to 3 -- use this for older works that
@@ -526,10 +527,13 @@ compare_metadata <- function(entry, metadata) {
 #'
 #' @param filepath Path to bibliography file
 #' @param verify_metadata Whether to verify metadata (default TRUE)
+#' @param fail_on_repeated_keys Whether a repeated key is an error rather than
+#'   a warning (default FALSE)
 #' @inheritParams validate_doi_url
 #' @return List with checked_count, errors_count, errors, warnings_count, and warnings
 check_bibliography_file <- function(filepath,
                                     verify_metadata = TRUE,
+                                    fail_on_repeated_keys = FALSE,
                                     http_get = GET,
                                     backoff_base_sec = 2) {
   cat(sprintf("\nChecking %s...\n", filepath))
@@ -549,11 +553,10 @@ check_bibliography_file <- function(filepath,
     ))
   }
 
-  errors <- find_repeated_keys(filepath)
-  for (error_msg in errors) {
-    cat(sprintf("  ❌ %s\n", error_msg))
-  }
-  warnings <- c()
+  repeated <- find_repeated_keys(filepath)
+  cat(sprintf("  %s %s\n", if (fail_on_repeated_keys) "❌" else "⚠️ ", repeated), sep = "")
+  errors <- if (fail_on_repeated_keys) repeated
+  warnings <- if (!fail_on_repeated_keys) repeated
   checked_count <- 0
 
   for (i in seq_len(nrow(bib_df))) {
@@ -651,10 +654,11 @@ check_bibliography_file <- function(filepath,
 run_doi_validation <- function(args = commandArgs(trailingOnly = TRUE)) {
   # Parse arguments
   no_metadata_check <- "--no-metadata-check" %in% args
+  fail_on_repeated_keys <- "--fail-on-repeated-keys" %in% args
   files <- args[!grepl("^--", args)]
 
   if (length(files) == 0) {
-    cat("Usage: check-bibliography-dois.R [--no-metadata-check] <file1.bib> [file2.bib ...]\n")
+    cat("Usage: check-bibliography-dois.R [--no-metadata-check] [--fail-on-repeated-keys] <file1.bib> [file2.bib ...]\n")
     quit(status = 1)
   }
 
@@ -670,7 +674,11 @@ run_doi_validation <- function(args = commandArgs(trailingOnly = TRUE)) {
       quit(status = 1)
     }
 
-    result <- check_bibliography_file(filepath, verify_metadata = !no_metadata_check)
+    result <- check_bibliography_file(
+      filepath,
+      verify_metadata = !no_metadata_check,
+      fail_on_repeated_keys = fail_on_repeated_keys
+    )
     total_checked <- total_checked + result$checked_count
     total_warnings <- total_warnings + result$warnings_count
     all_warnings <- c(all_warnings, result$warnings)

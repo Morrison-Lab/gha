@@ -385,7 +385,7 @@ check("book missing DOI has_doi", check_doi_field(entry_book_missing_doi)$has_do
 entry_misc_without_doi <- list(CATEGORY = "misc", BIBTEXKEY = "misc_entry")
 check("misc without DOI has_doi", check_doi_field(entry_misc_without_doi)$has_doi, TRUE)
 
-# Test 13 (gha#3244): a key defined twice in one file fails.
+# Test 13 (gha#3244): a key defined twice in one file is reported.
 write_bib <- function(...) {
   path <- tempfile(fileext = ".bib")
   writeLines(c(...), path)
@@ -518,15 +518,36 @@ check(
   grepl("defined 3 times .* on lines 1, 5, 9", find_repeated_keys(write_bib(wiki, wiki, wiki))),
   TRUE
 )
-# 13f: the whole-file check counts the repeated key as an error, for an entry
-# type whose DOI it does not read, and makes no request for it.
+# 13f: the whole-file check counts the repeated key, for an entry type whose DOI
+# it does not read, as a warning, or as an error when asked. It makes no request.
 call_count <- 0
-res_repeated <- check_bibliography_file(
-  same_copies,
-  http_get = mock_get_should_not_call,
-  backoff_base_sec = 0
-)
-check("a repeated key is an error of the file", res_repeated$errors_count, 1L)
+for (fail in c(FALSE, TRUE)) {
+  res_repeated <- check_bibliography_file(
+    same_copies,
+    fail_on_repeated_keys = fail,
+    http_get = mock_get_should_not_call,
+    backoff_base_sec = 0
+  )
+  mode <- if (fail) "failing" else "warning"
+  check(paste("errors when", mode), res_repeated$errors_count, as.integer(fail))
+  check(paste("warnings when", mode), res_repeated$warnings_count, as.integer(!fail))
+}
 check("a repeated key needs no request", call_count, 0)
+check(
+  "a repeated key only warns by default",
+  check_bibliography_file(same_copies)$errors_count,
+  0L
+)
+# 13g: the script exits 1 for a repeated key only with the flag.
+this_script <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+exit_status <- function(...) {
+  suppressWarnings(system2(
+    file.path(R.home("bin"), "Rscript"),
+    c(shQuote(file.path(dirname(this_script), "..", "check-bibliography-dois.R")), ..., shQuote(same_copies)),
+    stdout = FALSE
+  ))
+}
+check("exit status by default", exit_status(), 0L)
+check("exit status with the flag", exit_status("--fail-on-repeated-keys"), 1L)
 
 cat("All check-bibliography-dois R unit tests passed!\n")

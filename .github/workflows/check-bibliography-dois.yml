@@ -19,9 +19,15 @@ on:
         type: boolean
         default: false
       exclude-keys:
-        description: Space/comma-separated BibTeX keys to skip.
+        description: Space/comma-separated BibTeX keys whose DOI is not checked.
         type: string
         default: ''
+      fail-on-repeated-keys:
+        description: >-
+          Fail when one .bib file defines a key more than once. By default the
+          check only prints a warning in its log.
+        type: boolean
+        default: false
       include-submodules:
         description: >-
           Also scan .bib files inside git submodules. They are skipped by
@@ -53,6 +59,7 @@ jobs:
           install-quarto: ${{ inputs.install-quarto }}
           no-metadata-check: ${{ inputs.no-metadata-check }}
           exclude-keys: ${{ inputs.exclude-keys }}
+          fail-on-repeated-keys: ${{ inputs.fail-on-repeated-keys }}
           include-submodules: ${{ inputs.include-submodules }}
           # A self-hosted runner has no sudo, so the R setup steps cannot run
           # there (gha#1901). The check-quarto-* suites use the same test.
