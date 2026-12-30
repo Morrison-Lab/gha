@@ -1841,6 +1841,7 @@ cookieconsent.run({
 <li>a line of raw HTML or LaTeX, such as <code>&lt;div&gt;</code>;</li>
 <li>a line block, or a heading underlined with <code>=</code> or <code>-</code>.</li>
 </ul></li>
+<li>A misread cross-reference at the start of a grid table’s cell is not reported.</li>
 <li>A misread cross-reference between two lines of dashes is not reported when text sits right under the first line, since Pandoc may read the lines between them as a table.</li>
 <li>A misread cross-reference is also not reported after an unpaired dollar sign, such as <code>$5</code>, in the same block, or in the unindented text that continues a list item after a code block.</li>
 <li>A citation key that opens a line, such as <code>(@smith2020)</code>, is misread in the same way but not reported, since it looks the same as the label of a numbered example.</li>
