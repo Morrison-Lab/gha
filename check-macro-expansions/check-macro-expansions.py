@@ -454,6 +454,22 @@ def _holds_pairs(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
     return all(_in_one_script(math, m, *pair) for pair in exp.paired)
 
 
+def _cuts_a_script(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
+    r"""Whether the match stops inside a braced script that goes on after it.
+
+    ``\invn``'s body ends at the ``1`` of ``^{-1}``, and so does its match in
+    ``x^{-1/2}``, which is no inverse (gha#3225).  A body that ends with a
+    placeholder passes, since its argument can be longer than what matched.
+    """
+    if exp.body[-2:-1] == "#":
+        return False
+    for script in re.finditer(r"[_^]\s*\{", math[m.start():m.end()]):
+        end = _group_end(math, m.start() + script.end() - 1)
+        if math[m.end():end].strip(" \t\n}"):
+            return True
+    return False
+
+
 def _matches(exp: Expansion, math: str) -> Iterator["re.Match[str]"]:
     r"""The matches of an expansion whose paired captures share one script.
 
@@ -461,7 +477,8 @@ def _matches(exp: Expansion, math: str) -> Iterator["re.Match[str]"]:
     two indices.  Such a match is tried again on the text up to the end of the
     script, which gives ``i`` and ``j`` (gha#3215).  When that fails too, the search
     goes on just after the start of the match, so in ``b_k b_{ij}`` the entry after
-    the product's first factor is still found.
+    the product's first factor is still found.  A match that cuts a script short is
+    dropped.
     """
     at = 0
     while True:
@@ -473,6 +490,8 @@ def _matches(exp: Expansion, math: str) -> Iterator["re.Match[str]"]:
             shorter = [exp.regex.match(math, start, end) for first, _ in exp.paired
                        for _, end in _scripts_around(math, m, first)]
             m = next((s for s in shorter if s and _holds_pairs(exp, math, s)), None)
+        if m and _cuts_a_script(exp, math, m):
+            m = None
         if m:
             yield m
         at = m.end() if m else start + 1

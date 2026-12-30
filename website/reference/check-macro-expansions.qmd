@@ -43,6 +43,12 @@ and `\tp{X} W X` as `\qform`.
   so both entries in the product `a_{ij} b_{jk}` are reported.
   A script that is one macro with its argument in braces holds one index,
   so `c_{\clusterassignf{x}}` does not match `c_{#1 #2}`.
+- An expansion that ends inside a script must reach the end of that script.
+  So `\invn`, which prints `x^{-1}`, is not suggested for `x^{-1/2}`,
+  and `\sumin` is not suggested for `\sum_{i=1}^{n-1}`
+  ([gha#3225](https://github.com/Morrison-Lab/gha/issues/3225)).
+  An expansion that ends with a wildcard is the exception,
+  since its argument can be the whole script.
 - Several macros with one expansion are reported together
   (`\sumin or \sumto`).
   When matches overlap, the longest one is reported.
