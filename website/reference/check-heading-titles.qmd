@@ -5,6 +5,7 @@ title: "check-heading-titles.yml"
 Diff-scoped check that flags a clickbait heading,
 a theorem-type div's title that breaks the PDF build,
 a link in a div's title,
+an example's title that repeats the div's label,
 and a remark title that joins two topics.
 It fails by default, since agents ignore warnings (Ezra, 2026-11-02).
 A heading names its content (Ezra, 2026-11-03),
@@ -17,7 +18,7 @@ The rule text is in psw, "Subsection headings".
 
 ## Reported mistakes
 
-The check reports six mistakes:
+The check reports seven mistakes:
 
 - **Question.**
   The heading text ends with `?`.
@@ -68,6 +69,16 @@ The check reports six mistakes:
   with a link to an anchor on the page, and none in 17 other notes repositories.
   An extension can still add a link to a title when the page renders:
   racket-doc-links leaves titles alone since v0.2.2.
+- **Example's title that repeats the div's label.**
+  The title of an `#exm-` div opens with "Example" or "Numerical example",
+  or the title of an `#exr-` div opens with "Exercise:".
+  The div already renders "Example 2.1",
+  so the prefix tells the reader nothing
+  ([ai-config#7774](https://github.com/Morrison-Lab/ai-config/issues/7774)).
+  Name what the div shows:
+  "Order statistics of five ages", not "Numerical example: order statistics".
+  An exercise that asks for examples passes,
+  such as "Examples of binary variables".
 - **Remark title that joins two topics.**
   The title of a `#rem-` or `.remark` div holds ", and" with no earlier comma,
   as in "Notation, and the inclusive 'or'".

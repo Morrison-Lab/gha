@@ -2,6 +2,7 @@ name: Check example placement
 description: >-
   Flags a definition or result div that no example or exercise follows, an
   example placed after a later definition than the one it links to (gha#2500),
+  one example whose title joins two definitions (ai-config#7774),
   an example left behind when the definition or result before it moves
   away (gha#2411), and a new example that follows none (gha#2153, which only
   ever warns). Pages are read with their includes expanded. Diff-scoped:
@@ -41,7 +42,7 @@ inputs:
     description: >-
       Comma- or space-separated rules to run. Empty runs all of them:
       missing-example, exercise-only-definition, misplaced-example,
-      orphan-example, stray-example.
+      joint-example, orphan-example, stray-example.
     default: ''
   fail:
     description: >-

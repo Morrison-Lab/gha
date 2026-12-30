@@ -48,6 +48,11 @@ Flagged, in a heading the diff adds:
   as ``\hyperref[def-y]{x}``. A section heading, a tab's label, and a
   citation are not counted. Neither are a reference-style link, raw HTML, or a
   title inside a further div nested in the titled one.
+- **An example's title that says "example".** The title of an ``#exm-`` div that
+  opens with "Example" or "Numerical example", or of an ``#exr-`` div that opens
+  with "Exercise:", repeats the label the div already renders ("Example 2.1")
+  (Ezra on sds#820, "seems like over explaining/metacommentary",
+  ai-config#7774). The title names what the div shows.
 - **A remark title that joins two topics.** The title of a ``#rem-`` div or a
   ``.remark`` div holds ", and" with no earlier comma, such as "Notation, and
   the inclusive 'or'": such a remark makes two points, and each should be its
@@ -254,6 +259,33 @@ def joins_two_topics(title: str) -> bool:
     return verdict is not None and verdict[1] == and_titles.COMMA_BEFORE_AND
 
 
+# "Example", "A worked example:", "Numerical examples of ...". An exercise may ask
+# for examples ("Examples of binary variables"), so there a colon or the end of
+# the title must follow.
+_KINDS = r"(?:(?:numerical|numeric|worked|simple|toy|small|simulated|real-data) )?"
+TYPE_PREFIX_RES = (
+    (re.compile(r"#exm-"),
+     re.compile(rf"^(?:an? )?{_KINDS}examples?(?: \d+)?\s*(?::|$|(?:of|for)\b)", re.IGNORECASE)),
+    (re.compile(r"#exr-"),
+     re.compile(rf"^(?:an? )?{_KINDS}(?:examples?|exercises?)(?: \d+)?\s*(?::|$)", re.IGNORECASE)),
+)
+
+
+def repeats_type(attrs: str, title: str) -> bool:
+    """Whether an example's or exercise's ``title`` opens with the div's own label."""
+    plain = hl.ATTR_RE.sub("", title).strip(" *_")
+    return any(div.search(attrs) and prefix.match(plain) for div, prefix in TYPE_PREFIX_RES)
+
+
+def type_prefix_finding(path: str, line: int, title: str) -> Finding:
+    """The finding for a title that opens with the div's own label."""
+    return Finding(
+        path, line, "type-prefix",
+        f"The title '{title}' repeats the label that the div already renders. Fix: drop "
+        "the prefix and name what the div shows (ai-config#7774), or add "
+        "<!-- check-heading-titles: allow -->")
+
+
 def joined_remark_finding(path: str, line: int, title: str) -> Finding:
     """The finding for a remark title that joins two topics with ", and"."""
     return Finding(
@@ -397,6 +429,8 @@ def scan_file(path: str, root: str) -> List[Finding]:
         if (REMARK_DIV_RE.search(attrs) and not AND_ALLOW_RE.search(lines[line - 1])
                 and joins_two_topics(text)):
             found.append(joined_remark_finding(path, line, text))
+        if repeats_type(attrs, text):
+            found.append(type_prefix_finding(path, line, text))
         for kind, message in heading_findings(text):
             if keep(line, kind):
                 found.append(Finding(path, line, kind, message))
