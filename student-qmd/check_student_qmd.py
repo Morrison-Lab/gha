@@ -13,12 +13,13 @@ it:
   its front matter (Pandoc drops YAML comments on both sides, so they are
   refused outright rather than compared);
 - has a link or a reference to another lab site as `@site:id`, which a
-  student's Quarto can't resolve;
+  student's Quarto can't resolve (allowed with --resolve-site-links false);
 - with render-chunk removal on, still has a code block running `quarto render`;
 - differs in any other way from its source's Pandoc AST with those divs,
   comments and render chunks taken out, and its links to other lab sites
-  given their addresses. That covers a leaked answer however
-  short, a dropped question, and changed metadata.
+  given their addresses (with --resolve-site-links false, left as
+  written). That covers a leaked answer however short, a dropped
+  question, and changed metadata.
 
 It also refuses a source that has no answer-key-only div at all, since then
 nothing was tested, and a source div classed `.solution`, `.answer` or the

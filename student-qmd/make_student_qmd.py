@@ -23,7 +23,7 @@ each source that students can open and render themselves:
   removed, with any div they leave empty;
 - each link to a label on another lab site, `[text](@mcs:def-x)`, becomes a
   link to its address, since a student has no filter to resolve it
-  (student_qmd_links.py);
+  (student_qmd_links.py), unless --resolve-site-links is false;
 - blank runs left behind are collapsed.
 
 It fails, rather than guess, on a missing include, unbalanced divs, a code

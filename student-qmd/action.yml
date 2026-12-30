@@ -58,7 +58,8 @@ inputs:
       another lab site, since a student's own Quarto can't resolve it.
       Set false only when another lab site renders the files with qwx's
       cross-site-xrefs.lua filter, which follows a label that moves to
-      another page. The links are then copied as written, and not checked.
+      another page. The links are then copied as written, and the action
+      does not test that each label exists.
     default: 'true'
   drop-front-matter-keys:
     description: >-
