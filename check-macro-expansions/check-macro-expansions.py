@@ -454,6 +454,10 @@ def _holds_pairs(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
     return all(_in_one_script(math, m, *pair) for pair in exp.paired)
 
 
+# What may stand between a match and the end of its script: braces and spacing.
+SCRIPT_TAIL_RE = re.compile(r"(?:[\s}~]|\\[,;:! ])*")
+
+
 def _cuts_a_script(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
     r"""Whether the match stops inside a braced script that goes on after it.
 
@@ -465,7 +469,7 @@ def _cuts_a_script(exp: Expansion, math: str, m: "re.Match[str]") -> bool:
         return False
     for script in re.finditer(r"[_^]\s*\{", math[m.start():m.end()]):
         end = _group_end(math, m.start() + script.end() - 1)
-        if math[m.end():end].strip(" \t\n}"):
+        if m.end() < end and not SCRIPT_TAIL_RE.fullmatch(math, m.end(), end):
             return True
     return False
 
