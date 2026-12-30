@@ -58,8 +58,9 @@ def run(tmp_path):
         server.server_close()
 
 
-def test_a_token_that_works_is_used(run):
-    result, output, seen = run([(200, {})])
+@pytest.mark.parametrize("code", [200, 301])
+def test_a_token_that_works_is_used(run, code):
+    result, output, seen = run([(code, {})])
     assert (result.returncode, output) == (0, "use-workflow-token=true\n")
     assert seen == [("/repos/o/r", "Bearer tok")]
 
@@ -94,8 +95,10 @@ def test_a_token_without_access_falls_back(run, code, body, reason):
     assert result.stdout.startswith("::warning::") and result.stdout.endswith(f"GitHub's answer: {reason}\n")
 
 
-def test_a_long_wait_that_github_asks_for_is_not_taken(run):
+# On curl versions that exit 0 here, this is also what shows that the status decides.
+@pytest.mark.parametrize("code", [403, 429])
+def test_a_long_wait_that_github_asks_for_is_not_taken(run, code):
     start = time.monotonic()
-    result, output, _ = run([(429, PRIMARY)], headers={"Retry-After": "3600"})
+    result, output, _ = run([(code, PRIMARY)], headers={"Retry-After": "3600"})
     assert (result.returncode, output) == (1, "")
     assert time.monotonic() - start < 30

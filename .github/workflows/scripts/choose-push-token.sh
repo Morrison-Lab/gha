@@ -28,9 +28,14 @@ trap 'rm -f "$answer"' EXIT
 
 # Retry first, since a short refusal can pass in seconds. The header comes from
 # standard input, so the token is not in the list of running processes.
-if curl -sS --fail-with-body --retry 4 --retry-delay "${RETRY_DELAY:-15}" \
-  --retry-max-time 300 --retry-all-errors -o "$answer" -H @- \
-  "${GITHUB_API_URL}/repos/${REPO}" <<< "Authorization: Bearer ${WORKFLOW_TOKEN}"; then
+# Judge by the HTTP status: when GitHub asks for a wait longer than
+# --retry-max-time, some versions of curl give up and still exit 0.
+status=$(curl -sS --fail-with-body --retry 4 --retry-delay "${RETRY_DELAY:-15}" \
+  --retry-max-time 300 --retry-all-errors -o "$answer" -w '%{http_code}' -H @- \
+  "${GITHUB_API_URL}/repos/${REPO}" <<< "Authorization: Bearer ${WORKFLOW_TOKEN}") || true
+
+# A renamed repository answers with a redirect, and git follows it.
+if [[ "$status" == [23]?? ]]; then
   echo "use-workflow-token=true" >> "$GITHUB_OUTPUT"
   exit 0
 fi
