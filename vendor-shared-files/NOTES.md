@@ -51,3 +51,14 @@
   unless it has the `hold-sync` label.
   Without the issue, a held one shows only in the summary of a green run.
   A red run would tell people too, but it would turn `main` red.
+- **The same job starts the sync in each site with an old copy**
+  ([gha#3234](https://github.com/Morrison-Lab/gha/issues/3234)),
+  so a change does not wait for the site's Monday run.
+  `start_stale_syncs.py` works out a site's files with this folder's own `plan_files` and `with_folders`,
+  so the two cannot disagree about what a site holds.
+  It compares the hashes git keeps of the files, not the commits in the manifest:
+  a manifest does not list a file that was added to a bundle or an extension after the site's last sync.
+  A workflow in each source repository would have started the syncs sooner,
+  but each one would have needed a token that reaches every site.
+- **A site's sync starts at most once in 24 hours this way**,
+  because each new sync pull request costs the site a build and a review.

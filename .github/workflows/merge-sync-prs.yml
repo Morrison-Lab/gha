@@ -7,13 +7,17 @@
 # give it the `hold-sync` label. Any other one still held a day after it opened is
 # listed in a gha issue
 # titled "Sync pull requests that have waited over a day to merge" (gha#3207).
+#
+# It then starts the sync in each site whose copy of a shared file is out of date,
+# so a change does not wait for the site's Monday run (gha#3234).
+# start_stale_syncs.py says when it does not.
 name: Merge sync pull requests
 
 on:
   workflow_dispatch:
     inputs:
       dry-run:
-        description: 'Say what would merge, and merge nothing'
+        description: 'Say what would merge and which syncs would start, and do neither'
         type: boolean
         default: false
   # GitHub starts a scheduled run hours late: slide-major-tag.yml asks for one
@@ -36,7 +40,7 @@ concurrency:
 jobs:
   merge:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
@@ -57,3 +61,24 @@ jobs:
           DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
         # DRY_RUN is empty or one fixed word, so it may split.
         run: python3 .github/workflows/scripts/merge_sync_prs.py $DRY_RUN
+
+      # The sites run the sync at v3. A list that has changed on main only would
+      # start a sync in every site that finds nothing to do.
+      - name: Check out the released file lists
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: v3
+          path: released
+          sparse-checkout: vendor-shared-files/bundles
+          persist-credentials: false
+
+      # Also after a failed merge step: one site's trouble does not hold up the rest.
+      - name: Start the sync in each site with an old copy
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
+          DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
+        run: |
+          python3 -m pip install --quiet pyyaml==6.0.3
+          python3 .github/workflows/scripts/start_stale_syncs.py --bundles released/vendor-shared-files/bundles $DRY_RUN

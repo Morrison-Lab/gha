@@ -59,6 +59,15 @@ once its checks and its review pass.
 A pull request with the `hold-sync` label waits for a person instead.
 Any other one that is still open after a day is listed,
 with the reason, in an issue in gha.
+
+In a Morrison-Lab site,
+gha also starts the workflow `sync-site-scaffolding.yml`
+when a shared file has changed since the site's last sync,
+at most once in 24 hours.
+It checks several times a day.
+It leaves a site alone while its sync pull request has the `hold-sync` label
+or a commit that the sync did not make.
+
 To keep a site's copy as it is,
 name the folder in `skip-files`, as in `Morrison-Lab/qwx:_extensions/qwx/`.
 
