@@ -41,14 +41,13 @@ so there they use the copy in the event, which a re-run repeats.
 The pull request's labels lift each check that declares an `exempt` input:
 `check-pr-concerns` is lifted by `mixed-ok` and `check-pr-size` by `size-exempt`,
 the labels their standalone workflows use.
-The labels come from the event payload, so the job needs no extra permission.
-They arrive as a JSON array,
-so a label name holding a comma or a bracket stays one name.
-A reopen or a push refreshes them.
 The example caller also runs on `labeled` and `unlabeled`,
 so adding or removing a label runs the checks again with the new labels.
-"Re-run all jobs" replays the old payload,
-so it does not see a label added after the run.
+In a public repository the job reads the current labels when it runs,
+so re-running a failed job clears a failure that a label added since then lifts.
+A private repository's job token cannot read the labels,
+so there the job uses the copy in the event, which a re-run repeats.
+A reopen or a push refreshes that copy.
 `base-ref` and `whole-tree` come from the workflow, never from the config.
 So does `diff-scoped`, the opposite of `whole-tree`,
 for a check that scans the whole tree by default, such as `check-informal-definitions`.

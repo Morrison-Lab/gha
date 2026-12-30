@@ -45,8 +45,9 @@ action.yml. One set for a single check under ``checks:`` replaces that list.
 A check that declares an ``exempt`` input is lifted by a pull request label,
 as its standalone workflow is (gha#2456). The caller passes the labels (the
 ``pr-labels`` event input: a JSON array of names, as the reusable workflow
-passes from the event payload),
-and the script sets ``exempt`` to ``true`` for a check
+passes from the event payload). With PR_BODY_TOKEN set, the script reads the
+current labels from the API instead (check-common/prbody.py), because a re-run
+repeats the old payload (gha#3267). It sets ``exempt`` to ``true`` for a check
 whose label is among them. The labels are the standalone workflows' defaults
 (``EXEMPT_LABELS``), and a top-level ``exempt-labels:`` mapping in the
 config renames one::
@@ -81,6 +82,9 @@ from pathlib import Path
 import yaml
 
 GHA_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(GHA_ROOT / "check-common"))
+import prbody  # noqa: E402
+
 RUN_CHECK = GHA_ROOT / "run-check" / "run-check.sh"
 # The one install step a bundled check may have: this script already runs under
 # a Python that has these packages.
@@ -349,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         event_inputs = parse_inputs(args.input, args.input_file)
-        labels = parse_labels(event_inputs.pop("pr-labels", ""))
+        labels = prbody.current_labels(parse_labels(event_inputs.pop("pr-labels", "")))
         checks = discover()
         runs = plan(checks, read_config(args.config), args.base_ref, args.whole_tree,
                     event_inputs, labels)
