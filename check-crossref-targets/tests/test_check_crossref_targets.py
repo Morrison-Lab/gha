@@ -160,6 +160,7 @@ STEP = exr("exr-a") + "\n$$\n\\ba\ny &= x\n&& \\text{(@exr-a)}\n\\ea\n$$\n"
     ("With 5% off, $x \\text{(@exr-a)}$.\n", ["exr-a"]),
     # Inline R in a formula, at its end or its start.
     ("The slope is $`r b`$, as in @exr-a ($n = 10$).\n", []),
+    ("The slope is $`r round(b,\n2)`$, as in @exr-a ($n = 10$).\n", []),
     ("- $\\mu = `r a`$: see @exr-a for ($\\omega$).\n", []),
     ("So $`r b` \\text{ by @exr-a}$.\n", ["exr-a"]),
     ("$$\n`r b\n` % @exr-a\n$$\n", []),
