@@ -464,7 +464,8 @@ def student_qmd(src: Path, cfg: Config) -> str:
         shown = drop_render_chunks(shown)
     if cfg.prune_macros:
         shown = prune_student_macros(lines, shown)
-    shown = resolve_links(shown, code_mask(shown))
+    if cfg.resolve_site_links:
+        shown = resolve_links(shown, code_mask(shown))
     return tidy("\n".join(shown))
 
 
@@ -553,6 +554,7 @@ def config_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--student-profile", default=DEFAULT_STUDENT_PROFILE)
     parser.add_argument("--drop-render-chunks", default="false")
     parser.add_argument("--prune-macros", default="false")
+    parser.add_argument("--resolve-site-links", default="true")
     parser.add_argument("--drop-front-matter-keys", default="")
 
 
@@ -563,6 +565,7 @@ def config_from(args: argparse.Namespace) -> Config:
         student_profile=args.student_profile.strip(),
         drop_render_chunks=parse_bool(args.drop_render_chunks, "drop-render-chunks"),
         prune_macros=parse_bool(args.prune_macros, "prune-macros"),
+        resolve_site_links=parse_bool(args.resolve_site_links, "resolve-site-links"),
         drop_front_matter_keys=frozenset(split_list(args.drop_front_matter_keys)),
     )
 

@@ -52,6 +52,14 @@ inputs:
       Pandoc expands the macros inside math,
       so a needed definition that went missing still fails it.
     default: 'false'
+  resolve-site-links:
+    description: >-
+      Write the real address of each `[text](@site:id)` link to a label on
+      another lab site, since a student's own Quarto can't resolve it.
+      Set false only when another lab site renders the files with qwx's
+      cross-site-xrefs.lua filter, which follows a label that moves to
+      another page. The links are then copied as written, and not checked.
+    default: 'true'
   drop-front-matter-keys:
     description: >-
       Top-level front-matter keys, separated by spaces, to remove from each
@@ -169,6 +177,7 @@ runs:
         INPUT_STUDENT_PROFILE: ${{ inputs.student-profile }}
         INPUT_DROP_RENDER_CHUNKS: ${{ inputs.drop-render-chunks }}
         INPUT_PRUNE_MACROS: ${{ inputs.prune-macros }}
+        INPUT_RESOLVE_SITE_LINKS: ${{ inputs.resolve-site-links }}
         INPUT_DROP_FRONT_MATTER_KEYS: ${{ inputs.drop-front-matter-keys }}
         INPUT_INDEX_TITLE: ${{ inputs.index-title }}
         INPUT_INDEX_BACK_HREF: ${{ inputs.index-back-href }}
@@ -190,6 +199,7 @@ runs:
           --student-profile "$INPUT_STUDENT_PROFILE" \
           --drop-render-chunks "$INPUT_DROP_RENDER_CHUNKS" \
           --prune-macros "$INPUT_PRUNE_MACROS" \
+          --resolve-site-links "$INPUT_RESOLVE_SITE_LINKS" \
           --drop-front-matter-keys "$INPUT_DROP_FRONT_MATTER_KEYS" \
           --index-title "$INPUT_INDEX_TITLE" \
           --index-back-href "$INPUT_INDEX_BACK_HREF" \
@@ -212,6 +222,7 @@ runs:
         INPUT_STUDENT_PROFILE: ${{ inputs.student-profile }}
         INPUT_DROP_RENDER_CHUNKS: ${{ inputs.drop-render-chunks }}
         INPUT_PRUNE_MACROS: ${{ inputs.prune-macros }}
+        INPUT_RESOLVE_SITE_LINKS: ${{ inputs.resolve-site-links }}
         INPUT_DROP_FRONT_MATTER_KEYS: ${{ inputs.drop-front-matter-keys }}
         INPUT_REQUIRE_ANSWERS: ${{ inputs.require-answers }}
       run: |
@@ -226,6 +237,7 @@ runs:
           --student-profile "$INPUT_STUDENT_PROFILE" \
           --drop-render-chunks "$INPUT_DROP_RENDER_CHUNKS" \
           --prune-macros "$INPUT_PRUNE_MACROS" \
+          --resolve-site-links "$INPUT_RESOLVE_SITE_LINKS" \
           --drop-front-matter-keys "$INPUT_DROP_FRONT_MATTER_KEYS" \
           --require-answers "$INPUT_REQUIRE_ANSWERS"
 

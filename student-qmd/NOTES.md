@@ -45,6 +45,10 @@
   It reads neither the filter's `cross-site-xrefs:` settings nor the bibliography,
   so a bibliography key shaped like a label on a lab site (`mcs:def-x`) is refused.
   A document with no such link fetches no index.
+  `resolve-site-links: false` copies the links as written, in both scripts, and fetches no index.
+  It is for files that another lab site renders with the filter,
+  such as the CSCI 201 lab pages that csci201 publishes (gha#3276):
+  a fixed address there breaks when the label moves to another page.
   The writer puts the address in place,
   except on a line with a `|`, where it makes a same-width reference link, `[text][#mcs:def-x]`,
   and defines the address at the end of the file.

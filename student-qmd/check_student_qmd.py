@@ -378,7 +378,9 @@ def check_one(
         failures.append(f"{dest}: {len(found)} HTML comment(s), which may carry instructor notes")
     if cfg.drop_render_chunks and (found := find(both, render_chunk)):
         failures.append(f"{dest}: {len(found)} code block(s) running quarto render")
-    if found := find(both, lambda n: site_link(n) or site_citation(n)):
+    if cfg.resolve_site_links and (
+        found := find(both, lambda n: site_link(n) or site_citation(n))
+    ):
         failures.append(
             f"{dest}: {len(found)} unresolved @site:id reference(s) to another lab site;"
             " write each as [text](@site:id), and escape any unmatched backtick before it"
@@ -400,10 +402,11 @@ def check_one(
                 f"{dest}: a macro definition its source does not have: "
                 f"{extra.splitlines()[0][:70]!r}"
             )
-    want = resolve_ast(without_answers(source_blocks, cfg))
+    with_links = resolve_ast if cfg.resolve_site_links else (lambda node: node)
+    want = with_links(without_answers(source_blocks, cfg))
     got = without_answers(student_blocks, cfg)
     source_meta = {k: v for k, v in source["meta"].items() if k not in cfg.drop_front_matter_keys}
-    want_meta = resolve_ast(without_answers(source_meta, cfg))
+    want_meta = with_links(without_answers(source_meta, cfg))
     if want != got or want_meta != without_answers(student["meta"], cfg):
         failures.append(
             f"{dest}: does not match {src} with its answers and comments removed; "
