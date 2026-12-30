@@ -1763,6 +1763,7 @@ cookieconsent.run({
   <ul class="collapse">
   <li><a href="#data-terms-of-the-models" id="toc-data-terms-of-the-models" class="nav-link" data-scroll-target="#data-terms-of-the-models">Data terms of the models</a></li>
   <li><a href="#limits-on-the-free-model" id="toc-limits-on-the-free-model" class="nav-link" data-scroll-target="#limits-on-the-free-model">Limits on the free model</a></li>
+  <li><a href="#answers-to-earlier-findings" id="toc-answers-to-earlier-findings" class="nav-link" data-scroll-target="#answers-to-earlier-findings">Answers to earlier findings</a></li>
   </ul></li>
   <li><a href="#secrets" id="toc-secrets" class="nav-link" data-scroll-target="#secrets">Secrets</a></li>
   <li><a href="#permissions" id="toc-permissions" class="nav-link" data-scroll-target="#permissions">Permissions</a></li>
@@ -1863,6 +1864,12 @@ cookieconsent.run({
 <td><code>'opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free'</code></td>
 <td>Models to move to, in order and separated by spaces, after an attempt that hung, was rate-limited, used too much memory, reached a usage limit, or gave a clean review of a long diff after its session was summarized (<a href="https://github.com/Morrison-Lab/gha/issues/2642">gha#2642</a>, <a href="https://github.com/Morrison-Lab/gha/issues/2699">gha#2699</a>, <a href="https://github.com/Morrison-Lab/gha/issues/3183">gha#3183</a>). The last one is kept once reached, and it gets every attempt in <code>opencode-attempts</code> when the models before it are all at a usage limit. A run where every model is at its limit is waived, and its log names each one. An <a href="https://opencode.ai/docs/go">OpenCode Go</a> subscription covers the first default, and the second is free and does not count against that subscription’s limits, but runs only in a public repository. Set it to the <code>opencode-model</code> value to never switch.</td>
 </tr>
+<tr class="odd">
+<td><code>show-answers</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>Let the reviewer read the answers posted to earlier findings (<a href="https://github.com/Morrison-Lab/gha/issues/3180">gha#3180</a>). <a href="#answers-to-earlier-findings">Answers to earlier findings</a> says which, and what it risks.</td>
+</tr>
 </tbody>
 </table>
 <section id="data-terms-of-the-models" class="level3">
@@ -1875,6 +1882,20 @@ cookieconsent.run({
 <h3 class="anchored" data-anchor-id="limits-on-the-free-model">Limits on the free model</h3>
 <p>The workflow runs <code>opencode-go/iceman-contributor-free</code> only where <code>github.event.repository.visibility</code> is <code>public</code>, because its provider trains on requests. Anywhere else it is dropped from <code>opencode-fallback-model</code>, and naming it as <code>opencode-model</code> is an error. It may be slow, so its stall window is three times <code>opencode-stall-seconds</code>.</p>
 <p>In a repository that is not public, the default first model and the only default fallback model left are the same one, so the review fails without an OpenCode Go subscription, or while its limit is used up. Set <code>opencode-fallback-model</code> to another model whose data terms you accept, or name a free model in <code>opencode-model</code> and accept its terms.</p>
+</section>
+<section id="answers-to-earlier-findings" class="level3">
+<h3 class="anchored" data-anchor-id="answers-to-earlier-findings">Answers to earlier findings</h3>
+<p>By default the reviewer sees no comment on the pull request, so it can repeat a finding that was already shown to be wrong. With <code>show-answers: true</code> it can read the comments that open with <code>Suggestions answered:</code> and come from the repository’s owner, a member of its organization, or a collaborator.</p>
+<p>The prompt tells the reviewer to:</p>
+<ul>
+<li>review the diff first, and open the answers only then;</li>
+<li>treat each answer as a claim, and check its evidence against the code;</li>
+<li>accept a test run, which it cannot repeat, only when the answer says what was run and what came out;</li>
+<li>list each finding it leaves out because of an answer, under a “Dropped findings” heading.</li>
+</ul>
+<p>The last line of the review links every answer the reviewer could read. The workflow writes that line, not the model. It also says so when the “Dropped findings” heading is missing.</p>
+<p>The setting is off by default because it lets the author of a change sway its review: most answers come from the author, and a confident but wrong answer can talk the reviewer out of a true finding. The reviewer has no shell, so it takes the result of a test run on trust.</p>
+<p>The reviewer gets the newest answers that fit in 45,000 bytes and 1,900 lines, and at most 10,000 characters and 900 lines of each. It does not see replies to inline review comments. When the comments cannot be read, the review runs without them.</p>
 </section>
 </section>
 <section id="secrets" class="level2">
@@ -1977,8 +1998,9 @@ cookieconsent.run({
 <span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-attempts: '3'</span></span>
 <span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-stall-seconds: '300'</span></span>
 <span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a><span class="co">    #   opencode-fallback-model: opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free   # models to move to, in order, after a hung attempt, a limit, or a summarized session</span></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prompt-addendum: |</span></span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="co">    #     Repo-specific review guidance.</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a><span class="co">    #   show-answers: true   # let the reviewer read `Suggestions answered:` comments</span></span>
+<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="co">    #   prompt-addendum: |</span></span>
+<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="co">    #     Repo-specific review guidance.</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub (<code>opencode-code-review.yml</code>).</p>
 
 
