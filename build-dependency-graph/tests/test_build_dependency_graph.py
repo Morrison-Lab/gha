@@ -45,6 +45,8 @@ After the callout, still in the div: [a vector](https://example.org/mds/vectors.
 :::
 
 ::: {#def-early}
+#### Early <!-- a comment that
+ends on the next line -->
 Uses @def-late.
 :::
 
@@ -243,6 +245,8 @@ def main() -> int:
           own_nested_mods == [{"title": "Part", "pages": [{"page": "a", "title": "A"}]},
                               {"title": "M1", "pages": [{"page": "b", "title": "b"}, {"page": "c", "title": "c"}]}])
     check("a horizontal rule is not front matter", ruled_title == "ruled")
+    check("a comment that starts on the heading line and ends later is not in the title",
+          nodes["t/a#def-early"]["title"] == "Early")
     check("subfile div found with its title, without the comment on its heading line", nodes["t/a#def-one"]["title"] == "One")
     check("@id edge", ("t/a#def-two", "t/a#def-one") in edge_set)
     check("an @id or #id defined on another page of the site resolves to that page, as cross-page-refs.lua links it",
