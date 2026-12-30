@@ -62,24 +62,56 @@ check_doi_field <- function(entry) {
   return(list(has_doi = TRUE, error = NULL))
 }
 
+#' Locate the braces of a BibTeX file
+#'
+#' @param text The whole file as one string
+#' @return Data frame of every brace: its position `at`, and the `depth` after it
+locate_braces <- function(text) {
+  # Pandoc prints an escaped brace, `\{`, as text, so it opens nothing.
+  unescaped_brace <- "(?<!\\\\)(?:\\\\\\\\)*[{}]"
+  braces <- data.frame(at = str_locate_all(text, unescaped_brace)[[1]][, "end"])
+  braces$depth <- cumsum(ifelse(str_sub(text, braces$at, braces$at) == "{", 1, -1))
+  braces
+}
+
 #' Find where a BibTeX entry closes
 #'
 #' @param opener Position of the entry's opening brace
-#' @param braces Data frame of every brace: its position `at`, and the `depth`
-#'   after it
+#' @param braces Data frame that [locate_braces()] returns
 #' @return Position of the closing brace, or NA when the entry never closes
 find_entry_end <- function(opener, braces) {
   own_depth <- braces$depth[match(opener, braces$at)]
   braces$at[which(braces$at > opener & braces$depth < own_depth)[1]]
 }
 
-#' Locate the entries of a BibTeX file
+#' Locate where each entry of a BibTeX file starts and ends
 #'
 #' An entry starts on a line whose first visible character is `@`, the rule
 #' [bib2df::bib2df()] uses, and runs to the brace that closes it, so an `@`
 #' that opens a line inside a value starts no entry. An entry that never closes
-#' runs to the next one. `@string`, `@preamble` and `@comment` hold no key.
+#' runs to the next one.
 #' An entry in parentheses is not read, since Pandoc rejects a file with one.
+#'
+#' @inheritParams locate_braces
+#' @return Data frame with one row per entry: the positions of its `start` and
+#'   `end`
+locate_spans <- function(text) {
+  heads <- str_locate_all(
+    text,
+    regex("^\\h*@\\s*[[:alnum:]]+\\s*\\{", multiline = TRUE)
+  )[[1]]
+  closes <- vapply(heads[, "end"], find_entry_end, numeric(1), braces = locate_braces(text))
+  inside_another <- heads[, "start"] < c(0, cummax(ifelse(is.na(closes), 0, closes)))[seq_len(nrow(heads))]
+  heads <- heads[!inside_another, , drop = FALSE]
+  closes <- closes[!inside_another]
+  next_start <- c(heads[-1, "start"] - 1, nchar(text))
+  closes[is.na(closes)] <- next_start[is.na(closes)]
+  data.frame(start = heads[, "start"], end = closes)
+}
+
+#' Read the entries of a BibTeX file
+#'
+#' `@string`, `@preamble` and `@comment` hold no key, so they are left out.
 #'
 #' @inheritParams parse_bibtex_file
 #' @return Data frame with one row per entry: its `key`, the `line` it starts
@@ -92,29 +124,14 @@ locate_entries <- function(filepath) {
   text <- paste(lines, collapse = "\n")
   line_starts <- cumsum(c(1, nchar(lines) + 1))
 
-  # Pandoc prints an escaped brace, `\{`, as text, so it opens nothing.
-  unescaped_brace <- "(?<!\\\\)(?:\\\\\\\\)*[{}]"
-  braces <- data.frame(at = str_locate_all(text, unescaped_brace)[[1]][, "end"])
-  braces$depth <- cumsum(ifelse(str_sub(text, braces$at, braces$at) == "{", 1, -1))
-
-  heads <- str_locate_all(
-    text,
-    regex("^\\h*@\\s*[[:alnum:]]+\\s*\\{", multiline = TRUE)
-  )[[1]]
-  closes <- vapply(heads[, "end"], find_entry_end, numeric(1), braces = braces)
-  inside_another <- heads[, "start"] < c(0, cummax(ifelse(is.na(closes), 0, closes)))[seq_len(nrow(heads))]
-  heads <- heads[!inside_another, , drop = FALSE]
-  closes <- closes[!inside_another]
-  next_start <- c(heads[-1, "start"] - 1, nchar(text))
-  closes[is.na(closes)] <- next_start[is.na(closes)]
-
-  bodies <- str_squish(str_sub(text, heads[, "start"], closes))
+  spans <- locate_spans(text)
+  bodies <- str_squish(str_sub(text, spans$start, spans$end))
   parts <- str_match(bodies, "^@\\s*([[:alnum:]]+)\\s*\\{\\s*([^,\\s]+)\\s*,")
   has_key <- !is.na(parts[, 3]) &
     !(tolower(parts[, 2]) %in% c("string", "preamble", "comment"))
   data.frame(
     key = parts[has_key, 3],
-    line = findInterval(heads[has_key, "start"], line_starts),
+    line = findInterval(spans$start[has_key], line_starts),
     text = bodies[has_key]
   )
 }
