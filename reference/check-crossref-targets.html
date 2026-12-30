@@ -1792,7 +1792,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Check that flags a Quarto crossref, such as <code>@exr-squares</code>, or a link, such as <code>[squares](#exr-squares)</code>, whose id nothing defines. Quarto prints such a crossref as <code>?@exr-squares</code> and goes on rendering, so the reader sees the broken label while the build stays green. A dead link looks like any other link, and a click on it goes nowhere.</p>
+<p>Check that flags a Quarto crossref, such as <code>@exr-squares</code>, or a link, such as <code>[squares](#exr-squares)</code>, whose id nothing defines. Quarto prints such a crossref as <code>?@exr-squares</code> and goes on rendering, so the reader sees the broken label while the build stays green. A dead link looks like any other link, and a click on it goes nowhere. It also flags a crossref inside a formula, which readers see as <code>@exr-squares</code>.</p>
 <p>Flagged, in a homework document that no longer includes the exercise it cites:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>{{&lt; include ../exercises/_exr-squares-mod-four.qmd &gt;}}</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -1801,6 +1801,20 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>{{&lt; include ../exercises/_exr-squares.qmd &gt;}}</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>{{&lt; include ../exercises/_exr-squares-mod-four.qmd &gt;}}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Flagged, since Quarto resolves no crossref inside a formula:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>$$</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>\begin{aligned}</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>(a + b)^2 &amp;= a^2 + 2ab + b^2 &amp;&amp; \text{(@exr-squares)}</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>\end{aligned}</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>$$</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Preferred: cite the id in the sentence before the formula, and describe the step in words beside it.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>Expanding the square as in @exr-squares gives</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>$$</span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>\begin{aligned}</span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a>(a + b)^2 &amp;= a^2 + 2ab + b^2 &amp;&amp; \text{(expand the square)}</span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>\end{aligned}</span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>$$</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <section id="scopes" class="level2">
 <h2 class="anchored" data-anchor-id="scopes">Scopes</h2>
 <ul>
@@ -1825,11 +1839,12 @@ cookieconsent.run({
 <li>a crossref whose prefix is not in <code>prefixes</code>, such as a footnote, or a link to a heading’s automatic id;</li>
 <li>a link that names the page, such as <code>[squares](page.qmd#exr-squares)</code>, which <a href="../reference/check-quarto-links.html"><code>check-quarto-links</code></a> covers;</li>
 <li>a crossref to another lab site, such as <code>@mcs:def-function</code>, which <code>check-cross-site-links</code> covers;</li>
+<li>a crossref inside a formula, in a document that loads <a href="https://github.com/Morrison-Lab/qwx">qwx</a>’s <code>math-xrefs.lua</code> filter, which turns the id into a numbered link. The check looks for the filter, and for an extension that brings it, in the document’s front matter, in the <code>_quarto*.yml</code> and <code>_metadata.yml</code> files of its folder and the folders above it, and in the files that their <code>metadata-files</code> lists name;</li>
 <li>an email address;</li>
 <li>code, HTML comments, and front matter;</li>
-<li>a line with a comment <code>check-crossref-targets: allow: &lt;reason&gt;</code> on it or on the line before. The reason is required.</li>
+<li>a line with a comment <code>check-crossref-targets: allow: &lt;reason&gt;</code> on it or on the line before. On the line before a <code>$$</code> display, the comment covers the whole display. The reason is required.</li>
 </ul>
-<p>Writers: when you move, rename, or drop an exercise or a figure, search the documents that include it for crossrefs and links to its id. Reviewers: the check cannot tell that a crossref or a link names the right exercise, only that it names one that exists. Read the sentence around each one a pull request adds.</p>
+<p>Writers: when you move, rename, or drop an exercise or a figure, search the documents that include it for crossrefs and links to its id. In a derivation, cite the result in the sentence before the display. Reviewers: the check cannot tell that a crossref or a link names the right exercise, only that it names one that exists. Read the sentence around each one a pull request adds.</p>
 </section>
 <section id="scope-of-a-run" class="level2">
 <h2 class="anchored" data-anchor-id="scope-of-a-run">Scope of a run</h2>
@@ -1905,30 +1920,30 @@ cookieconsent.run({
 </section>
 <section id="example" class="level2">
 <h2 class="anchored" data-anchor-id="example">Example</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-crossref-targets.yml in your repo.</span></span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Flags a Quarto crossref, such as @exr-squares, whose id nothing defines, so</span></span>
-<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="co"># the render prints "?@exr-squares". Reports what the merge base lacks.</span></span>
-<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Warns by default. It needs only contents: read, granted on the job.</span></span>
-<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check crossref targets</span></span>
-<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
-<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
-<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
-<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
-<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
-<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
-<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
-<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
-<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-crossref-targets.yml@v3</span></span>
-<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
-<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to compare with; make it report the whole tree.</span></span>
-<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # scope: document                       # standalone homework and exams</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: 'Homework/* Exams/*'            # the documents to read</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'outtakes/**'            # skip known-noisy paths</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # block instead of warn</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-crossref-targets.yml in your repo.</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Flags a Quarto crossref, such as @exr-squares, whose id nothing defines, so</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="co"># the render prints "?@exr-squares". Reports what the merge base lacks.</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Warns by default. It needs only contents: read, granted on the job.</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="fu">name</span><span class="kw">:</span><span class="at"> Check crossref targets</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="fu">on</span><span class="kw">:</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">pull_request</span><span class="kw">:</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">workflow_dispatch</span><span class="kw">:</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="fu">permissions</span><span class="kw">:</span><span class="at"> </span><span class="kw">{}</span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="fu">jobs</span><span class="kw">:</span></span>
+<span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">check</span><span class="kw">:</span></span>
+<span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
+<span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
+<span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/check-crossref-targets.yml@v3</span></span>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to compare with; make it report the whole tree.</span></span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a><span class="co">      # scope: document                       # standalone homework and exams</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: 'Homework/* Exams/*'            # the documents to read</span></span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'outtakes/**'            # skip known-noisy paths</span></span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: true                             # block instead of warn</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-crossref-targets.yml"><code>examples/check-crossref-targets.yml</code></a> for the full caller stub.</p>
 
 
