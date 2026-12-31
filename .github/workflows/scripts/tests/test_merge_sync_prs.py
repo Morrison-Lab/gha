@@ -15,6 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import merge_sync_prs as msp  # noqa: E402
+from test_sync_overview import a_node, an_answer  # noqa: E402
 
 NOW = datetime(2026, 12, 29, 4, 0, tzinfo=timezone.utc)
 REPO = "Morrison-Lab/mds"
@@ -119,8 +120,10 @@ def run(monkeypatch, tmp_path, capsys):
         if method == "PUT":
             merges.append((url, body))
             return {"merged": True}
-        if "/orgs/" in url:
-            return [{"full_name": REPO, "archived": False}, {"full_name": "Morrison-Lab/old", "archived": True}]
+        if url.endswith("/graphql"):
+            assert method == "POST" and body["variables"]["head"] == f"refs/heads/{msp.BRANCH}"
+            # The second one has no sync branch, so no list of it is read.
+            return {"data": an_answer(a_node(REPO, synced=True), a_node("Morrison-Lab/none"))}
         if "/pulls?" in url:
             assert url == f"{msp.API}/repos/{REPO}/pulls?state=open&head=Morrison-Lab:{msp.BRANCH}"
             return [one_of_three(n) for n in (7, 8, 9)]
@@ -200,7 +203,7 @@ def test_a_failure_on_one_pull_request_does_not_stop_the_others(run, monkeypatch
 def test_a_dry_run_merges_nothing_and_leaves_the_issue_alone(run, monkeypatch):
     monkeypatch.delenv("ISSUE_TOKEN")
     out, merges, issue_calls = run("--dry-run")
-    assert "3 open sync pull request(s) in 1 repositories." in out
+    assert "3 open sync pull request(s) in 2 repositories." in out
     assert not issue_calls and "1 pull request(s) held for over 24 hours." in out
     assert not merges and f"- {REPO}#7: would merge." in out
 
@@ -239,7 +242,8 @@ def test_a_refusal_names_the_address_and_the_reason(body, reason):
 def test_a_read_waits_out_a_passing_refusal(monkeypatch, codes, tries, passes):
     left, calls, waits = list(codes), [], []
 
-    def answer(url, token):
+    def answer(url, token, method, body):
+        assert (method, body) == ("GET", None)
         calls.append(url)
         if left:
             raise urllib.error.HTTPError(url, left.pop(0), "no", {}, BytesIO(b"{}"))
@@ -378,3 +382,25 @@ def test_a_run_that_meets_no_limit_keeps_its_exit_code(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     assert [msp.stop_at_limit(lambda code=code: code) for code in (0, 1)] == [0, 1]
     assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.parametrize("answer, error, text", [
+    ({"data": None, "errors": [{"type": "RATE_LIMITED"}]}, msp.LimitReached, "until 05:57 UTC"),
+    ({"errors": [{"type": "RATE_LIMIT", "code": "graphql_rate_limit"}]}, msp.LimitReached, "until 05:57 UTC"),
+    # Half an answer is an error, or a site missing from it would seem to need nothing.
+    ({"data": {"organization": {}}, "errors": [{"message": "Something went wrong"}]}, ValueError, "Something went wrong"),
+])
+def test_a_query_that_fails_is_an_error(monkeypatch, answer, error, text):
+    def request(url, token, method, body):
+        return {"resources": {"graphql": {"reset": 1798696625}}} if url.endswith("/rate_limit") else answer
+
+    monkeypatch.setattr(msp, "request", request)
+    with pytest.raises(error, match=text):
+        msp.ask("query", {}, "t", iter(()))
+
+
+def test_a_query_is_asked_again_after_a_passing_error(monkeypatch):
+    answers, slept = iter([{"data": None, "errors": [{"message": "Something went wrong"}]}, {"data": {"a": 1}}]), []
+    monkeypatch.setattr(msp, "request", lambda *args: next(answers))
+    monkeypatch.setattr(msp.time, "sleep", slept.append)
+    assert msp.ask("query", {}, "t", iter((20,))) == {"a": 1} and slept == [20]

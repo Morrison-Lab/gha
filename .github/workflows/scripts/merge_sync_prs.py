@@ -53,11 +53,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import audit_slide_readiness as readiness  # noqa: E402
 import held_prs_issue  # noqa: E402
+import sync_overview  # noqa: E402
 
 API = "https://api.github.com"
 ORG = "Morrison-Lab"
 ISSUES_REPO = f"{ORG}/gha"
 BRANCH = "automated/sync-site-scaffolding"
+WORKFLOW = "sync-site-scaffolding.yml"
 MANIFEST = ".github/site-scaffolding.json"
 SYNC_AUTHOR = "github-actions[bot]"
 SYNC_MESSAGE = "chore: sync vendored fragments from "
@@ -109,16 +111,53 @@ def request(url: str, token: str, method: str = "GET", body: dict | None = None)
     return json.loads(text) if text else None
 
 
-def read(url: str, token: str, waits: Iterator[int]) -> object:
-    """A read that waits out a passing refusal, which would otherwise turn main red."""
+def read(url: str, token: str, waits: Iterator[int], body: dict | None = None) -> object:
+    """A read that waits out a passing refusal, which would otherwise turn main red.
+
+    A read with a `body` is a GraphQL query, which GitHub takes as a POST.
+    """
     while True:
         try:
-            return request(url, token)
+            return request(url, token, "POST" if body else "GET", body)
         except urllib.error.HTTPError as error:
             wait = next(waits, None) if error.code in PASSING else None
             if wait is None:
                 raise
         time.sleep(wait)
+
+
+def ask(query: str, variables: dict, token: str, waits: Iterator[int]) -> dict:
+    """The data that answers a GraphQL query.
+
+    GitHub reports a failed query, and a used-up limit, in an answer with status 200.
+    """
+    while True:
+        answer = read(f"{API}/graphql", token, waits, {"query": query, "variables": variables})
+        errors = answer.get("errors")  # type: ignore[attr-defined]
+        if not errors:
+            return answer["data"]  # type: ignore[index]
+        # GitHub has used both names.
+        if any(error.get("type") in ("RATE_LIMIT", "RATE_LIMITED") for error in errors):
+            # Asking about the limits does not count against them.
+            limits = read(f"{API}/rate_limit", token, waits)
+            raise LimitReached(datetime.fromtimestamp(limits["resources"]["graphql"]["reset"], timezone.utc))  # type: ignore[index]
+        wait = next(waits, None)
+        if wait is None:
+            # Not the part of the data that did arrive: a repository missing from it would look like one with no sync.
+            raise ValueError(f"GitHub could not answer a query: {errors[0].get('message')}")
+        time.sleep(wait)
+
+
+def all_repositories(token: str, waits: Iterator[int]) -> list[dict]:
+    """Every repository of the lab, as sync_overview.summary() gives it."""
+    return sync_overview.repositories(ORG, BRANCH, WORKFLOW, lambda query, variables: ask(query, variables, token, waits))
+
+
+def sync_pull_requests(repo: dict, fetch: Fetch) -> list[dict]:
+    """The open pull requests from a repository's own sync branch, newest first."""
+    if not repo["has_sync_branch"]:
+        return []
+    return fetch(f"{API}/repos/{repo['name']}/pulls?state=open&head={ORG}:{BRANCH}")  # type: ignore[return-value]
 
 
 def all_pages(url: str, fetch: Fetch) -> list[dict]:
@@ -130,19 +169,6 @@ def all_pages(url: str, fetch: Fetch) -> list[dict]:
         if len(batch) < 100:  # type: ignore[arg-type]
             return items
         page += 1
-
-
-def sync_pull_requests(fetch: Fetch) -> tuple[list[tuple[str, dict]], int]:
-    """Every open sync pull request, as (repository, pull request), and how many repositories were read.
-
-    One list per repository instead of one search: GitHub allows far fewer searches.
-    """
-    repos = [r["full_name"] for r in all_pages(f"{API}/orgs/{ORG}/repos", fetch) if not r["archived"]]
-    found = []
-    for repo in repos:
-        pulls = fetch(f"{API}/repos/{repo}/pulls?state=open&head={ORG}:{BRANCH}")
-        found += [(repo, pull) for pull in pulls]  # type: ignore[attr-defined]
-    return found, len(repos)
 
 
 def explain(error: Exception) -> str:
@@ -324,8 +350,9 @@ def main() -> int:
     def fetch(url: str) -> object:
         return read(url, token, waits)
 
-    pulls, searched = sync_pull_requests(fetch)
-    report(f"{len(pulls)} open sync pull request(s) in {searched} repositories.\n")
+    repos = all_repositories(token, waits)
+    pulls = [(repo["name"], pull) for repo in repos for pull in sync_pull_requests(repo, fetch)]
+    report(f"{len(pulls)} open sync pull request(s) in {len(repos)} repositories.\n")
     stuck, failed = {}, 0
     now = datetime.now(timezone.utc)
     for repo, pull in pulls:

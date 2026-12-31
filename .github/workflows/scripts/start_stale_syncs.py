@@ -30,7 +30,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import base64
 import os
 import sys
 import urllib.error
@@ -46,7 +45,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "vendor-shared-file
 import merge_sync_prs as sync_prs  # noqa: E402
 import vendor_shared_files as vendor  # noqa: E402
 
-WORKFLOW = "sync-site-scaffolding.yml"
 SYNC = "Morrison-Lab/gha/.github/workflows/sync-shared-fragments.yml@"
 WAIT_HOURS = 24
 
@@ -84,17 +82,6 @@ def sync_inputs(workflow: str) -> dict[str, str]:
     return {}
 
 
-def site_inputs(repo: str, fetch: sync_prs.Fetch) -> dict[str, str]:
-    """The inputs in a repository's sync workflow, or {} when it has none."""
-    try:
-        content = fetch(f"{sync_prs.API}/repos/{repo}/contents/.github/workflows/{WORKFLOW}")
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return {}
-        raise
-    return sync_inputs(base64.b64decode(content["content"]).decode())  # type: ignore[index]
-
-
 def old_copies(inputs: dict[str, str], bundles: Path, site: Tree, tree_of: ReadTree) -> list[str]:
     """The files a sync would add or change in a site."""
     own_repo, own_ref = inputs.get("SOURCE_REPO", ""), inputs.get("SOURCE_REF") or "main"
@@ -118,7 +105,7 @@ def old_copies(inputs: dict[str, str], bundles: Path, site: Tree, tree_of: ReadT
 
 def wait_reason(repo: str, now: datetime, fetch: sync_prs.Fetch) -> str:
     """Why this site's sync should not start yet, or ''."""
-    runs = fetch(f"{sync_prs.API}/repos/{repo}/actions/workflows/{WORKFLOW}/runs?per_page=1")["workflow_runs"]  # type: ignore[index]
+    runs = fetch(f"{sync_prs.API}/repos/{repo}/actions/workflows/{sync_prs.WORKFLOW}/runs?per_page=1")["workflow_runs"]  # type: ignore[index]
     if runs and now - sync_prs.timestamp(runs[0]["created_at"]) < timedelta(hours=WAIT_HOURS):
         return f"its last sync started under {WAIT_HOURS} hours ago"
     return ""
@@ -127,7 +114,7 @@ def wait_reason(repo: str, now: datetime, fetch: sync_prs.Fetch) -> str:
 def start(repo: str, branch: str, token: str) -> str:
     """Start the site's sync, and return why GitHub refused, or ''."""
     try:
-        sync_prs.request(f"{sync_prs.API}/repos/{repo}/actions/workflows/{WORKFLOW}/dispatches", token, "POST", {"ref": branch})
+        sync_prs.request(f"{sync_prs.API}/repos/{repo}/actions/workflows/{sync_prs.WORKFLOW}/dispatches", token, "POST", {"ref": branch})
     except urllib.error.HTTPError as error:
         # The answer for a workflow that is turned off, or cannot be started by hand.
         if error.code != 422:
@@ -136,11 +123,11 @@ def start(repo: str, branch: str, token: str) -> str:
     return ""
 
 
-def settle(repo: str, branch: str, inputs: dict[str, str], bundles: Path, now: datetime, token: str,
+def settle(site: dict, inputs: dict[str, str], bundles: Path, now: datetime, token: str,
            fetch: sync_prs.Fetch, tree_of: ReadTree, dry_run: bool) -> str:
     """Start one site's sync if it needs it. Return what was done, or '' when every copy is current."""
-    pulls = fetch(f"{sync_prs.API}/repos/{repo}/pulls?state=open&head={sync_prs.ORG}:{sync_prs.BRANCH}")
-    pull = pulls[0] if pulls else None  # type: ignore[index]
+    repo, branch = site["name"], site["branch"]
+    pull = next(iter(sync_prs.sync_pull_requests(site, fetch)), None)
     old = old_copies(inputs, bundles, tree_of(repo, pull["head"]["sha"] if pull else branch), tree_of)
     if not old:
         return ""
@@ -178,16 +165,15 @@ def main() -> int:
 
     now = datetime.now(timezone.utc)
     sites = current = failed = 0
-    for listed in sync_prs.all_pages(f"{sync_prs.API}/orgs/{sync_prs.ORG}/repos", fetch):
-        if listed["archived"]:
+    for site in sync_prs.all_repositories(token, waits):
+        if not site["workflow"]:
             continue
-        repo = listed["full_name"]
         try:
-            inputs = site_inputs(repo, fetch)
+            inputs = sync_inputs(site["workflow"])
             if not inputs:
                 continue
             sites += 1
-            outcome = settle(repo, listed["default_branch"], inputs, args.bundles, now, token, fetch, tree_of, args.dry_run)
+            outcome = settle(site, inputs, args.bundles, now, token, fetch, tree_of, args.dry_run)
         except sync_prs.LimitReached as limit:
             limit.failed = failed
             raise
@@ -197,7 +183,7 @@ def main() -> int:
             failed += 1
             outcome = f"not started, because {sync_prs.explain(error)}"
         if outcome:
-            sync_prs.report(f"- {repo}: {outcome}.")
+            sync_prs.report(f"- {site['name']}: {outcome}.")
         else:
             current += 1
     sync_prs.report(f"\n{current} of {sites} site(s) with a shared-file sync have current copies.")
