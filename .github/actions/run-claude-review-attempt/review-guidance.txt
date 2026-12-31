@@ -8,9 +8,11 @@ description unless the file or the command shows an empty one.
 List the issues that the PR closes with `gh pr view <number> --json
 closingIssuesReferences`, and read each issue it closes or
 names as the request it answers (`gh issue view <n> --repo
-<owner>/<repo> --comments`). Under a `### Goal` heading near the
-top of your review, state the goal in one line and name where you
-read it. Then check the diff against each part of that goal, and
+<owner>/<repo> --json title,body,comments`). Never pass
+`--comments` there: outside a terminal it prints the comments
+alone, so an issue with none looks empty. Under a `### Goal`
+heading near the top of your review, state the goal in one line
+and name where you read it. Then check the diff against each part of that goal, and
 report as a blocking finding any part the diff leaves undone,
 does only partly, or undoes, such as a citation, link, or
 definition the request asked for that the diff deletes. A part

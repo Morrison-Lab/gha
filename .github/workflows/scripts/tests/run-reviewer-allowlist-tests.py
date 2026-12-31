@@ -258,6 +258,22 @@ def main() -> int:
         "gh pr view --json body,comments" in prompt_text,
         "the prompt names the command that reads a quoted citation (gha#1375)",
     )
+
+    # 7. Outside a terminal, `gh issue view <n> --comments` prints the
+    #    comments and drops the body, so an issue with none reads as empty
+    #    (ai-config#7882).
+    commands = re.findall(r"`(gh (?:issue|pr) view [^`]*)`", prompt_text)
+    dropped = [" ".join(c.split()) for c in commands if "--comments" in c]
+    check(
+        not dropped,
+        "no `gh issue view` or `gh pr view` command drops the body with --comments"
+        + (f" (found: {'; '.join(dropped)})" if dropped else ""),
+    )
+    check(
+        any("issue view" in c and "title,body,comments" in c for c in commands),
+        "the prompt reads a linked issue's title, body and comments",
+    )
+
     blocking = [t for t in denied if t.startswith("Bash(gh pr view")]
     check(
         not blocking,
