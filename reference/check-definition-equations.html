@@ -26,6 +26,41 @@ ul.task-list li input[type="checkbox"] {
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
 }
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
 </style>
 
 
@@ -1745,6 +1780,7 @@ cookieconsent.run({
   <li><a href="#writer-and-reviewer-instructions-for-a-left-hand-side" id="toc-writer-and-reviewer-instructions-for-a-left-hand-side" class="nav-link active" data-scroll-target="#writer-and-reviewer-instructions-for-a-left-hand-side">Writer and reviewer instructions for a left-hand side</a></li>
   <li><a href="#writer-and-reviewer-instructions-for-a-definition-with-no-equation" id="toc-writer-and-reviewer-instructions-for-a-definition-with-no-equation" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions-for-a-definition-with-no-equation">Writer and reviewer instructions for a definition with no equation</a></li>
   <li><a href="#writer-and-reviewer-instructions-for-a-definition-with-no-category" id="toc-writer-and-reviewer-instructions-for-a-definition-with-no-category" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions-for-a-definition-with-no-category">Writer and reviewer instructions for a definition with no category</a></li>
+  <li><a href="#writer-and-reviewer-instructions-for-a-second-name" id="toc-writer-and-reviewer-instructions-for-a-second-name" class="nav-link" data-scroll-target="#writer-and-reviewer-instructions-for-a-second-name">Writer and reviewer instructions for a second name</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
   <li><a href="#inputs" id="toc-inputs" class="nav-link" data-scroll-target="#inputs">Inputs</a></li>
   <li><a href="#usage" id="toc-usage" class="nav-link" data-scroll-target="#usage">Usage</a></li>
@@ -1813,6 +1849,16 @@ cookieconsent.run({
 <p>The check reads the sentence that holds the first bold term, past an aside such as “, also called a …,”. It reports the sentence when the first verb after the term is one of a list of action verbs, such as “assigns”, “draws”, or “has”. A sentence passes when a word such as “is”, “means”, or “if” comes first, or when a verb stands before the bold term, as in the definition of a property or a relation, or when the category stands before it, as in “the decision problem CLIQUE asks”.</p>
 <p>This rule only warns by default, whatever <code>fail</code> says, and the <code>category</code> input takes the same values as <code>prose-only</code>. It looks only at a defining sentence that the pull request rewords. Measured 2026-12-29 on 16 notes sites with <code>whole-tree: true</code>: 229 of 2,581 definitions.</p>
 </section>
+<section id="writer-and-reviewer-instructions-for-a-second-name" class="level2">
+<h2 class="anchored" data-anchor-id="writer-and-reviewer-instructions-for-a-second-name">Writer and reviewer instructions for a second name</h2>
+<p>The check also points out a <code>#def-</code> div whose defining equation has only another symbol on its right side (<a href="https://github.com/Morrison-Lab/gha/issues/3348">gha#3348</a>), as in</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode latex code-with-copy"><code class="sourceCode latex"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">\Est</span>{<span class="fu">\balacc</span>} <span class="fu">\eqdef</span> <span class="fu">\Est</span>{<span class="fu">\TPR</span>}_{<span class="fu">\mathrm</span>{macro}}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>This equation makes the new term a second name for the other quantity.</p>
+<p>Writers: write out the quantity’s own expression on the right side. State that it equals the other quantity as a result after the definition. If the two terms are synonyms, give both names in one definition. For shorthand notation, add <code>&lt;!-- def-second-name-ok: reason --&gt;</code> inside the div. The comment needs a reason. Reviewers: read the reason, and check that the definition of a new estimator is followed by the principle that the estimator comes from, such as maximum likelihood or the method of moments. The check cannot tell.</p>
+<p>One symbol is a letter, a macro, or a word, with its accents, its subscripts, and a superscript that labels it, such as <code>*</code>. A fraction, a power, or a number is an expression, so it passes. So does a symbol that the definition itself introduces: one that is on the left side too, or that another formula in the div relates to something, as <code>$r \in \set{0, 1}$</code> does for <code>r</code>.</p>
+<p>The check misses a renamed function, such as <code>f(x) \eqdef g(x)</code>, because it cannot tell one from an operation, such as <code>\Var{X}</code>. It also misses <code>\defeq</code>, an alignment with several rows, and a right side that text or a second equation follows with no <code>\quad</code> before it, as in <code>a \eqdef b \text{ for all } x</code>. Reviewers: look for these equations by hand. The check reads only an equation with a defining operator, such as <code>\eqdef</code>, because a plain <code>=</code> does not say which side is defined.</p>
+<p>This rule only warns by default, whatever <code>fail</code> says, and the <code>second-name</code> input takes the same values as <code>prose-only</code>. A line that is only moved, respelled, or relinked does not bring its definition into this rule. Measured 2026-12-31 on 11 sites with <code>whole-tree: true</code>: 1 of 2,100 definitions.</p>
+</section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
 <p>A definition is checked when the pull request adds a line inside it. One that had the same finding before the pull request passes, if it moved whole or changed only in its links or its spelling. One that changed on the way is reported, and so are copies of one. With no base to diff against, the check skips instead of scanning the whole tree, so existing definitions are fixed when someone edits them anyway. It fails by default (gha#1479); <code>fail: false</code> only warns.</p>
@@ -1865,21 +1911,26 @@ Table&nbsp;1: Inputs of <code>check-definition-equations</code>.
 <td>What a definition with no category for its term gets: <code>warn</code>, <code>fail</code> (the <code>fail</code> input decides), or <code>off</code></td>
 </tr>
 <tr class="even">
+<td><code>second-name</code></td>
+<td><code>warn</code></td>
+<td>What a definition with only another symbol on its right side gets: <code>warn</code>, <code>fail</code> (the <code>fail</code> input decides), or <code>off</code></td>
+</tr>
+<tr class="odd">
 <td><code>pr-body</code></td>
 <td>(empty)</td>
 <td>Pull request body, searched for <code>def-lhs-ok</code> (composite only; the workflow sets it)</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td><code>false</code></td>
 <td>Check every definition, to measure a corpus</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td><code>3.x</code></td>
 <td>Python version</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
 <td>Runner label; a self-hosted label only for a private repository</td>
