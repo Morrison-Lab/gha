@@ -51,8 +51,9 @@ RECALL_DIV_RE = re.compile(
 # an attribute block or any one word, which Pandoc takes whole as the class, so
 # ``::: wide:::`` has the class ``wide:::``.  The attributes run to the line's
 # last brace, since a title may hold braces and quotes; ``{.x`` with no closing
-# brace is a word, or attributes that go on to the next line.  Colons may follow,
-# but only after a space when the class is a word.
+# brace is a word, or attributes that go on to the next line.  Attributes that
+# go on after a space, as in ``{.x title="T"``, are not read (gha#3346).  Colons
+# may follow, but only after a space when the class is a word.
 DIV_OPEN_RE = re.compile(
     r"^\s*:{3,}(?!:)\s*"
     r"(?:\{(?P<attrs>.*)\}(?:\s*:+)?|(?P<word>\{[^\s}]*|[^\s{]\S*)(?:\s+:+)?)\s*$")
