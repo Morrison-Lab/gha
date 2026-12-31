@@ -30,8 +30,9 @@ sets it:
 - ``CPL_MAX_WORDS`` (default 0, no limit): words of prose. A long page of plain
   text renders quickly, yet it is hard to search and to read (gha#3356).
 
-The first two are estimates to be tuned against measured render times; the decision and
-its calibration are recorded in ``website/reference/check-page-length.qmd``.
+The first two are estimates to be tuned against measured render times.
+The decision and its calibration are recorded in
+``website/reference/check-page-length.qmd``.
 
 What is flagged: a page (a ``.qmd`` file with a ``title:``) whose expanded text
 passes a limit, when the diff adds a line to the page or to a file it

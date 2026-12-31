@@ -80,8 +80,8 @@ mds, pds, pdv, psc, psw, qwt, rme, sds, vcods, and win):
 One of the five pages in the 10,000 row is psc's "Coding Practices" page,
 with 13,433 words, 4 math expressions, and 3,660 source lines,
 which prompted this limit ([gha#3356](https://github.com/Morrison-Lab/gha/issues/3356)).
-Another is psw's Summary, a checklist that is long on purpose;
-such a page takes the allow comment described under [What it flags](#what-it-flags).
+Another is psw's Summary, a checklist that is long on purpose.
+Such a page takes the allow comment described under [What it flags](#what-it-flags).
 
 ## What it flags
 
