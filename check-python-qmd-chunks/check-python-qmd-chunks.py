@@ -106,6 +106,11 @@ def main() -> int:
     globs = os.environ.get("CPQ_GLOBS", "").split() or DEFAULT_GLOBS.split()
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("CPQ_PATHS_IGNORE", "")))
+    try:
+        config = rufflint.find_config(os.environ.get("CPQ_CONFIG", ""))
+    except rufflint.CannotRun as problem:
+        print(f"::error::The Python chunk check could not run. {problem}")
+        return 2
     wanted = rufflint.wanted_lines(os.environ.get("CPQ_BASE_REF", "").strip(), whole_tree, globs)
     if wanted is None:
         print("Skipping the Python chunk check for this run (no base to compare with; "
@@ -115,7 +120,6 @@ def main() -> int:
     severity = "error" if fail else "warning"
     examined = count = 0
     try:
-        config = rufflint.find_config(os.environ.get("CPQ_CONFIG", ""))
         for path in sorted(wanted):
             keep = wanted[path]
             lines = None if diffscope.ignored(path, ignores) else diffscope.read_lines(path)

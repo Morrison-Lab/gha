@@ -64,8 +64,9 @@ def wanted_lines(base_ref: str, whole_tree: bool, globs: List[str]
                               base.strip(), "--", *globs])
     if diff is None:
         return None
-    # The indent is part of Python's syntax, so a line that lost it is judged,
-    # a whole chunk that leaves a list item included (gha#3175).
+    # Only the exact text counts as moved. The indent is part of Python's syntax,
+    # so a line that lost it is judged, a whole chunk that leaves a list item
+    # included (gha#3175), and `table["key"](x)` is a call, not a link.
     added, deleted = diffscope.parse_diff(diff)
-    return {path: {n for n, text in numbered.items() if text.strip() and not deleted.at_same_indent(text)}
+    return {path: {n for n, text in numbered.items() if text.strip() and not deleted.exactly(text)}
             for path, numbered in added.items()}

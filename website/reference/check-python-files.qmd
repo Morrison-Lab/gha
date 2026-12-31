@@ -64,7 +64,9 @@ The `page-scripts` input names other folders.
 ## Scope
 
 Only findings on lines a pull request adds are reported,
-so an older script never blocks.
+so the lines of an older script that a change leaves alone never block.
+A change to an old `def` or `class` line, or to the first line of a file,
+does bring up a docstring that is missing there.
 Ruff reports unsorted imports at the first import,
 so that finding is reported when the pull request added any import of the block.
 An added line whose exact text, indent included,

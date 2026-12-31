@@ -89,6 +89,11 @@ def main() -> int:
     ignores = patterns("PYTHON_FILES_PATHS_IGNORE")
     page_scripts = patterns("PYTHON_FILES_PAGE_SCRIPTS", DEFAULT_PAGE_SCRIPTS)
     base_ref = os.environ.get("PYTHON_FILES_BASE_REF", "").strip()
+    try:
+        config = rufflint.find_config(os.environ.get("PYTHON_FILES_CONFIG", ""))
+    except rufflint.CannotRun as problem:
+        print(f"::error::The Python file check could not run. {problem}")
+        return 2
     wanted = rufflint.wanted_lines(base_ref, whole_tree, globs)
     if wanted is None:
         print("Skipping the Python file check for this run (no base to compare with; "
@@ -103,7 +108,6 @@ def main() -> int:
     on_pages = [path for path in paths if diffscope.ignored(path, page_scripts)]
     others = [path for path in paths if path not in on_pages]
     try:
-        config = rufflint.find_config(os.environ.get("PYTHON_FILES_CONFIG", ""))
         findings = lint(others, wanted, config)
         findings += lint(on_pages, wanted, config, "--ignore", rufflint.PAGE_IGNORES)
     except rufflint.CannotRun as problem:

@@ -80,6 +80,14 @@ def test_only_added_lines_are_reported(repo):
     assert len(rules(run(repo, WHOLE_TREE="true")[1])) > 1
 
 
+def test_a_changed_call_that_looks_like_a_link_is_judged(repo):
+    old = CLEAN + 'h = {"k": print}\nh["k"](x)\n'
+    write(repo, old)
+    git(repo, "commit", "-qm", "old")
+    write(repo, old.replace("](x)", "](x==None)"))
+    assert "E711" in run(repo, BASE_REF="HEAD")[1]
+
+
 def test_a_moved_file_is_not_new(repo):
     write(repo, BAD)
     git(repo, "commit", "-qm", "old")
@@ -156,8 +164,9 @@ def test_noqa_and_the_repository_configuration_work(repo):
     assert rules(run(repo, BASE_REF="HEAD")[1]) == [("tool.py", 6, "E731")]
 
 
-def test_a_test_file_needs_no_docstring(repo):
-    write(repo, "def test_a():\n    assert True\n", "tools/test_a.py")
+@pytest.mark.parametrize("name", ["tools/test_a.py", "tests/helper.py", "tools/tests/helper.py"])
+def test_a_test_file_needs_no_docstring(repo, name):
+    write(repo, "def test_a():\n    assert True\n", name)
     assert run(repo, BASE_REF="HEAD")[0] == 0
 
 
@@ -181,6 +190,10 @@ def test_a_bad_configuration_stops_the_check(repo, config, message):
     write(repo, BAD)
     code, out = run(repo, BASE_REF="HEAD", FAIL="false", CONFIG=config)
     assert code == 2 and message in out
+
+
+def test_a_missing_configuration_stops_a_run_with_no_base(repo):
+    assert run(repo, BASE_REF="", CONFIG="missing.toml")[0] == 2
 
 
 def test_a_file_missing_from_the_checkout_is_skipped(repo):

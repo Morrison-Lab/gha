@@ -24,8 +24,10 @@
   `CarriedOver` compares blocks without the indent that all their lines share, for the same reason.
   A line that gained indentation stays new, since indenting can nest one list or div in another.
   Losing the indent can bring in a fault too, in a check of nesting, section structure, or Python code:
-  `check-tree-lists`, `check-stub-sections`, `check-note-sheet-rows`, `check-rubric-checklists`, `check-python-qmd-chunks`, and `check-python-files`
+  `check-tree-lists`, `check-stub-sections`, `check-note-sheet-rows`, and `check-rubric-checklists`
   ask `deleted.at_same_indent(text)` instead of `text in deleted`.
+  `check-python-qmd-chunks` and `check-python-files` ask `deleted.exactly(text)`,
+  because a call such as `table["key"](x)` looks like an inline link.
   A new check of that kind should too, or use `placed_lines`;
   add it to `DEDENT_IS_THE_FAULT` in `test_moved_lines.py`,
   or to its own tests when it needs a tool that this directory's selftest does not install.

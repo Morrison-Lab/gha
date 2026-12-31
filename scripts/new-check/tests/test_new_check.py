@@ -118,8 +118,10 @@ def test_the_audits_pass(trial, command):
 
 def test_the_bundled_content_checks_find_nothing_and_include_the_new_one(trial, tmp_path):
     # Every reference page here starts at level 2, and every new check mixes a page with workflows.
+    # This repository's scripts use longer lines than check-python-files allows (its NOTES.md).
     config = tmp_path / "config.yml"
-    config.write_text("checks:\n  check-heading-levels: false\n  check-pr-concerns: false\n", encoding="utf-8")
+    off = ["check-heading-levels", "check-pr-concerns", "check-python-files"]
+    config.write_text("checks:\n" + "".join(f"  {name}: false\n" for name in off), encoding="utf-8")
     done = run(trial, sys.executable, "content-checks/run-content-checks.py",
                "--base-ref", "HEAD~1", "--config", str(config))
     # A warning with no file says that a check had nothing to compare with.
