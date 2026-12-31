@@ -145,7 +145,7 @@ def patterns(prefixes: List[str]) -> Tuple["re.Pattern[str]", "re.Pattern[str]",
     """The regexes for a crossref or a link, an attribute-block id, and a chunk label."""
     alt = "|".join(re.escape(p) for p in prefixes)
     ref = re.compile(r"(?:(?<![\w@.\\/])@|(?P<link>\]\(#))(?P<id>(?:%s)-%s)" % (alt, ID_CHARS))
-    attr = re.compile(r"\{[^{}]*?#((?:%s)-%s)" % (alt, ID_CHARS))
+    attr = re.compile(mdmask.ATTR_ID_OPEN + r"((?:%s)-%s)" % (alt, ID_CHARS))
     label = re.compile(r"^\s*(?:#\||%%\||//\|)\s*(?:lst-)?label:\s*[\"']?((?:%s)-%s)" % (alt, ID_CHARS))
     return ref, attr, label
 

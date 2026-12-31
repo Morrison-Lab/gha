@@ -36,6 +36,11 @@ CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # body, never on a whole file.
 PARAGRAPH_CODE_SPAN_RE = re.compile(CODE_SPAN_RE.pattern, re.S)
 
+# What precedes an id in an attribute block, `{#fig-a}` or `{.wide #fig-a}`.
+# Pandoc needs no space before the `#`, so `{.wide#fig-a}` counts too.
+# A LaTeX link target, `\href{page.html#def-a}{text}`, defines no id (gha#3301).
+ATTR_ID_OPEN = r"(?<!\\href)\{[^{}]*?#"
+
 
 def mask_code_spans(line: str, fill: str = " ") -> str:
     """Blank every code span on one line with ``fill``, keeping the line's length."""
