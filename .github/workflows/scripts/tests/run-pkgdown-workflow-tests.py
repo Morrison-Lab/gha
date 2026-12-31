@@ -2,7 +2,7 @@
 # check-one-function-per-file: allow-multiple
 """Assert the contracts of the pkgdown reusable workflow and its composite.
 
-`_selftest.yml` builds a fixture site with `./pkgdown` on a hosted runner. It
+`_selftest-r-packages.yml` builds a fixture site with `./pkgdown` on a hosted runner. It
 cannot run the cluster build or a deploy, so what can go wrong there without a
 red check is the YAML: a pull request that deploys, a build on a self-hosted
 runner, or a cluster build that falls back to one.

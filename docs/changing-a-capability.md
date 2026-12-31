@@ -4,7 +4,7 @@ When editing a consumer-facing capability, change the composite (`<name>/action.
 plus its helper script if one exists) and keep the wrapping reusable workflow and its
 `examples/<name>.yml` stub in sync. Internal-only composites (like `open-sync-pr`)
 have no wrapper or example stub to update. New `.github/workflows/` changes are
-exercised by `_selftest.yml`; because brand-new actions aren't at the `@v1` tag
+exercised by the `_selftest*.yml` files; because brand-new actions aren't at the `@v1` tag
 yet, the selftest runs them via the local `./<name>` ref until release.
 
 **A check that blocks gains a new way to fail only behind an input that is off by default,

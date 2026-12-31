@@ -26,7 +26,8 @@ Which words are terms: the check learns them from the corpus itself.
 5. `--phrases-dirs` names directories of sites whose one-word terms are ordinary English
    here, such as lads, where "mean" is the mean of a vector's entries. Only their terms of
    two or more words are learned, without one that stops at a preposition because its
-   title went on in math, as "matrix of $A$" does (gha#2397).
+   title went on in math, as "matrix of $A$" does (gha#2397), or that opens with a
+   function word, as the link text "on average" does (gha#3259).
 
 Findings:
 - `unlinked-first-use`: the first occurrence of a known term in a passage is plain
@@ -221,16 +222,21 @@ COMPOUNDS = frozenset({
     "data frame", "data type", "data structure",
     "function call", "function body", "function signature", "function definition",
 })
-# The token right before a link: letters, digits and hyphens, after blanked math
-# ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 # Short words that sit before a link without belonging to its term ("the class of
 # [variance](#def-variance)"), beyond FUNCTION_WORDS.
-PREPOSITIONS = frozenset({"a", "of", "in","on", "at", "by", "to", "as", "or", "is", "be", "with", "per", "via"})
+PREPOSITIONS = frozenset({
+    "a", "of", "in", "on", "at", "by", "to", "as", "or", "is", "be", "with", "per", "via",
+})
+# Words that cannot open or close a phrase learned from ``--phrases-dirs``. "about" and
+# "every" are only here, since a link before them can still stop short of its term.
+PHRASE_EDGE_WORDS = FUNCTION_WORDS | PREPOSITIONS | {"about", "every"}
 # Counts that replace a title's symbol in front of its word ("ten-fold" for "$k$-fold").
 NUMBER_WORDS = frozenset({
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
     "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "hundred", "n", "k",
 })
+# The token right before a link: letters, digits and hyphens, after blanked math
+# ("$K$-fold" reads "   -fold"), separated from the link by spaces only.
 PRECEDING_TOKEN_RE = re.compile(r"(?<![\w\-])(?P<tok>[\w\-]+)[ \t]+\Z")
 # Ordinary English words that a link to a `#def-` anchor often wraps inside a sentence
 # ("a [linear](...) map").  As a one-word term learned only from such a link they flag
@@ -1398,9 +1404,14 @@ def harvest_dirs(
 
 
 def is_whole_phrase(key: str) -> bool:
-    """Whether a term has two or more words and does not stop at a preposition."""
+    """Whether a term has two or more words, and neither its first nor its last is a function word.
+
+    The last word is one when a title went on in math, as in "entropy given $X$".
+    The first is one in ordinary English that a site links to a definition, as in
+    "[on average](#def-expectation)".
+    """
     words = key.split()
-    return len(words) > 1 and words[-1] not in PREPOSITIONS
+    return len(words) > 1 and PHRASE_EDGE_WORDS.isdisjoint({words[0], words[-1]})
 
 
 def tracked_files(root: Path, globs: Sequence[str]) -> List[Path]:

@@ -15,6 +15,21 @@
 - `\[...\]` is not a display here: Quarto's Markdown reads `\[` as a literal bracket.
 - Two rows of one `\ba ... \ea`, `align`, or `gather`, each with a plain `=`, are flagged as a chain (gha#1347).
   They are two equations rather than a chain, but a definition shows one equation, so the finding stands.
+- The rule on unreported `def-lhs-ok` comments (gha#3252) looks for that word alone in the pull request's description,
+  since no pattern can judge the reason.
+  A mention inside an HTML comment never counts, even in a code block that GitHub shows,
+  because one accepted form needs no reading of the description's Markdown.
+  It follows `fail` rather than a level of its own, because one line in the description clears it.
+  It reads a definition div and any line with a `|`, which covers each table row without finding the table first.
+  It compares comments, not lines, with what the diff removed, so an edit beside an exemption is not a new one.
+  It reads the line where a comment opens, so a new reason on a later line of the same comment passes:
+  that exemption is not new.
+  An exemption that moves to another definition with the same reason therefore passes.
+  So does a new one whose exact text the same diff deletes from prose or a code example,
+  since the deleted side is read as lines, without its divs.
+  An empty description turns the rule off.
+  A caller of the composite that passes no `pr-body` sends the same empty string,
+  and the rule must not fail a caller for an input it has not adopted.
 - The table rule reads pipe tables only, and only cells that are one formula,
   because a cell of prose that mentions an expression defines nothing with it.
   A row whose other cells include one that is only math passes: a "Symbol" column gives the left-hand side.

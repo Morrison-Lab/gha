@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Materialize a minimal R package used to exercise the spellcheck composite in
-# CI (see the `spellcheck` job in .github/workflows/_selftest.yml).
+# CI (see the `spellcheck` job in .github/workflows/_selftest-r-packages.yml).
 #
 # The package is generated at run time rather than committed, so its DESCRIPTION
 # and R sources are not discovered by the repo-wide R dependency scanning other
