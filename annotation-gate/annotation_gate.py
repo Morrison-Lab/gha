@@ -543,7 +543,7 @@ def repair(settings, exclude=""):
         print(f"annotation-gate: repair, {len(stale)} of {len(heads)} recently finished commit(s) have an out-of-date check.")
         for sha in stale:
             gate_commit({**settings, "defer": True}, sha)
-    except (urllib.error.URLError, OSError) as err:
+    except (OSError, http.client.HTTPException) as err:
         print(f"annotation-gate: repair skipped: {err}")
     return 0
 

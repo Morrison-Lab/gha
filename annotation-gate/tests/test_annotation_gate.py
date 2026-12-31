@@ -1048,6 +1048,7 @@ def http_error(code):
     http.client.RemoteDisconnected("Remote end closed connection without response"),
     urllib.error.URLError("timed out"),
     http.client.IncompleteRead(b"{"),
+    http_error(500),
     http_error(502),
 ])
 def test_a_dropped_read_is_tried_again(monkeypatch, dropped):
@@ -1073,3 +1074,19 @@ def test_a_read_that_keeps_failing_raises_after_the_last_try(monkeypatch):
         g.api("https://api.example", "t")
     assert len(calls) == tries
     assert waits == list(g.RETRY_WAITS)
+
+
+def test_a_dropped_post_is_not_sent_again(monkeypatch):
+    calls, waits = answer_in_turn(monkeypatch, [http.client.RemoteDisconnected("dropped"), b"{}"])
+    with pytest.raises(http.client.RemoteDisconnected):
+        g.post_check_run("https://api.example", "o/r", "t", "abc", True, "summary")
+    assert len(calls) == 1
+    assert waits == []
+
+
+def test_repair_skips_when_a_read_keeps_failing(monkeypatch, capsys):
+    monkeypatch.setenv("GATE_REPAIR_WORKFLOWS", "CI")
+    calls, _ = answer_in_turn(monkeypatch, [http.client.IncompleteRead(b"{")] * (len(g.RETRY_WAITS) + 1))
+    assert g.repair({"base": "https://api.example", "repo": "o/r", "token": "t", "workflow": "gate"}) == 0
+    assert len(calls) == len(g.RETRY_WAITS) + 1
+    assert "repair skipped" in capsys.readouterr().out
