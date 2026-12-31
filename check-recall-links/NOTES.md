@@ -12,5 +12,6 @@
   Its reference page holds the writer and reviewer instructions.
   It takes its git helpers from `check-common/diffscope.py` and its masking from `check-common/mdmask.py`, so keep `check-common` beside it.
   `mdmask.RECALL_DIV_RE` decides which divs are recall divs, here and in `check-term-links` and `check-informal-definitions` (gha#3342).
-  Change that pattern, not one check, so the three keep agreeing.
+  Change that pattern, not one check.
+  Each check still finds div fences with its own pattern, so an odd fence can divide them.
   Its env vars use the `CRL_` prefix.

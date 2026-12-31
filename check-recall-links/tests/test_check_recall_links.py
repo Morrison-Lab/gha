@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -63,14 +64,29 @@ def test_passes(text):
     assert not lines_flagged(text)
 
 
+def test_uses_the_shared_recall_pattern(monkeypatch):
+    """check-term-links and check-informal-definitions use it too (gha#3342)."""
+    monkeypatch.setattr(crl.mdmask, "RECALL_DIV_RE", re.compile(r":::+ \{\.sentinel\}"))
+    assert lines_flagged("::: {.sentinel}\nNo link.\n:::") == [1]
+    assert not lines_flagged("::: {.recall}\nNo link.\n:::")
+
+
 @pytest.mark.parametrize("opening", [
-    "::: {.recall}", "::: recall", "  :::: {#rcl-x .wide .recall}",
-    "::: {.recalled}", "::: {.recall-note}", "::: recall-note", "::: {.wide}",
+    "::: {.recall} :::", "::: {.recall}:::", "::: recall :::", "::: recall ::::::",
 ])
-def test_agrees_with_the_shared_recall_pattern(opening):
-    """check-term-links and check-informal-definitions use the same pattern (gha#3342)."""
-    shared = crl.mdmask.RECALL_DIV_RE.match(opening.strip()) is not None
-    assert bool(lines_flagged(f"{opening}\nNo link.\n:::")) == shared
+def test_colons_after_the_attributes_still_open_a_div(opening):
+    assert lines_flagged(f"{opening}\nNo link.\n:::") == [1]
+
+
+@pytest.mark.parametrize("line", ["::: recall:::", "::: recall x", "::: {.recall} x"])
+def test_lines_pandoc_does_not_read_as_a_recall_div(line):
+    assert not lines_flagged(f"{line}\nNo link.\n:::")
+
+
+def test_colons_after_the_attributes_keep_nesting_right():
+    """The inner div's close must not end the recall div, whose link comes later."""
+    assert not lines_flagged(
+        "::: {.recall}\n::: {.wide} :::\nText.\n:::\n[h](#def-h)\n:::")
 
 
 def test_unclosed_recall_div_is_flagged():

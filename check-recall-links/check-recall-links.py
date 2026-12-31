@@ -64,8 +64,10 @@ ALLOW_RE = re.compile(r"<!--\s*check-recall-links:\s*allow:\s*\S.*?-->")
 
 # A div fence: a colon run, then an attribute block, a bare class word, or
 # nothing (a closing fence). The attributes run to the line's last brace: a
-# title may hold braces and quotes.
-DIV_RE = re.compile(r"^\s*(:{3,})\s*(\{.*\}|[A-Za-z][\w-]*)?\s*$")
+# title may hold braces and quotes. Pandoc also allows colons after the
+# attributes, as in ``::: {.recall} :::``, but needs a space after a bare word.
+DIV_RE = re.compile(
+    r"^\s*(:{3,})\s*(?:(\{.*\}|[A-Za-z][\w-]*(?![\w:-]))\s*:*)?\s*$")
 
 # ``@def-x`` or ``@site:def-x``, not part of an email address.
 CROSSREF_RE = re.compile(r"(?<![\w.])@(?:[A-Za-z][\w-]*:)?def-[\w-]")
