@@ -1763,3 +1763,34 @@ def test_a_short_link_over_part_of_a_title_is_a_partial_link():
     page = "::: {#exr-a}\n\nFind the [marginal](@pds:def-marginal-density) density.\n\n:::\n"
     assert rules(run_text(page, {"d.qmd": MARGINAL_DEF})) == rules(
         run_text(page.replace("@pds:", "#"), {"d.qmd": MARGINAL_DEF})) != []
+
+
+@pytest.mark.parametrize("image", [
+    '![A curve](a.png){#fig-a fig-alt="A curve whose\nrisk falls\nto {0, 1} and risk."}',
+    '![A curve [@key]](a.png){fig-alt="A curve whose\nrisk falls."\nwidth=80%}',
+    '![A curve [@key]](a.png){fig-alt="The \\"best\\"\nrisk."}',
+    "![A curve [@key]](a.png){fig-alt='The \"best\"\nrisk.'}",
+])
+def test_multiline_image_attributes_are_not_prose(image):
+    # gha#3281: only one-line attributes were blanked after a caption with brackets.
+    assert run_text(RISK_DEF + "\n## Next\n\n" + image + "\n") == []
+    assert ctl.mask_inline(image).count("\n") == image.count("\n")
+
+
+def test_prose_after_multiline_image_attributes_is_still_checked():
+    text = RISK_DEF + '\n## Next\n\n![A curve](a.png){fig-alt="A\ncurve."} The risk falls.\n'
+    assert rules(run_text(text)) == [("unlinked-first-use", "risk")]
+
+
+@pytest.mark.parametrize("text", [
+    '![A](a.png){fig-alt="A curve\n\nof risk."}',  # a blank line inside the quotes
+    "![A](a.png){.wide\n\n#fig-a}",               # and outside them
+    "The set {a,\nb} of labels",                  # braces that follow no image or link
+])
+def test_what_is_not_an_attribute_block_stays(text):
+    assert ctl.mask_attr_blocks(text) == text
+
+
+def test_an_escaped_quote_does_not_end_an_attribute():
+    image = '![A](a.png){fig-alt="A \\" mark\nand {risk}."}'
+    assert ctl.mask_attr_blocks(image).split() == ["![A](a.png)"]

@@ -169,6 +169,16 @@ HELD_IN_MATH = "0"
 SHORTCODE_RE = re.compile(r"\{\{<.*?>\}\}", re.S)
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)(?:\{[^}]*\})?")
 ATTR_RE = re.compile(r"\{[^{}\n]*\}")
+# The attributes straight after an image or a link, which may run over several lines
+# and hold braces inside quotes (a long `fig-alt`). A blank line ends them, as in Pandoc.
+ATTR_BLOCK_RE = re.compile(
+    r"(?<=[\])])\{(?:"
+    r"[^{}\"'\n]"
+    r"|\n(?![ \t]*\n)"
+    r"|\"(?:[^\"\\\n]|\\.|\n(?![ \t]*\n))*\""
+    r"|'(?:[^'\\\n]|\\.|\n(?![ \t]*\n))*'"
+    r")*\}"
+)
 CITATION_RE = re.compile(r"\[[^\[\]]*@[^\[\]]*\]")
 # A bare URL, not the target of a `[text](url)` link, which the scan blanks after it finds the links.
 URL_RE = re.compile(r"<https?://[^>]+>|(?<![(\[])https?://[^\s)]+")
@@ -416,12 +426,20 @@ def usable_term(term: str, allowed_out: Set[str], allow_labels: bool = False) ->
     return re.fullmatch(r"[^\W\d_][\w' ]*", key) is not None
 
 
+def blank(m: "re.Match[str]") -> str:
+    """Spaces in place of a match, keeping its newlines."""
+    return re.sub(r"[^\n]", " ", m.group(0))
+
+
+def mask_attr_blocks(text: str) -> str:
+    """Blank the attributes of images and links, over several lines too (gha#3281)."""
+    return ATTR_BLOCK_RE.sub(blank, text)
+
+
 def mask_inline(text: str) -> str:
     """Blank spans that are not prose, keeping every offset and newline in place."""
-
-    def blank(m: "re.Match[str]") -> str:
-        return re.sub(r"[^\n]", " ", m.group(0))
-
+    # First, because `IMAGE_RE` would stop at a brace inside the alt text.
+    text = mask_attr_blocks(text)
     # Comments and code spans are already blank: `preprocess` masks them.
     for rx in (DISPLAY_MATH_RE, INLINE_MATH_RE,
                SHORTCODE_RE, IMAGE_RE, URL_RE):
