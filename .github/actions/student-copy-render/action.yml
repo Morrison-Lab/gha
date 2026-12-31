@@ -1,6 +1,6 @@
 name: Render and check a student copy on the cluster
 description: >-
-  Render the student copy, the answer key and each question alone, then run the check, as ONE HTCondor job
+  Render the student copy, the answer key and each question alone, optionally write the student .qmd files, then run the check, as ONE HTCondor job
   through condor-batch (which falls back to the runner), with lines from student-copy-render/student_copy_steps.py.
   The job first installs any package that `renv.lock` lists and the image lacks.
 inputs:
@@ -40,6 +40,25 @@ inputs:
   wait-minutes:
     description: Passed to condor-batch.
     default: ''
+  student-qmd-sources:
+    description: >-
+      Source .qmd paths or globs (`**` allowed), separated by spaces or line breaks. When set, the job also
+      writes a student .qmd file for each, checks it and renders it alone, as the `student-qmd` action does,
+      after the questions and before the check. The runner then needs no Quarto of its own (gha#2254).
+      Empty writes none.
+    default: ''
+  student-qmd-output-dir:
+    description: >-
+      Directory for the student .qmd files, relative to `working-directory`.
+      The job returns it along with `output`. Unused when `student-qmd-sources` is empty.
+    default: _student-qmd
+  student-qmd-options:
+    description: >-
+      Inputs of the `student-qmd` action from `hidden-classes` to `index-back-href`,
+      each written as an option with a value,
+      such as `--prune-macros true --drop-front-matter-keys canvas`. Quote a value that holds a space.
+      The job uses the Quarto and `python3` (3.10 or later) of its image, or of the node when it runs in no image.
+    default: ''
   working-directory:
     description: Passed to condor-batch.
     default: .
@@ -57,6 +76,9 @@ runs:
         SC_PARALLEL: ${{ inputs.parallel }}
         SC_FRAGMENT_MINUTES: ${{ inputs.fragment-minutes }}
         SC_BATCH_SIZE: ${{ inputs.batch-size }}
+        SC_STUDENT_QMD_SOURCES: ${{ inputs.student-qmd-sources }}
+        SC_STUDENT_QMD_OUTPUT_DIR: ${{ inputs.student-qmd-output-dir }}
+        SC_STUDENT_QMD_OPTIONS: ${{ inputs.student-qmd-options }}
         SCRIPT: ${{ github.action_path }}/../../../student-copy-render/student_copy_steps.py
       run: |
         set -euo pipefail
@@ -64,6 +86,27 @@ runs:
         printf '%s\n' "$steps"
         delim="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
         { echo "steps<<$delim"; printf '%s\n' "$steps"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+
+    # The job receives only the checkout, so the scripts go into it.
+    # student-qmd reads check-common beside it.
+    - name: Add the student-qmd scripts to the checkout
+      if: inputs.student-qmd-sources != ''
+      id: student-qmd
+      shell: bash
+      env:
+        GHA_ROOT: ${{ github.action_path }}/../../..
+        OUTPUT: ${{ inputs.output }}
+        STUDENT_DIR: ${{ inputs.student-qmd-output-dir }}
+        WORKDIR: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        scripts="$WORKDIR/.gha-student-qmd"
+        rm -rf "$scripts"
+        for d in student-qmd check-common; do
+          mkdir -p "$scripts/$d"
+          cp "$GHA_ROOT/$d"/*.py "$scripts/$d/"
+        done
+        echo "output=${OUTPUT:+$OUTPUT,}$STUDENT_DIR" >> "$GITHUB_OUTPUT"
 
     # On the cluster every line runs even when an earlier one fails, and the step fails with
     # the last failing line's exit code; on the runner, condor-batch stops at the first.
@@ -73,7 +116,15 @@ runs:
         steps: ${{ steps.build.outputs.steps }}
         head: ${{ inputs.head }}
         image-file: ${{ inputs.image-file }}
-        output: ${{ inputs.output }}
+        output: ${{ steps.student-qmd.outputs.output || inputs.output }}
         wait-minutes: ${{ inputs.wait-minutes }}
         working-directory: ${{ inputs.working-directory }}
         allow-local-fallback: 'false'
+
+    # A later check of the whole checkout in the caller's job must not read them.
+    - name: Remove the student-qmd scripts from the checkout
+      if: always() && inputs.student-qmd-sources != ''
+      shell: bash
+      env:
+        WORKDIR: ${{ inputs.working-directory }}
+      run: rm -rf "$WORKDIR/.gha-student-qmd"

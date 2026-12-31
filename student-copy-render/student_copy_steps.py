@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Write a student-copy check's condor-batch steps: missing R packages, both profiles, each question, the check.
+"""Write a student-copy check's condor-batch steps: missing R packages, both profiles, each question,
+the student .qmd files, the check.
 
 Inputs come from the student-copy-render composite's SC_* environment. The first question
 renders alone so the pre-render scripts finish first; the rest run in parallel, `batch-size` to each
@@ -15,6 +16,7 @@ from fragment_line import fragment_line
 from list_path import list_path
 from read_names import read_names
 from renv_line import renv_line
+from student_qmd_line import student_qmd_line
 from whole_number import whole_number
 
 
@@ -37,7 +39,10 @@ def build(env: dict[str, str]) -> list[str]:
                    for p in ("", " --profile solution")]
     fragments = env.get("SC_FRAGMENTS", "all").strip()
     glob = env.get("SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd").strip()
-    return [renv_line(), *renders, fragment_line(fragments, glob, parallel, minutes, batch), check]
+    sources = env.get("SC_STUDENT_QMD_SOURCES", "")
+    output_dir = env.get("SC_STUDENT_QMD_OUTPUT_DIR", "_student-qmd")
+    student = [student_qmd_line(sources, output_dir, env.get("SC_STUDENT_QMD_OPTIONS", ""))] if sources else []
+    return [renv_line(), *renders, fragment_line(fragments, glob, parallel, minutes, batch), *student, check]
 
 
 if __name__ == "__main__":
