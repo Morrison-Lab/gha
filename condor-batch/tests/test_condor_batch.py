@@ -399,6 +399,34 @@ def test_failed_extraction_still_writes_the_output_tarball_for_a_returned_path(t
     assert not (work / "ran.txt").exists()
 
 
+def _machine_line(proc) -> str:
+    lines = [line for line in proc.stderr.splitlines() if line.startswith("condor-batch: the job runs on ")]
+    assert len(lines) == 1, proc.stderr
+    return lines[0]
+
+
+def test_job_names_its_machine_as_htcondor_does(tmp_path):
+    # RemoteMachine and MachineResources must not be taken for the Machine attribute.
+    ad = tmp_path / "machine.ad"
+    ad.write_text('MachineResources = "Cpus Memory"\nMachine = "c-0-0.cluster.example"\nRemoteMachine = "other"\n')
+    proc, _ = _run_job_script(tmp_path, True, "true\n", {"_CONDOR_MACHINE_AD": str(ad)})
+    assert proc.returncode == 0, proc.stderr
+    assert re.fullmatch(
+        r"condor-batch: the job runs on c-0-0\.cluster\.example \(.+, load [0-9.]+ on [0-9]+ CPUs\)", _machine_line(proc)
+    ), proc.stderr
+    assert "condor-batch" not in proc.stdout
+
+
+def test_job_without_a_machine_file_names_its_host(tmp_path):
+    for i, env in enumerate([{}, {"_CONDOR_MACHINE_AD": str(tmp_path / "missing.ad")}]):
+        run_dir = tmp_path / str(i)
+        run_dir.mkdir()
+        proc, _ = _run_job_script(run_dir, True, "exit 3\n", env)
+        assert proc.returncode == 3, proc.stderr
+        assert _machine_line(proc).startswith(f"condor-batch: the job runs on {socket.gethostname()} (")
+        assert "No such file" not in proc.stderr
+
+
 def test_step_exit_74_in_the_job_is_reported_as_1(tmp_path):
     proc, work = _run_job_script(tmp_path, True, "exit 74\n")
     assert proc.returncode == 1, proc.stdout
