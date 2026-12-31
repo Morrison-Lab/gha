@@ -145,9 +145,9 @@ for _ in 1 2; do RUNNER_DIR="$work/i" bash "$script" > /dev/null 2>&1; done
 grep -qx 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/my/hook.sh' "$work/i/seen" || fail "a hook set by hand should be kept"
 [ "$(grep -c '^ACTIONS_RUNNER_HOOK_JOB_COMPLETED=' "$work/i/seen")" = 1 ] || fail "a second start should not add the hook again"
 
-# A relative RUNNER_DIR still names this runner's .env and this checkout's hooks.
+# A relative RUNNER_DIR and script path still name this runner's .env and this checkout's hooks.
 make_runner "$work/j" 'cp .env seen'
-(cd "$work" && RUNNER_DIR=j bash "$script") > /dev/null 2>&1 || fail "a relative RUNNER_DIR should start"
+(cd "$repo_root" && RUNNER_DIR=$(realpath --relative-to=. "$work/j") bash scripts/run-runner-exclusive.sh) > /dev/null 2>&1 || fail "a relative RUNNER_DIR should start"
 grep -qx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$repo_root/scripts/check-runner-disk.sh" "$work/j/seen" ||
   fail "a relative RUNNER_DIR should get the hook in its own .env"
 

@@ -27,9 +27,11 @@
 #
 # Before it starts the listener, it sets any job hook that the runner's .env lacks
 # (scripts/install-runner-cleanup-hook.sh). Only register-self-hosted-runner.sh
-# did so, so a runner set up without that script had no hooks, and
-# actions/setup-python failed there (gha#1205). A hook that .env sets already is
-# kept, and a failure here warns and never stops the start.
+# did so, so a runner set up without that script could have no hooks, and
+# actions/setup-python failed on one such runner (gha#1205). A hook that .env sets
+# already is kept, and a failure here warns and never stops the start.
+# The job-started hook fails every job of a runner whose work folder is under the
+# home directory (gha#2325), unless its .env sets RUNNER_ALLOW_HOME_WORK=1.
 #
 # GitHub deletes the registration of a runner that stays off for weeks. The
 # listener then stops with an error, but run.sh exits 0 on it, so the unit
