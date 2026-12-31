@@ -3833,8 +3833,6 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest .github/actions/setup-r/tests -q
-      - name: Pick a fast apt mirror
-        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R while the version service is down
         id: r
         uses: ./.github/actions/setup-r
@@ -4355,6 +4353,12 @@ jobs:
       - name: Assert no step lets git hand a token to a shared credential helper
         shell: bash
         run: python3 .github/workflows/scripts/audit_credential_helper.py
+
+      - name: Assert every apt install comes after the mirror check
+        shell: bash
+        run: |
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_apt_mirror.py -q
+          python3 .github/workflows/scripts/audit_apt_mirror.py
 
       - name: Assert every whole-tree selftest step is limited to a fixture or says why not
         shell: bash

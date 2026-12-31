@@ -35,6 +35,8 @@ runs:
           echo "::warning::No passwordless sudo, and dpkg does not list these packages: $missing. Continuing without apt."
           exit 0
         fi
+        # apt stays with a slow mirror until the job's time limit (gha#3322).
+        bash "$GITHUB_ACTION_PATH/../../../scripts/pick-apt-mirror.sh"
         sudo apt-get update
         # Pipe through xargs rather than unquoted word-splitting so any shell
         # metacharacters in the input are passed to apt-get as literal args

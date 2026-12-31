@@ -71,6 +71,7 @@ runs:
       run: |
         set -euo pipefail
         if ! command -v pdftotext >/dev/null; then
+          bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
           sudo -n apt-get install -y --no-install-recommends poppler-utils >/dev/null \
             || { echo "::error::pdftotext is missing and apt needs sudo; preinstall poppler-utils on this runner."; exit 1; }
         fi

@@ -336,6 +336,14 @@ runs:
       # Fail now, naming the runner, rather than mid-render (gha#1758).
       run: bash "$GITHUB_ACTION_PATH/../scripts/check-preinstalled-apt-packages.sh"
 
+    # Both apt-packages and setup-r install system packages, which stall when
+    # the runner's default Ubuntu mirror is slow (gha#2626), so this comes
+    # before the first of them (gha#3322).
+    - name: Pick a fast apt mirror
+      if: (inputs.setup-r == 'true' || inputs.apt-packages != '') && inputs.preinstalled-toolchain != 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
+
     - name: Install apt packages
       if: inputs.apt-packages != '' && inputs.preinstalled-toolchain != 'true'
       shell: bash
@@ -401,13 +409,6 @@ runs:
       uses: Morrison-Lab/gha/.github/actions/install-quarto@v3
       with:
         tinytex: ${{ inputs.tinytex }}
-
-    # setup-r installs system packages, which stall when the
-    # runner's default Ubuntu mirror is slow (gha#2626).
-    - name: Pick a fast apt mirror
-      if: inputs.setup-r == 'true' && inputs.preinstalled-toolchain != 'true'
-      shell: bash
-      run: bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
 
     - name: Set up R
       if: inputs.setup-r == 'true' && inputs.preinstalled-toolchain != 'true'

@@ -36,6 +36,13 @@ runs:
           python3 -I "$GITHUB_ACTION_PATH/resolve_r.py" | tee -a "$GITHUB_OUTPUT"
         fi
 
+    # Both routes below install system packages, which stall when the
+    # runner's default Ubuntu mirror is slow (gha#3322).
+    - name: Pick a fast apt mirror
+      if: runner.os == 'Linux'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/pick-apt-mirror.sh"
+
     - name: Set up R
       id: r-lib
       if: steps.lookup.outputs.route != 'direct'

@@ -321,14 +321,9 @@ jobs:
 
       - name: Install apt packages
         if: runner.os == 'Linux' && inputs.apt-packages != '' && inputs.linux-container == ''
-        env:
-          APT_PACKAGES: ${{ inputs.apt-packages }}
-        shell: bash
-        run: |
-          sudo apt-get update
-          # word-splitting on $APT_PACKAGES is intentional
-          # shellcheck disable=SC2086
-          sudo apt-get install -y $APT_PACKAGES
+        uses: Morrison-Lab/gha/.github/actions/install-packages@v3
+        with:
+          apt-packages: ${{ inputs.apt-packages }}
 
       - name: Install macOS system dependencies
         if: runner.os == 'macOS' && (inputs.brew-packages != '' || inputs.brew-casks != '')
@@ -486,14 +481,9 @@ jobs:
 
       - name: Install apt packages
         if: inputs.apt-packages != ''
-        env:
-          APT_PACKAGES: ${{ inputs.apt-packages }}
-        shell: bash
-        run: |
-          sudo apt-get update
-          # word-splitting on $APT_PACKAGES is intentional
-          # shellcheck disable=SC2086
-          sudo apt-get install -y $APT_PACKAGES
+        uses: Morrison-Lab/gha/.github/actions/install-packages@v3
+        with:
+          apt-packages: ${{ inputs.apt-packages }}
 
       - name: Set up Quarto
         if: inputs.install-quarto
