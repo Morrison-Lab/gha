@@ -860,3 +860,15 @@ def test_only_a_new_link_past_the_definition_is_reported(tmp_path, monkeypatch):
     git(tmp_path, "commit", "-aqm", "change")
     report = scan(tmp_path, monkeypatch, base_ref="HEAD~1", whole_tree=False, mentions=False)
     assert [f.key[1] for f in report.findings] == ["New @sds:def-training-set."]
+
+
+@pytest.mark.parametrize("attrs, lines", [
+    ('{#fig-a fig-alt="A box for\nthe training data\nand a model."}', []),
+    ('{#fig-a fig-alt="A box for the training data."}', []),
+    ('{#fig-a fig-alt="A box for\na model."}\nThe training data come first.', [7]),
+])
+def test_a_term_in_an_images_attributes_is_not_a_mention(tmp_path, monkeypatch, attrs, lines):
+    # gha#3281: the later lines of a multi-line fig-alt were read as prose.
+    one = f"---\ntitle: One\n---\n\n![Boxes](a.png){attrs}\n"
+    write_site(tmp_path, {"one.qmd": one, "two.qmd": DEF_PAGE})
+    assert [f.number for f in scan(tmp_path, monkeypatch).findings] == lines

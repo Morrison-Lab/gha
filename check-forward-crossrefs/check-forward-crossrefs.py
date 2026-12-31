@@ -413,10 +413,12 @@ def reading_order(pages: List[List[Line]], mentions: bool,
     rx = ctl.term_regex(keys)
     key_map = {k: set() for k in keys}
     for p, lines in enumerate(pages):
-        for i, ln in enumerate(lines):
+        # Over the whole page, because an image's alt text can run over several lines.
+        texts = ctl.mask_attr_blocks("\n".join(ln.masked for ln in lines)).split("\n")
+        for i, (ln, text) in enumerate(zip(lines, texts)):
             if allowed(ln) or ctl.HEADING_RE.match(ln.masked.strip()):
                 continue
-            prose = ctl.mask_inline(ctl.LINK_RE.sub(lambda m: " " * len(m.group(0)), ln.masked))
+            prose = ctl.mask_inline(ctl.LINK_RE.sub(lambda m: " " * len(m.group(0)), text))
             seen_here: Set[str] = set()
             for m in rx.finditer(prose):
                 key = ctl.lookup(m.group(0), key_map)
