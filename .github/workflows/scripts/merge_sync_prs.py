@@ -23,8 +23,8 @@ A pull request merges only when all of these hold:
 Anything else is a hold, printed with its reason, and the pull request waits for
 the next run or a person. Only an error fails the run, such as a
 failed request, and one about a single pull request does so after the others are
-judged. When the account has no requests left for the hour, the run stops at once
-and does not fail, since the next run does the rest (gha#3304).
+judged. When the account has no requests left for the hour, the run stops at once,
+and that alone is no failure, since the next run does the rest (gha#3304).
 A pull request still held STUCK_HOURS after it opened is listed in one gha issue
 (held_prs_issue.py), unless it carries the `hold-sync` label.
 
@@ -74,7 +74,12 @@ Fetch = Callable[[str], object]
 
 
 class LimitReached(Exception):
-    """The account behind the token has used up its requests until `resets`."""
+    """The account behind the token has used up its requests until `resets`.
+
+    `failed` counts the errors a script had met before, which still fail its run.
+    """
+
+    failed = 0
 
     def __init__(self, resets: datetime) -> None:
         super().__init__(f"GitHub's hourly request limit is used up until {resets:%H:%M} UTC")
@@ -283,18 +288,22 @@ def report(line: str) -> None:
 
 
 def stop_at_limit(run: Callable[[], int]) -> int:
-    """Run a script's main(), and end it without a failure when the request limit is used up.
+    """Run a script's main(), and end it early when the request limit is used up.
 
-    The output `limited` tells the workflow, which skips what is left.
+    That fails the run only for the errors before it. The output `limited` tells
+    the workflow, which skips what is left.
     """
     try:
         return run()
     except LimitReached as limit:
         report(f"\nStopped early: {limit}. The next run does the rest.")
+        failed = limit.failed
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a", encoding="utf-8") as handle:
             handle.write("limited=true\n")
-    return 0
+    if failed:
+        print(f"::error::{failed} error(s) came before the limit. Each one's line above says why.")
+    return 1 if failed else 0
 
 
 def main() -> int:
@@ -321,13 +330,21 @@ def main() -> int:
     now = datetime.now(timezone.utc)
     for repo, pull in pulls:
         name = f"{repo}#{pull['number']}"
-        reason, broke = settle(repo, pull, now, token, fetch, dry_run)
+        try:
+            reason, broke = settle(repo, pull, now, token, fetch, dry_run)
+        except LimitReached as limit:
+            limit.failed = failed
+            raise
         failed += broke
         if reason and is_stuck(pull, now):
             stuck[held_prs_issue.entry(name, timestamp(pull["created_at"]))] = reason
         done = "would merge" if dry_run else "merged"
         report(f"- {name}: " + (f"held, because {reason}." if reason else f"{done}."))
-    report("\n" + report_stuck(stuck, issue_token, waits, dry_run))
+    try:
+        report("\n" + report_stuck(stuck, issue_token, waits, dry_run))
+    except LimitReached as limit:
+        # The built-in token's own limit, so the sites' token can still work.
+        report(f"\nLeft the issue about held pull requests as it is: {limit}.")
     if failed:
         print(f"::error::An error held {failed} pull request(s). Each one's line above says why.")
     return 1 if failed else 0

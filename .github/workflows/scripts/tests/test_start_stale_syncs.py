@@ -2,6 +2,7 @@
 """Tests for start_stale_syncs.py, against canned API answers."""
 
 import base64
+import runpy
 import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
@@ -247,3 +248,32 @@ def test_a_used_up_limit_ends_the_run_at_once(run, monkeypatch, capsys):
     assert sss.sync_prs.stop_at_limit(sss.main) == 0
     out = capsys.readouterr().out
     assert len(calls) == 2 and "until 04:00 UTC" in out and "::error::" not in out
+
+
+def test_an_error_before_the_limit_still_fails_the_run(run, monkeypatch, capsys):
+    answer = sss.sync_prs.request
+
+    def fail_then_limit(url, *args):
+        if f"/{SITE}/" in url:
+            raise refusal(url, 401)
+        if "/Morrison-Lab/none/" in url:
+            raise sss.sync_prs.LimitReached(datetime.now(timezone.utc))
+        return answer(url, *args)
+
+    monkeypatch.setattr(sss.sync_prs, "request", fail_then_limit)
+    monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
+    assert sss.sync_prs.stop_at_limit(sss.main) == 1
+    assert "::error::1 error(s) came before the limit." in capsys.readouterr().out
+
+
+def test_the_script_itself_stops_at_the_limit(monkeypatch, capsys):
+    def refuse(call, timeout):
+        raise urllib.error.HTTPError("u", 403, "no", {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1"}, BytesIO(b"{}"))
+
+    monkeypatch.setattr(sss.sync_prs.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    with pytest.raises(SystemExit) as ended:
+        runpy.run_path(sss.__file__, run_name="__main__")
+    assert ended.value.code == 0 and "Stopped early" in capsys.readouterr().out

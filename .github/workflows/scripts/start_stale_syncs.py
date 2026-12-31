@@ -188,7 +188,8 @@ def main() -> int:
                 continue
             sites += 1
             outcome = settle(repo, listed["default_branch"], inputs, args.bundles, now, token, fetch, tree_of, args.dry_run)
-        except sync_prs.LimitReached:
+        except sync_prs.LimitReached as limit:
+            limit.failed = failed
             raise
         # Any error, and the exit vendor_shared_files.py makes on inputs it cannot
         # read: the other sites are still judged, and the run fails at the end.

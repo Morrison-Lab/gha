@@ -28,6 +28,8 @@ RUNS = f"{sync_prs.API}/repos/{sync_prs.ISSUES_REPO}/actions/workflows/merge-syn
 STEP = "Fail if the request limit has stopped every run for hours"
 # Longer than the hour in which the limit resets, so a busy hour or two is not a failure.
 STREAK_HOURS = 3
+# This run included. On a quiet day two runs in a row can be eight hours apart.
+STREAK_RUNS = 3
 
 
 def was_stopped(jobs: list[dict]) -> bool:
@@ -36,18 +38,26 @@ def was_stopped(jobs: list[dict]) -> bool:
     return any(step["name"] == STEP and step["conclusion"] in ("success", "failure") for step in steps)
 
 
-def stopped_since(now: datetime, fetch: sync_prs.Fetch) -> datetime:
-    """When the unbroken series of stopped runs that ends with this one began."""
-    since = now
+def is_long(now: datetime, since: datetime, count: int) -> bool:
+    """Whether a series of stopped runs is long enough to be a failure."""
+    return count >= STREAK_RUNS and now - since >= timedelta(hours=STREAK_HOURS)
+
+
+def stopped_since(now: datetime, fetch: sync_prs.Fetch) -> tuple[datetime, int]:
+    """When the unbroken series of stopped runs that ends with this one began, and how many it has.
+
+    It reads back only until the series is long.
+    """
+    since, count = now, 1
     # Newest first.
     for run in fetch(f"{RUNS}?branch=main&status=completed&per_page=100")["workflow_runs"]:  # type: ignore[index]
-        # A newer run took its place in the queue, so it says nothing about the limit.
+        # A person, or a newer run in the queue, ended it. That says nothing about the limit.
         if run["conclusion"] == "cancelled":
             continue
-        if now - since >= timedelta(hours=STREAK_HOURS) or not was_stopped(fetch(run["jobs_url"])["jobs"]):  # type: ignore[index]
+        if is_long(now, since, count) or not was_stopped(fetch(run["jobs_url"])["jobs"]):  # type: ignore[index]
             break
-        since = sync_prs.timestamp(run["created_at"])
-    return since
+        since, count = sync_prs.timestamp(run["created_at"]), count + 1
+    return since, count
 
 
 def main() -> int:
@@ -57,8 +67,8 @@ def main() -> int:
         return 1
     waits = iter(sync_prs.WAITS)
     now = datetime.now(timezone.utc)
-    since = stopped_since(now, lambda url: sync_prs.read(url, token, waits))
-    if now - since < timedelta(hours=STREAK_HOURS):
+    since, count = stopped_since(now, lambda url: sync_prs.read(url, token, waits))
+    if not is_long(now, since, count):
         return 0
     print(f"::error::GitHub's request limit has stopped every run since {since:%Y-%m-%d %H:%M} UTC. "
           "Find what uses up the requests of WORKFLOW_TOKEN's account.")
@@ -66,4 +76,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(sync_prs.stop_at_limit(main))
+    # Not through stop_at_limit(): a check that could not judge must not pass.
+    sys.exit(main())
