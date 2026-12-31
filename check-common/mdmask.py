@@ -18,7 +18,7 @@ the source line.  Stdlib only.
 """
 
 import re
-from typing import Callable, List, Tuple, Union
+from typing import Callable, List, Sequence, Tuple, Union
 
 
 # A code fence: three or more backticks or tildes, then the info string's
@@ -52,12 +52,37 @@ RECALL_DIV_RE = re.compile(
 # ``::: wide:::`` has the class ``wide:::``.  The attributes run to the line's
 # last brace, since a title may hold braces and quotes; ``{.x`` with no closing
 # brace is a word, or attributes that go on to the next line.  Attributes that
-# go on after a space, as in ``{.x title="T"``, are not read (gha#3346).  Colons
-# may follow, but only after a space when the class is a word.
+# go on after a space, as in ``{.x title="T"``, need the later lines:
+# ``join_div_attrs`` joins them before this pattern reads the line (gha#3346).
+# Colons may follow, but only after a space when the class is a word.
 DIV_OPEN_RE = re.compile(
     r"^\s*:{3,}(?!:)\s*"
     r"(?:\{(?P<attrs>.*)\}(?:\s*:+)?|(?P<word>\{[^\s}]*|[^\s{]\S*)(?:\s+:+)?)\s*$")
 DIV_CLOSE_RE = re.compile(r"^\s*:{3,}\s*$")
+# A div's opening line whose attribute block is still open at the line's end.
+WRAPPED_DIV_OPEN_RE = re.compile(r"^\s*:{3,}(?!:)\s*\{[^}]*$")
+
+
+def join_div_attrs(lines: Sequence[str], index: int) -> Tuple[str, int]:
+    """``(line, lines used)`` for the div opening at ``lines[index]``.
+
+    Pandoc 3.10 lets a div's attribute block go on to later lines (gha#3346).
+    An opening line whose brace is still open is joined, with single spaces,
+    to the lines up to the one that closes it.
+    Without a closing brace before a blank line or the end, the line stands alone.
+    """
+    first = lines[index].rstrip("\n")
+    if not WRAPPED_DIV_OPEN_RE.match(first):
+        return first, 1
+    parts = [first.rstrip()]
+    for later in range(index + 1, len(lines)):
+        text = lines[later].strip()
+        if not text:
+            break
+        parts.append(text)
+        if "}" in text:
+            return " ".join(parts), later - index + 1
+    return first, 1
 
 
 def mask_code_spans(line: str, fill: str = " ") -> str:

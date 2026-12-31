@@ -133,6 +133,17 @@ def test_concept_inside_formal_def_div_is_clean():
     assert len(findings) == 0
 
 
+def test_def_div_whose_attributes_go_on_to_the_next_line_is_clean():
+    """Pandoc 3.10 reads the attributes across both lines (gha#3346)."""
+    content = [
+        '::: {.wide title="Random variable"',
+        "#def-random-variable}",
+        "A **random variable** is a measurable function from sample space to real numbers.",
+        ":::",
+    ]
+    assert scan_file_lines(Path("test.qmd"), content) == []
+
+
 def test_concept_inside_theorem_div_is_clean():
     content = [
         "::: {#thm-central-limit}",

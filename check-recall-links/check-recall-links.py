@@ -88,7 +88,12 @@ def scan_file(lines: List[str]) -> Tuple[List[Tuple[Finding, int, int]], int]:
     in_comment = False
     # One entry per open div: [opening line, is recall, linked, allowed].
     stack: List[List] = []
+    # Lines left of an attribute block that goes on from an opening line.
+    attr_lines = 0
     for number, raw in enumerate(lines, 1):
+        if attr_lines:
+            attr_lines -= 1
+            continue
         m = mdmask.FENCE_RE.match(raw)
         if fence is None and m and not in_comment:
             fence = (m.group(1)[0], len(m.group(1)))
@@ -100,6 +105,12 @@ def scan_file(lines: List[str]) -> Tuple[List[Tuple[Finding, int, int]], int]:
             continue
         was_in_comment = in_comment
         masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
+        if not was_in_comment and not in_comment \
+                and mdmask.WRAPPED_DIV_OPEN_RE.match(masked):
+            joined, used = mdmask.join_div_attrs(lines, number - 1)
+            if used > 1:
+                masked, _ = mdmask.mask_markdown_line(joined, False)
+                attr_lines = used - 1
         if not was_in_comment and mdmask.DIV_OPEN_RE.match(masked):
             allowed = number > 1 and bool(ALLOW_RE.search(lines[number - 2]))
             is_recall = mdmask.RECALL_DIV_RE.match(masked.strip()) is not None

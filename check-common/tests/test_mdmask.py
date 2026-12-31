@@ -175,3 +175,17 @@ def test_div_patterns_stay_linear():
         for pattern in (mdmask.DIV_OPEN_RE, mdmask.DIV_CLOSE_RE, mdmask.RECALL_DIV_RE):
             pattern.match(line)
     assert time.perf_counter() - start < 1
+
+
+@pytest.mark.parametrize("lines, joined, used", [
+    (['::: {.recall title="R"', "#r}", "Text."], '::: {.recall title="R" #r}', 2),
+    (["::: {.a", ".b", ".c}"], "::: {.a .b .c}", 3),
+    (["::: {.recall}", "Text."], "::: {.recall}", 1),
+    (["::: {.a", "", ".b}"], "::: {.a", 1),
+    (["::: {.a", ".b"], "::: {.a", 1),
+    (["Text {.a", ".b}"], "Text {.a", 1),
+])
+def test_join_div_attrs(lines, joined, used):
+    """Attributes that go on to later lines are read with the opening (gha#3346)."""
+    assert mdmask.join_div_attrs(lines, 0) == (joined, used)
+    assert mdmask.DIV_OPEN_RE.match(joined) or used == 1

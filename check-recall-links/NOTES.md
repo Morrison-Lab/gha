@@ -14,5 +14,7 @@
   `mdmask.RECALL_DIV_RE` decides which divs are recall divs, here and in `check-term-links` and `check-informal-definitions` (gha#3342).
   Change that pattern, not one check.
   `mdmask.DIV_OPEN_RE` and `mdmask.DIV_CLOSE_RE` find the div fences, here and in the main scan of `check-informal-definitions` (gha#3343).
+  Both first pass an opening line whose brace is still open to `mdmask.join_div_attrs`,
+  which joins the attribute lines that go on from it, as Pandoc 3.10 reads them (gha#3346).
   `check-term-links` and `commentary_rules.py` read a fence followed by any text as an opening, so a line that Pandoc reads as prose, such as `::: recall x`, can still divide the checks.
   Its env vars use the `CRL_` prefix.

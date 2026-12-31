@@ -189,8 +189,13 @@ def scan_file_lines(
     div_stack: List[bool] = []  # whether each open div may hold a definition
     exempt_section_level: Optional[int] = None
     definitions_section_level: Optional[int] = None
+    # Lines left of an attribute block that goes on from a div's opening line.
+    attr_lines = 0
 
     for idx, line in enumerate(lines, start=1):
+        if attr_lines:
+            attr_lines -= 1
+            continue
         # 1. Frontmatter
         if idx == 1 and line.strip() == "---":
             in_yaml = True
@@ -248,6 +253,11 @@ def scan_file_lines(
 
         # 5. Div tracking (::: {#def-...} or :::: {#def-...})
         stripped = line.strip()
+        if mdmask.WRAPPED_DIV_OPEN_RE.match(stripped):
+            joined, used = mdmask.join_div_attrs(lines, idx - 1)
+            if used > 1:
+                stripped = joined.strip()
+                attr_lines = used - 1
         m_div_open = mdmask.DIV_OPEN_RE.match(stripped)
         if m_div_open:
             word = m_div_open.group("word")
