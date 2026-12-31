@@ -2981,7 +2981,7 @@ jobs:
         shell: bash
         run: |
           python3 -m pip install --quiet pytest==9.1.1
-          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py .github/workflows/scripts/tests/test_drop_opencode_summary.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_check_opencode_support.py .github/workflows/scripts/tests/test_drop_opencode_summary.py .github/workflows/scripts/tests/test_repair_opencode_payload.py -q
       - name: Prepare run fixtures
         shell: bash
         run: |
@@ -2993,6 +2993,9 @@ jobs:
           printf 'https://example.invalid/c1\nhttps://example.invalid/c2\n' > answer-links.txt
           { printf '### Dropped findings\n\nNone\n\n'; cat review-ok.md; } > review-dropped.md
           printf 'opencode: error: model "opencode/nope" not found\n' > review-error.log
+          # A hidden copy with a stray comma, and a good visible one (gha#3349).
+          json='{"verdict": "CLEAN", "detailed_assessment": "Traced the retry loop and its empty file case.", "holistic_assessment": "The new input is optional so callers keep working."'
+          printf '### Verdict\n\nAPPROVE\n\n<!-- review-data:\n%s,}\n-->\n\n```json\n%s}\n```\n' "$json" "$json" > review-comma.md
       # Two real `uses:` calls, proving report-opencode-run's own
       # github.action_path resolution of classify-opencode-run.sh and
       # fence-and-truncate.sh actually works end-to-end -- a unit test of
@@ -3192,6 +3195,24 @@ jobs:
           done
           if grep -qF '## OpenCode review (' "$BODY_FILE"; then
             echo "::error::the refusal carries the heading that credits a review"
+            exit 1
+          fi
+      - name: Exercise report-opencode-run on a broken hidden verdict copy
+        id: opencode-comma
+        uses: ./.github/actions/report-opencode-run
+        with:
+          exit-code: '0'
+          review-file: review-comma.md
+          dry-run: 'true'
+      - name: Assert the visible copy replaced the broken one
+        shell: bash
+        env:
+          KIND: ${{ steps.opencode-comma.outputs.kind }}
+          BODY_FILE: ${{ steps.opencode-comma.outputs.body-file }}
+        run: |
+          set -euo pipefail
+          if [[ "$KIND" != "review" ]] || grep -qF ',}' "$BODY_FILE"; then
+            echo "::error::a broken hidden review-data copy was not replaced (gha#3349)"
             exit 1
           fi
 
