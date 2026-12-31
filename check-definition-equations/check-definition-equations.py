@@ -147,6 +147,11 @@ ADVICE = (
     "<!-- def-equiv-ok: reason --> to the definition"
 )
 
+# psw's rule: define an estimator that comes from a strategy by that strategy,
+# and state its closed form as a result.
+ESTIMATOR_RULE_URL = (
+    "https://morrison-lab.github.io/psw/chapters/statistical-terms.html#introduce-an-estimator")
+
 # Stands for a line that held only code or a comment. It is not blank, so
 # check-def-title-synonyms reads no heading after it as its div's title.
 HIDDEN = "\x00"
@@ -663,8 +668,10 @@ def check_second_name(path: str, lines: List[str],
         f"#{d.ident}: the right side is only another symbol, ${symbol}$, so the term is "
         f"a second name for it (heuristic). Write out the quantity's own expression, "
         f"and state that it equals ${symbol}$ as a #thm-, #lem-, #cor- or #prp- div "
-        f"after the definition. If the two are synonyms, give both names in one "
-        f"definition. For shorthand notation, add "
+        f"after the definition. For an estimator that comes from a strategy, such as "
+        f"plug-in or maximum likelihood, write what the strategy says, not its closed "
+        f"form ({ESTIMATOR_RULE_URL}). "
+        f"If the two are synonyms, give both names in one definition. For shorthand notation, add "
         f"<!-- def-second-name-ok: reason --> to the definition.", "second-name")
         for d in find_divs(lines)
         if touched is None or not touched.isdisjoint(range(d.start + 1, d.end + 2))
