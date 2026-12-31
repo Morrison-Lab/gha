@@ -91,6 +91,7 @@ def run(monkeypatch, bundles, capsys):
         if "/commits?" in path:
             return [{"sha": "c" * 40, "author": {"login": go.author}, "commit": {"message": "chore: sync vendored fragments from o/r"}}]
         if "/runs?" in path:
+            assert path.startswith(f"repos/{SITE}/actions/workflows/sync-site-scaffolding.yml/")
             made = datetime.now(timezone.utc) - timedelta(hours=go.last_run_hours)
             return {"workflow_runs": [{"created_at": made.strftime("%Y-%m-%dT%H:%M:%SZ")}] if go.last_run_hours else []}
         repo, ref = path.removeprefix("repos/").removesuffix("?recursive=1").split("/git/trees/")
