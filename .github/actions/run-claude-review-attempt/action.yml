@@ -297,6 +297,10 @@ runs:
       id: run
       env:
         HOME: ${{ steps.home.outputs.path }}
+        # Tells the ai-config plugin that this is a review, not an `@claude`
+        # run, so it skips the hooks whose request does not fit a review
+        # (Morrison-Lab/ai-config#7913). claude.yml must not set it.
+        AI_CONFIG_REVIEW_RUN: 'true'
       uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # v1.0.298
       with:
         path_to_bun_executable: ${{ steps.bun.outputs.path }}
