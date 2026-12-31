@@ -12,7 +12,7 @@
   The list matters only for a macro with no argument, or with one that the left side shows too.
   A function at an argument that the left side does not show, as in `\fitted_i \eqdef \predvalf{x_i}`, passes:
   gha#3348 asked to report it, but that definition says where to evaluate the function.
-  Measured 2026-12-31 with `whole-tree: true` on psw, lds, pds, sds, mds, lads, mcs, vcods, itds, dds and dsc: 7 of 2,100 definitions.
+  Measured 2026-12-31 with `whole-tree: true` on psw, lds, pds, sds, mds, lads, mcs, vcods, itds, dds, and dsc: 7 of 2,100 definitions.
   It re-exports `_run_git`, `_read_lines`, `_split_list`, and `_env_flag` for `check-definition-expectation`, `check-results-in-remarks`, and `check-result-definition-links`, which load it as their base, until each moves onto the module directly.
   `check-def-title-synonyms` also loads it, for `visible_lines`, `DIV_RE`, `def_ident`, `displays`, `outside_displays`, and `DEFINER_RE`.
 - `visible_lines` hides code fences and comments, and it treats a fence or `<!--` that nothing closes as text, as Pandoc does.
