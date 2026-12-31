@@ -1811,11 +1811,11 @@ cookieconsent.run({
 <li>HTML comments outside code, and whole-line <code>#</code> comments in the front matter, are removed, since they carry instructor notes;</li>
 <li>with <code>drop-render-chunks</code>, fenced code blocks that run <code>quarto render</code> are removed too, with any div they leave empty;</li>
 <li>with <code>prune-macros</code>, LaTeX macro definitions (<code>\def</code>, <code>\let</code>, <code>\newcommand</code>, <code>\renewcommand</code>, <code>\providecommand</code>) that the source never uses, directly or through another macro, are removed. A macro used only inside an answer counts as used, so a student writing an answer has the answer key’s notation; its definition reaches the student file as written, so never put an answer in a macro’s body. Every definition of a used name is kept, since a later <code>\def</code> replaces an earlier one;</li>
-<li>each link to a label on another lab site, such as <code>[truth table](@mcs:def-truth-table)</code>, becomes a link to its address, read from that site’s published <code>anchor-index.json</code>. In a table row, the address goes at the end of the file, so that the table keeps its layout. Use a pipe or grid table for such a link, not a simple table. The course repository’s own filter resolves these links when it renders, but a student has no such filter. If the named site lacks the label and one other lab site has it, the link goes there with a warning.</li>
+<li>each link to a label on another lab site, such as <code>[truth table](@mcs:def-truth-table)</code>, becomes a link to its address, read from that site’s published <code>anchor-index.json</code>. In a table row, the address goes at the end of the file, so that the table keeps its layout. Use a pipe or grid table for such a link, not a simple table. The course repository’s own filter resolves these links when it renders, but a student has no such filter. If the named site lacks the label and one other lab site has it, the link goes there with a warning. Set <code>resolve-site-links</code> to <code>false</code> when another lab site renders the files with that filter: the links are then copied as written.</li>
 </ul>
-<p>It fails rather than guess on a missing include, unbalanced divs, an unclosed code fence or comment, two sources with the same file name, a link to a label that no lab site has, or that several others have, or a reference to another lab site in any form but <code>[text](@mcs:def-truth-table)</code> on one line of the text (not in an attribute value such as a callout’s <code>title</code>, nor in a cell option such as <code>fig-cap</code>).</p>
+<p>It fails rather than guess on a missing include, unbalanced divs, an unclosed code fence or comment, two sources with the same file name, a link to a label that no lab site has, or that several others have, or a reference to another lab site in any form but <code>[text](@mcs:def-truth-table)</code> on one line of the text (not in an attribute value such as a callout’s <code>title</code>, nor in a cell option such as <code>fig-cap</code>). With <code>resolve-site-links: false</code> it does not look at references to other lab sites, so none of them fails it.</p>
 <p>Write answers with <code>:::</code> div syntax, not raw HTML. Pandoc reads <code>&lt;div class="sol"&gt;</code> as the same div as <code>::: {.sol}</code>, so the assign filter hides it, but the writer removes only <code>:::</code> divs. So a source with a raw <code>&lt;div&gt;</code> carrying one of the <code>hidden-classes</code>, or a <code>content-visible</code> or <code>content-hidden</code> one with a profile attribute, fails with its file and line, whether or not <code>check</code> is on. Code blocks, code spans and HTML comments are not scanned.</p></li>
-<li><p><strong>Check</strong> each written file against its source with Quarto’s own Pandoc (<code>quarto pandoc</code>), so the check shares no parser for divs and comments with the writer. A file fails when it is missing, still has an include, has an answer-key-only div, an HTML comment, a front-matter comment, or an <code>@site:id</code> reference to another lab site, or differs in any other way from its source’s AST with those parts taken out and those links given their addresses. A source div classed <code>.solution</code>, <code>.answer</code> or the like fails too: the assign filter passes such a div through untouched, so an answer written in one would reach every student. So does a source with an answer in a raw HTML <code>&lt;div&gt;</code>, as in the writer.</p></li>
+<li><p><strong>Check</strong> each written file against its source with Quarto’s own Pandoc (<code>quarto pandoc</code>), so the check shares no parser for divs and comments with the writer. A file fails when it is missing, still has an include, has an answer-key-only div, an HTML comment, a front-matter comment, or an <code>@site:id</code> reference to another lab site, or differs in any other way from its source’s AST with those parts taken out and those links given their addresses. With <code>resolve-site-links: false</code>, those references are allowed and must match the source as written. A source div classed <code>.solution</code>, <code>.answer</code> or the like fails too: the assign filter passes such a div through untouched, so an answer written in one would reach every student. So does a source with an answer in a raw HTML <code>&lt;div&gt;</code>, as in the writer.</p></li>
 <li><p><strong>Render</strong> each written file alone, in an empty directory outside the repository, so anything it still needs from the repository fails here rather than on a student’s machine. A file with executable cells needs their engine (R, Python, …) set up before this runs, or <code>render: false</code>.</p></li>
 </ol>
 <p>The defaults match the <a href="https://github.com/coatless-quarto/assign"><code>coatless-quarto/assign</code></a> filter: it hides <code>.sol</code> and <code>.rubric</code> divs, and shows them under the <code>solution</code>, <code>solutions</code> and <code>rubric</code> profiles.</p>
@@ -1887,66 +1887,72 @@ cookieconsent.run({
 <td>Also remove LaTeX macro definitions the document never uses. A definition inside an answer-key-only div is refused, and so is one whose braces do not close before a blank line or a fence. The check leaves definitions out of its comparison, so a needed one that went missing still fails it, through the math it changes.</td>
 </tr>
 <tr class="odd">
+<td><code>resolve-site-links</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Write the real address of each <code>[text](@site:id)</code> link to a label on another lab site. Set <code>false</code> only when another lab site renders the files with qwx’s <code>cross-site-xrefs.lua</code> filter, which follows a label that moves to another page. The links are then copied as written, and the action does not test that each label exists.</td>
+</tr>
+<tr class="even">
 <td><code>drop-front-matter-keys</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Top-level front-matter keys, separated by spaces, to remove from each student file, such as a <code>canvas:</code> block that syncs the assignment to a course site. A nested key of the same name stays. The check removes the same keys from the source before comparing. An included file that sets one of these keys gets no warning for it, so also name here a key that only your own tools read, such as an outcome tag.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>require-answers</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Fail a source with no answer-key-only div; when false, warn instead. A run in which no source has one still fails.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Check each student file against its source.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>render</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Render each student file alone in an empty directory.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>render-to</code></td>
 <td>string</td>
 <td><code>'html'</code></td>
 <td>Output format for that render.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>index-title</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>When set, also write an <code>index.html</code> in <code>output-dir</code> listing the files.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>index-back-href</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>A back link for that index page.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>quarto-version</code></td>
 <td>string</td>
 <td><code>'release'</code></td>
 <td>Quarto version to install.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up. With <code>3.x</code>, a runner that already has Python 3.10 or later uses it and skips <code>actions/setup-python</code>, which has no build for some self-hosted runners’ distributions (Debian 13).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>checkout-submodules</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Initialize the caller’s git submodules first (for includes that live in one).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>artifact-name</code></td>
 <td>string</td>
 <td><code>''</code></td>
@@ -1985,10 +1991,11 @@ cookieconsent.run({
 <span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a>        Exams/**/exam*.qmd</span>
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # drop-render-chunks: true      # also drop `quarto render` code blocks</span></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="co">      # prune-macros: true            # drop unused LaTeX macro definitions</span></span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # drop-front-matter-keys: canvas  # drop instructor-only front-matter keys</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # require-answers: false        # warn, not fail, on a source with no answers</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # render: false                 # skip rendering (e.g. cells need R)</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # artifact-name: student-qmd    # upload the files</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # resolve-site-links: false     # keep @site:id links, for a lab site that renders the files</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # drop-front-matter-keys: canvas  # drop instructor-only front-matter keys</span></span>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # require-answers: false        # warn, not fail, on a source with no answers</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # render: false                 # skip rendering (e.g. cells need R)</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # artifact-name: student-qmd    # upload the files</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>To publish the files with a site instead, call the composite action in the job that builds the site, with <code>output-dir</code> inside the rendered output.</p>
 </section>
 <section id="what-stays-with-the-caller" class="level2">
