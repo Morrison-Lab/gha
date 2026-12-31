@@ -186,3 +186,15 @@ def test_title_with_braces_or_quotes_is_a_recall_div(repo, title):
     result = run(repo, {"CRL_BASE_REF": "main"})
     assert result.returncode == 1
     assert "line=1" in result.stdout
+
+
+# An attribute block may go on to the next line (gha#3346).
+def test_reads_attributes_that_go_on_to_the_next_line():
+    assert lines_flagged('::: {.recall title="R"\n#r}\nNo link.\n:::') == [1]
+    assert not lines_flagged(
+        '::: {.recall}\n::: {.wide title="W"\n.b}\nText.\n:::\n[h](#def-h)\n:::')
+    assert not lines_flagged('::: {.recall title="R"\n#r}\n[h](#def-h)\n:::')
+
+
+def test_an_unclosed_brace_before_a_blank_line_stands_alone():
+    assert not lines_flagged('::: {.recall title="R"\n\nNo link.\n:::')
