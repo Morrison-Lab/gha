@@ -1782,6 +1782,7 @@ cookieconsent.run({
   <li><a href="#math-that-spells-out-a-macro" id="toc-math-that-spells-out-a-macro" class="nav-link" data-scroll-target="#math-that-spells-out-a-macro">Math that spells out a macro</a></li>
   <li><a href="#two-macros-that-print-one-symbol" id="toc-two-macros-that-print-one-symbol" class="nav-link" data-scroll-target="#two-macros-that-print-one-symbol">Two macros that print one symbol</a></li>
   <li><a href="#a-complement-written-as-a-deviation" id="toc-a-complement-written-as-a-deviation" class="nav-link" data-scroll-target="#a-complement-written-as-a-deviation">A complement written as a deviation</a></li>
+  <li><a href="#a-deviation-that-is-written-out" id="toc-a-deviation-that-is-written-out" class="nav-link" data-scroll-target="#a-deviation-that-is-written-out">A deviation that is written out</a></li>
   </ul></li>
   <li><a href="#what-it-does-not-flag" id="toc-what-it-does-not-flag" class="nav-link" data-scroll-target="#what-it-does-not-flag">What it does not flag</a></li>
   <li><a href="#scope" id="toc-scope" class="nav-link" data-scroll-target="#scope">Scope</a></li>
@@ -1816,7 +1817,7 @@ cookieconsent.run({
 
 
 <p>Diff-scoped, warn-only check that flags math which writes out by hand what a shared macro already says. It is <a href="https://github.com/Morrison-Lab/gha/issues/1218">gha#1218</a>, the check behind the rule in psw’s <a href="https://github.com/Morrison-Lab/psw/blob/main/chapters/notation/concise-expressions.qmd">concise expressions</a> page. Two cases motivated it: the left side of the bias–variance decomposition written as <code>\E{\paren{\newoutvar - \predvalf{\newpredval}}^2}</code> where <code>\E{\sqf{\prederrf{\predvalf{\newpredval}}}}</code> names the same prediction error, and a hand-built squared bias where <code>\sqf{\biassymf{...}}</code> exists.</p>
-<p>It also flags one expression that uses two macros which print the same symbol, and a complement such as <code>1 - p</code> written with <code>\devof</code>.</p>
+<p>It also flags one expression that uses two macros which print the same symbol, a complement such as <code>1 - p</code> written with <code>\devof</code>, and a squared deviation written out in a div that calls it a deviation.</p>
 <section id="what-it-flags" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-flags">What it flags</h2>
 <section id="math-that-spells-out-a-macro" class="level3">
@@ -1860,6 +1861,17 @@ cookieconsent.run({
 <li>When 1 is an observed value, such as a treatment indicator of 1 minus its mean in a risk set, the call is a deviation. Mark that line with the <code>allow</code> comment.</li>
 </ul>
 </section>
+<section id="a-deviation-that-is-written-out" class="level3">
+<h3 class="anchored" data-anchor-id="a-deviation-that-is-written-out">A deviation that is written out</h3>
+<p>A sentence called a quantity a deviation and linked the definition, and the formula beside it wrote the quantity out, as in <code>\sqf{\Outvar - \truemeanf{\predvar}}</code> (<a href="https://github.com/Morrison-Lab/gha/issues/3309">gha#3309</a>). The form alone cannot show that a subtraction is a deviation, but the link does.</p>
+<ul>
+<li>A squared difference is reported when its outermost div links <code>def-deviation</code> or <code>def-deviation-pop-mean</code>, on any lab site. The message gives the <code>\devof</code> to write, as in <code>\devof{a}{b}^2</code>.</li>
+<li>A difference is squared by <code>\sqf{a - b}</code>, <code>\paren{a - b}^2</code>, or <code>(a - b)^2</code>, with square brackets or a second pair of brackets too. A longer sum such as <code>a - b - c</code>, the complement <code>1 - p</code>, and <code>a - 1</code> pass.</li>
+<li>The whole div passes when its math uses a macro that is built from the deviation, error, or noise symbol, such as <code>\devn</code>, <code>\prederrf</code>, or <code>\resid</code>. A macro whose body has a fraction, such as <code>\llgaus</code>, does not count.</li>
+<li>When <code>b</code> is not a reference value, mark that line with the <code>allow</code> comment.</li>
+</ul>
+<p><code>devof</code> in <code>exclude</code> turns off this rule and the one for complements.</p>
+</section>
 </section>
 <section id="what-it-does-not-flag" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-does-not-flag">What it does not flag</h2>
@@ -1869,7 +1881,7 @@ cookieconsent.run({
 <li>text outside math;</li>
 <li>a code fence or code span, an HTML comment, or YAML front matter;</li>
 <li>a line carrying, or following, <code>&lt;!-- check-macro-expansions: allow: &lt;reason&gt; --&gt;</code>, the opt-out for a derivation that rewrites the chunk on purpose (the reason is optional, since older comments carry none);</li>
-<li>a subtraction in parentheses, such as <code>\paren{\vx - \vy}</code>: the check never suggests <code>\devof</code>, because the printed form cannot show that the second term is a reference value;</li>
+<li>a subtraction in parentheses, such as <code>\paren{\vx - \vy}</code>: the printed form cannot show that the second term is a reference value, so <code>\devof</code> is suggested only beside a link to the definition of a deviation;</li>
 <li>a macro named in <code>exclude</code>. The default excludes <code>hist</code>, whose body <code>\bar{#1}_{#2}</code> is also how a plain sample mean is written, so the table cannot tell the two apart.</li>
 </ul>
 </section>
