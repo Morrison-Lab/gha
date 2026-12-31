@@ -79,6 +79,10 @@ since a module of one page is linked directly rather than given a section.
 A section with a page of its own (`href:` beside `contents:`) has that page first in its module.
 Reading them needs PyYAML, which the action installs.
 Without it the tree groups by page.
+The menu and captions call a section a "module" unless the site names it otherwise:
+`--group-noun chapter` (the action's `group-noun` input) writes `groupNoun` into the graph,
+and the tree then says "Chapter and page" and "Each wedge ... is a chapter"
+([gha#3311](https://github.com/Morrison-Lab/gha/issues/3311)).
 
 The script prints cycles and forward references.
 A forward reference is a div that uses one defined later on its page.
