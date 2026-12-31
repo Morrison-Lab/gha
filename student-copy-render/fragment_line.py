@@ -49,7 +49,7 @@ def fragment_line(fragments: str, glob: str, parallel: int, minutes: int, batch:
         rest = f'xargs -r -d "\\n" -P {parallel} -I{{}} bash -c \'render_one "$1"\' _ {{}}'
     else:
         helpers += RENDER_BATCH.format(minutes=minutes)
-        # No batch is larger than an even share, so a short list still fills all the parallel renders.
+        # A short list is split evenly over the parallel renders, so that one batch does not take all of it.
         helpers += (
             f'left=$(printf "%s" "$files" | tail -n +2 | grep -c .) || true; size=$(( (left + {parallel} - 1) / {parallel} )); '
             f'[ "$size" -ge 1 ] || size=1; [ "$size" -le {batch} ] || size={batch}; '

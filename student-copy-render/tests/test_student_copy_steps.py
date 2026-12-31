@@ -165,7 +165,7 @@ def test_batch_size_gives_each_render_several_questions(checkout: Path) -> None:
 @pytest.mark.parametrize("left, parallel, sizes", [
     (0, 4, []), (8, 4, [2] * 4), (3, 4, [1, 1, 1]), (9, 4, [3, 3, 3]), (40, 4, [10] * 4), (41, 4, [1, 10, 10, 10, 10]), (12, 1, [2, 10]),
 ])
-def test_a_short_list_fills_the_parallel_renders(checkout: Path, left: int, parallel: int, sizes: list[int]) -> None:
+def test_a_short_list_is_split_over_the_parallel_renders(checkout: Path, left: int, parallel: int, sizes: list[int]) -> None:
     names = [f"q{n}.qmd" for n in range(left + 1)]
     (checkout / "names.txt").write_text("".join(f"{n}\n" for n in names))
     line = steps(checkout, SC_FRAGMENTS="names.txt", SC_PARALLEL=str(parallel))[2]

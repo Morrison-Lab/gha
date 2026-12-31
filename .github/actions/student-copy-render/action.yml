@@ -24,8 +24,8 @@ inputs:
     default: '20'
   batch-size:
     description: >-
-      Most questions each `quarto render` gets after the first, from 1 to 9999. A short list gets smaller batches,
-      so that `parallel` renders still run at once. Starting Quarto once per batch saves about 3 s of processor time
+      Most questions each `quarto render` gets after the first, from 1 to 9999. A short list is split
+      evenly over the `parallel` renders instead, so that one batch does not take all of it. Starting Quarto once per batch saves about 3 s of processor time
       per question. A batch that fails, or that takes longer than `fragment-minutes` in all, renders its questions
       again one at a time, and only a question that fails alone fails the job.
       Use a smaller batch for questions that take minutes each. 1 gives each question its own `quarto render`.
