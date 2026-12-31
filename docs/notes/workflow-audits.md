@@ -49,6 +49,12 @@ A reusable workflow has no copy of the script, so it calls the `install-packages
 It installs R through the `setup-r` action, which also runs the mirror check.
 Reviewers: the audit does not compare the two steps' `if:` conditions, so check that the mirror check runs whenever the install does.
 
+`audit_sparse_checkout.py` (gha#3332) runs in the same job.
+Three workflows check out a few folders of this repository into `_gha` and run a check from there.
+The audit fails when the `sparse-checkout` list lacks a folder that the check's `action.yml` reads through `$GITHUB_ACTION_PATH/../`.
+The selftests cannot show that, because they run each check from a full checkout.
+Reviewers: the audit does not read the scripts that an action calls, so check by hand which folders they load.
+
 **Parsing replaced grepping because a line anchor cannot see either thing that
 matters here.**
 `^\s*uses:` matches the continuation form and not `- uses: ...`, and this repo
