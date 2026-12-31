@@ -731,7 +731,8 @@ runs:
 
           ${{ inputs.pr-diff-file != '' && format('The complete PR diff has
           already been saved for you at `{0}`, an absolute path you can
-          pass straight to Read. READ THAT FILE. It is the whole diff, it costs no Bash
+          pass straight to Read. READ THAT FILE. It normally starts with the title and
+          description of the PR, then holds the whole diff. It costs no Bash
           call, and you can read it in parts if it is large. The workflow
           wrote it before you started, so it is not yours to create and it is
           not part of the change under review -- ignore it when listing
