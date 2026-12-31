@@ -103,6 +103,22 @@ def test_a_filter_that_can_skip_main_fails(repo, capsys, push):
     assert "every push to main must run it" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("key", ["env", "with"])
+def test_a_path_outside_run_is_read(repo, capsys, key):
+    step = f"run: true\n        {key}:\n          FILE: lib/data.csv"
+    assert repo({"lib/data.csv": "x\n"}, step, [OWN]) == 1
+    assert "does not cover lib/data.csv, which demo reads" in capsys.readouterr().out
+
+
+def test_paths_ignore_fails(tmp_path, capsys):
+    path = tmp_path / OWN
+    path.parent.mkdir(parents=True)
+    path.write_text("on:\n  pull_request:\n    paths-ignore: ['docs/**']\njobs:\n  a:\n    steps: []\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    assert audit.main(["--root", str(tmp_path)]) == 1
+    assert "cannot check `paths-ignore:`" in capsys.readouterr().out
+
+
 def test_an_excluded_path_fails(repo, capsys):
     assert repo(ACTION, "uses: ./demo", ["demo/**", "lib/**", "!lib/a.sh", OWN]) == 1
     assert "`!lib/a.sh` excludes files" in capsys.readouterr().out

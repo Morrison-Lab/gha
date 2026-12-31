@@ -446,10 +446,12 @@ On `main` they always run, so the tag slide still waits for them.
 
 `.github/workflows/scripts/audit_selftest_paths.py` fails when a filter misses a file that one of the jobs reads.
 The `lint-checkout-tokens` job in `_selftest.yml` runs its unit tests, then the audit.
-It follows each local action and each file that a step names, then the files that those name in turn.
+It follows each local action and each file that a job names by its path, then the files that those name in turn.
 
-- **What it cannot see:** a file name built at run time, and a Python import from another directory.
-  Reviewers: when a job in one of these files gains a script, check that script for both.
+- **What it cannot see:** the docstring lists the ways to name a file that it does not follow, such as a Python import or a glob.
+  Reviewers: when a job in one of these files gains a step or a script, check it for those.
+- **Why `scripts/**` is whole:** `preview` and `quarto-publish` hand that whole directory to a step, which can call any script in it.
+  So a change to a runner script there also starts both files, which costs a few minutes and hides nothing.
 - **What does not belong in `paths:`:** an action that a composite calls at `@v3`, such as `setup-r`.
   The job runs the tagged copy, so a pull request's own change to it is not tested there.
 - **What must stay in `_selftest.yml`:** a check that branch protection requires.

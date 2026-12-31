@@ -6,14 +6,16 @@ requests that change one of those paths (gha#1863).  A file missing from the
 filter would skip the tests of the very change that breaks it, with nothing red.
 
 The audit follows each local action (`uses: ./name`) and each repository file
-that a step names, then the files that those name in turn.  It also fails
-a filter that could hide a run on `main`, that excludes paths, or that names a
-path no file has.
+that a job names by its path, then the files that those name in turn.  It also
+fails a filter that could hide a run on `main`, that excludes paths, or that
+names a path no file has.
 
-It finds a file named by a literal path, by a path relative to the file that
-names it, or by a pathlib join such as `ROOT / "preview" / "action.yml"`.
-It cannot follow a name built at run time, nor a Python import from another
-directory, so a reviewer reads a new job for those.
+It finds a literal path with a `/` in it, a path relative to the file that
+names it, and a pathlib join such as `ROOT / "preview" / "action.yml"`.
+It does not find a file at the root named without a `/`, a whole directory
+or a glob that a job hands to a command, a name built at run time, a Python
+import, or a local action that another action calls.  A reviewer reads a new
+job for those.
 
 Usage:
     python3 audit_selftest_paths.py [--root DIR]
@@ -29,6 +31,7 @@ import posixpath
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "check-common"))
@@ -75,27 +78,32 @@ def named_files(text: str, folder: str, files: set[str]) -> set[str]:
 def action_files(uses: str, files: set[str]) -> set[str]:
     """Return the files of a local action, without its own tests."""
     folder = posixpath.normpath(uses)
-    if folder in files:  # a local reusable workflow
-        return {folder}
     return {name for name in files if name.startswith(folder + "/") and not name.startswith(folder + "/tests/")}
 
 
 def is_read_further(name: str) -> bool:
     """Tell whether the audit follows the names inside this file."""
-    return posixpath.basename(name) == "action.yml" or pathlib.PurePosixPath(name).suffix in READ_SUFFIXES
+    return posixpath.basename(name) in {"action.yml", "action.yaml"} or pathlib.PurePosixPath(name).suffix in READ_SUFFIXES
+
+
+def strings(value: object) -> Iterator[str]:
+    """Yield every string inside a parsed YAML value."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (dict, list)):
+        for item in value.values() if isinstance(value, dict) else value:
+            yield from strings(item)
 
 
 def files_read(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str]) -> dict[str, str]:
     """Map each file the workflow's jobs read to the first job that reads it."""
     readers: dict[str, str] = {}
     for job, details in doc["jobs"].items():
-        uses = str(details.get("uses", ""))
-        if uses.startswith("./"):
-            readers.setdefault(posixpath.normpath(uses), job)
+        for name in named_files("\n".join(strings(details)), "", files):
+            readers.setdefault(name, job)
     for job, _, step in iter_steps(path, doc):
         uses = str(step.get("uses", ""))
-        found = action_files(uses, files) if uses.startswith("./") else set()
-        for name in found | named_files(str(step.get("run", "")), "", files):
+        for name in action_files(uses, files) if uses.startswith("./") else set():
             readers.setdefault(name, job)
     waiting = list(readers)
     while waiting:
@@ -126,6 +134,9 @@ def shape_findings(triggers: dict, paths: list[str], files: set[str]) -> list[st
 def audit(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str]) -> tuple[list[str], int]:
     """Return the findings in one filtered selftest, and how many files its jobs read."""
     triggers = doc[True]
+    where = diffscope.escape_property(path.relative_to(root))
+    if "paths-ignore" in triggers["pull_request"]:
+        return [f"::error file={where}::{path.name}: this audit cannot check `paths-ignore:`; use `paths:` (gha#1863)."], 0
     paths = triggers["pull_request"]["paths"]
     readers = files_read(root, path, doc, files)
     readers.setdefault(path.relative_to(root).as_posix(), "the workflow itself")
@@ -136,7 +147,6 @@ def audit(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str]) ->
         for name in sorted(readers)
         if not any(regex.match(name) for regex in filters)
     ]
-    where = diffscope.escape_property(path.relative_to(root))
     return [f"::error file={where}::{path.name}: {message} (gha#1863)." for message in messages], len(readers)
 
 
@@ -144,7 +154,7 @@ def is_filtered(doc: dict) -> bool:
     """Tell whether a pull request can skip this workflow because of its paths."""
     triggers = doc.get(True)  # YAML 1.1 reads the key `on` as true
     pull_request = triggers.get("pull_request") if isinstance(triggers, dict) else None
-    return isinstance(pull_request, dict) and "paths" in pull_request
+    return isinstance(pull_request, dict) and not {"paths", "paths-ignore"}.isdisjoint(pull_request)
 
 
 def main(argv: list[str] | None = None) -> int:
