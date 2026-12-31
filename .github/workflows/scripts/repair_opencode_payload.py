@@ -11,7 +11,12 @@ review.  The visible copy takes its place when all of these hold:
 - the hidden copy differs from it only in commas and white space, so it states
   the same verdict and the repair removes no finding or other text.
 
-Anything else is left as it is, so the review is still refused.
+The merge gate credits a readable comment over the review's own text.  So the
+whole review is left alone unless everything in it approves (gha#3354): each
+verdict in its text is one of the approving words that the prompt asks for, and
+each review-data comment, once repaired, is readable and says CLEAN.
+
+Whatever is left as it is, check_opencode_support.py judges as it stands.
 
 Usage: repair_opencode_payload.py REVIEW_FILE
 
@@ -23,7 +28,7 @@ import re
 import sys
 from pathlib import Path
 
-from check_opencode_support import PAYLOAD_RE, payloads
+from check_opencode_support import PAYLOAD_RE, payloads, stated_verdicts
 
 # The comment's body, up to the `-->` alone on its line, then the fence.
 PAIR_RE = re.compile(
@@ -38,6 +43,9 @@ PAIR_RE = re.compile(
 # A JSON string, a bracket, a colon, or a run of anything else.  A quote that
 # opens no string is a token too, so that it cannot pass unnoticed.
 TOKEN_RE = re.compile(r'"[^"\\\n]*(?:\\.[^"\\\n]*)*"|[{}\[\]:"]|[^\s",{}\[\]:]+')
+# A list of the words that approve, not of those that don't: "Rejected", "Not
+# ready" and "Do not merge" show that the second list has no end.
+APPROVES_RE = re.compile(r"(?:approved?|comment|clean)[\W_]*", re.IGNORECASE)
 
 
 def has_verdict(text):
@@ -52,7 +60,24 @@ def has_verdict(text):
     return isinstance(verdict, str) and bool(verdict)
 
 
+def approves_throughout(review):
+    """Say whether every verdict in `review`, in prose and in data, approves."""
+    verdicts = stated_verdicts(review)
+    return bool(verdicts) and all(
+        [
+            *(APPROVES_RE.fullmatch(text or "") for text in verdicts),
+            *(data and data["verdict"] == "CLEAN" for data in payloads(review)),
+        ]
+    )
+
+
 def repair(review):
+    """Return `review` with its hidden copies repaired, if it approves."""
+    repaired = use_visible_copies(review)
+    return repaired if approves_throughout(repaired) else review
+
+
+def use_visible_copies(review):
     """Return `review` with each repairable hidden copy replaced."""
     parts, done = [], 0
     for marker in PAYLOAD_RE.finditer(review):

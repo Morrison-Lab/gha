@@ -82,17 +82,20 @@ def payloads(review):
     return found
 
 
+def stated_verdicts(review):
+    """Return the text of each verdict in the prose, None for one with no text."""
+    found = []
+    for match in VERDICT_RE.finditer(review):
+        # The verdict is the rest of its own line or the first text after it.
+        lines = review[match.start(1):].splitlines()
+        texts = (re.sub(r"^[\W_]+", "", line) for line in lines)
+        found.append(next(filter(None, texts), None))
+    return found
+
+
 def stated_verdict(review):
     """Return the text of the last verdict in the prose, or None."""
-    verdicts = list(VERDICT_RE.finditer(review))
-    if not verdicts:
-        return None
-    # The verdict is the rest of its own line or the first text after it.
-    for line in review[verdicts[-1].start(1):].splitlines():
-        text = re.sub(r"^[\W_]+", "", line)
-        if text:
-            return text
-    return None
+    return (stated_verdicts(review) or [None])[-1]
 
 
 def asks_for_changes(verdict):
