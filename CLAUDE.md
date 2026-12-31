@@ -83,8 +83,9 @@ and when a relative link in this file or the notes names a missing file (gha#186
 
 ## About this repo
 
-Central, reusable GitHub Actions for `d-morrison` / `UCD-SERG` / `ucdavis` R-package
-and Quarto repositories (see [`README.md`](README.md)). Each capability ships as a
+Central, reusable GitHub Actions for the R-package and Quarto repositories
+of `Morrison-Lab` and its collaborators, such as `UCD-SERG` (see [`README.md`](README.md)).
+Each capability ships as a
 composite action plus a `workflow_call` reusable workflow.
 Consumers pin each capability at the major tag its own `examples/<name>.yml` stub names.
 No file here keeps a list of the capabilities at each tag:

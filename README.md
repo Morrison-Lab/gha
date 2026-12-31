@@ -1,13 +1,14 @@
 # Morrison-Lab/gha
 
-Central, reusable GitHub Actions for d-morrison / UCD-SERG / ucdavis R-package
-and Quarto repositories. Modeled on
+Central, reusable GitHub Actions for the R-package and Quarto repositories
+of the [Morrison Lab](https://github.com/Morrison-Lab) and its collaborators,
+such as [UCD-SERG](https://github.com/UCD-SERG).
+Modeled on
 [`r-lib/actions`](https://github.com/r-lib/actions) and
 [`easystats/workflows`](https://github.com/easystats/workflows): repos call a
 reusable workflow with a tiny stub instead of carrying their own copy.
 
-This repo is **public** so it can be referenced from repositories across the
-`d-morrison`, `ucdavis`, `UCD-SERG`, `UCLA-PHP`, and `UCD-IDDRC` owners.
+This repo is public, so a repository of any owner can call it.
 
 ## How it works
 
