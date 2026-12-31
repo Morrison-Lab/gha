@@ -25,7 +25,11 @@ Also flagged, when the macros file (``CRO_MACROS_FILE``) names the operator:
   with or without an argument, since such a letter is never a common word.
   ``\mathbb{N}`` is left to ``check-number-sets``;
 - a transpose typed as ``^\top`` or ``^{\top}``, which ``\tp{...}`` prints. A
-  ``^T`` passes, since it can also be a last time step or an exponent.
+  ``^T`` passes, since it can also be a last time step or an exponent;
+- a hat typed on a symbol that has its own estimate macro, as in
+  ``\hat{\rate}``, which ``\erate`` prints. Only a macro named ``\e`` plus the
+  symbol's name counts, since another macro can print the same marks and mean
+  something else (``\decfn``, the decision function, prints ``\hat{\logodds}``).
 
 Ezra asked on 2026-12-25 whether raw math that has a macro is checked (rme#1800);
 these forms passed every check until then (gha#1159). A name the file does not
@@ -106,6 +110,13 @@ APPLIED_RE = re.compile(SCRIPTS + OPEN_BRACKET)
 TRANSPOSE_RE = re.compile(r"\^\s*(?:\{\s*\\top\s*\}|\\top(?![A-Za-z]))")
 # A one-argument macro whose body ends in a transpose mark.
 TRANSPOSE_BODY_RE = re.compile(TRANSPOSE_RE.pattern + r"[\s}]*$")
+# The accent each command prints. A library body can hold the accent itself or
+# the wrapper the library keeps for its estimator mark (``\est``, ``\Est``).
+HATS = {"hat": "hat", "est": "hat", "widehat": "widehat", "Est": "widehat"}
+ESTIMATE_BODY_RE = re.compile(
+    r"^[{\s]*\\(hat|widehat|est|Est)\s*\{\s*\\([A-Za-z]+)\s*\}[\s}]*$")
+HAT_RE = re.compile(
+    r"\\(hat|widehat)\s*(?:\{\s*\\([A-Za-z]+)\s*\}|\\([A-Za-z]+))")
 LABEL_BEFORE_RE = re.compile(r"[_^]\s*\{?\s*$")
 OTHER_CHECKS_LETTERS = frozenset("N")  # check-number-sets flags it
 
@@ -115,9 +126,11 @@ class Operators(NamedTuple):
     upright: Dict[str, List[str]]
     blackboard: Dict[str, List[str]]
     transpose: List[str]
+    # The estimate macro for each hat and symbol: ("hat", "rate") gives \erate.
+    estimates: Dict[Tuple[str, str], str]
 
 
-NO_OPERATORS = Operators({}, {}, [])
+NO_OPERATORS = Operators({}, {}, [], {})
 
 
 class Finding(NamedTuple):
@@ -132,13 +145,17 @@ def load_operators(path: str) -> Optional[Operators]:
     lines = diffscope.read_lines(path)
     if lines is None:
         return None
-    operators = Operators({}, {}, [])
+    operators = Operators({}, {}, [], {})
     for line in lines:
         definition = MACRO_DEF_RE.match(line)
         if not definition:
             continue
         count = int(definition.group(3) or 0)
-        macro = "\\" + (definition.group(1) or definition.group(2)) + "{...}" * count
+        defined = definition.group(1) or definition.group(2)
+        macro = "\\" + defined + "{...}" * count
+        estimate = ESTIMATE_BODY_RE.match(definition.group(4))
+        if estimate and count == 0 and defined == "e" + estimate.group(2):
+            operators.estimates[HATS[estimate.group(1)], estimate.group(2)] = macro
         if count == 1 and TRANSPOSE_BODY_RE.search(definition.group(4)):
             operators.transpose.append(macro)
         body = NAMED_BODY_RE.match(definition.group(4))
@@ -154,7 +171,7 @@ def load_operators(path: str) -> Optional[Operators]:
 
 
 def font_hits(math: str, operators: Operators) -> List[Tuple[str, str, Tuple[str, ...]]]:
-    """``(text, name, macros)`` for each font name or transpose typed by hand."""
+    """``(text, name, macros)`` for each font name, transpose, or hat typed by hand."""
     hits = []
     for m in UPRIGHT_RE.finditer(math):
         name = m.group(1)
@@ -170,6 +187,10 @@ def font_hits(math: str, operators: Operators) -> List[Tuple[str, str, Tuple[str
     if operators.transpose:
         hits.extend((m.start(), m.group(0), r"\top", tuple(operators.transpose))
                     for m in TRANSPOSE_RE.finditer(math))
+    for m in HAT_RE.finditer(math):
+        macro = operators.estimates.get((m.group(1), m.group(2) or m.group(3)))
+        if macro:
+            hits.append((m.start(), m.group(0), "\\" + m.group(1), (macro,)))
     return [(" ".join(text.split()), name, macros) for _, text, name, macros in sorted(hits)]
 
 

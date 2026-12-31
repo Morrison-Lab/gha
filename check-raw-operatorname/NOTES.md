@@ -27,6 +27,17 @@
   Counted 2026-12-31 over the `.qmd` files of lds, sds, mcs, rme, itds, acc, dds, dsc, and cie with `whole-tree: true`:
   100 in lds, 2 in acc, and none in the other seven.
   All 17 hits read were transposes.
+- **A hat on a symbol with its own estimate macro** (2026-12-31, the hat forms of gha#1159).
+  `\hat{\rate}` is flagged when the file defines `\erate` as `\est{\rate}`.
+  The macro's name must be `\e` plus the symbol's name.
+  `\decfn` prints `\hat{\logodds}` too, but it means the decision function.
+  `\hrate` prints the same mark, but the macros library's CONTRIBUTING.md calls the `\e...` family the forward-looking one.
+  The rule assumes the library's `\est` and `\Est`, which print `\hat` and `\widehat`, and does not read their definitions.
+  The hat must match, so `\widehat{\rate}` passes: `\erate` would print a narrower mark.
+  `\est{\rate}` passes, since it already goes through the library's estimator mark.
+  Counted 2026-12-31 over the `.qmd` files on the main branches of lds, sds, mcs, dsc, itds, acc, cie, rme, dds, win, and pdv:
+  36 in sds, 18 in rme, and none in the other nine.
+  All 54 hits were read, and each one is an estimate of the symbol under the hat.
 
 ## Tests
 
@@ -34,7 +45,7 @@
 the flagged forms (a braced name, the starred form, a single-character name, a command as the name, and inline and display math),
 the unflagged ones (`\operatornamewithlimits`, a font name that no macros file defines, text outside math, and macro definition lines),
 the names typed in a font (applied and bare lowercase names, labels, `\mathbb{N}`, a missing macros file),
-a transpose typed by hand with the lookalikes that pass,
+a transpose typed by hand, and a hat on a symbol with its own estimate macro, each with the lookalikes that pass,
 the skips (fences, spans, comments, front matter, and the allow comment, whose reason is required),
 the diff scoping with moved lines, the skip with no base, the whole-tree mode,
 `main()`'s blocking default, its warn mode, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.

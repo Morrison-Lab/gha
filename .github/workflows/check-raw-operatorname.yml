@@ -35,7 +35,8 @@ on:
         description: >-
           Path of the macros file that names the operators, for the names
           typed in a font, such as `\text{Var}`, and for a hand-typed
-          `^\top`. When the default path does not exist, only `\operatorname` is checked.
+          `^\top` or hat. When the default path does not exist, only
+          `\operatorname` is checked.
         type: string
         default: 'latex-macros/macros.qmd'
       submodules:
