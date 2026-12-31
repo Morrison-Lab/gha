@@ -150,7 +150,7 @@ ASIDE_RE = re.compile(
     r",\s+(?:is|are|has|have)\b")
 # A phrase that gives the term another name or its symbol.
 NAMING_RE = re.compile(
-    r"\*\*|\b(?:calls?|called|known|names?d|denoted?|writes?|written|abbreviated)\b")
+    r"\*\*|\b(?:calls?|called|known|named|denoted?|writes?|written|abbreviated)\b")
 
 
 class Finding(NamedTuple):
@@ -402,7 +402,7 @@ def main() -> int:
               "definition, result or example div.")
         return 0
     print(f"\n{len(report.findings)} finding(s): commentary in a definition div, "
-          f"an aside before a definition's verb, "
+          "an aside before a definition's verb, "
           f"or a callout nested in a definition, result or example div.")
     return 1 if fail and blocking else 0
 

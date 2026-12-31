@@ -47,6 +47,58 @@ backlog and flip `fail` back to `true` (the default) once it's clean. The
 by asserting they eventually both come back `'false'`) without hand-parsing
 either tool's own output.
 
+## Keeping commit pins current and enforced
+
+A site that pins outside actions to commits also needs a policy that rejects
+tags, version comments that Dependabot can update, and comments that agree
+with the policy.
+
+### Reject an outside action with no commit pin
+
+Put this policy in `.github/zizmor.yml`:
+
+```yaml
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "Morrison-Lab/*": ref-pin
+        "*": hash-pin
+```
+
+It lets the lab's own actions use a moving tag such as `@v3`,
+and reports every other action that has no commit pin.
+Don't write `"*": ref-pin`.
+That policy accepts any tag or branch of any owner,
+so a new outside action with no commit pin passes.
+zizmor's documentation describes these
+[pin policies](https://docs.zizmor.sh/audits/#unpinned-uses-configuration).
+
+### End each pinned line with its version
+
+Dependabot updates a version comment
+[only when the comment ends with the old version](https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_updater/workflow_updater/version_commenter.rb).
+Otherwise it changes the commit and
+[keeps the old comment](https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_updater/workflow_updater.rb),
+so the line names the wrong version.
+When a pinned line also needs a zizmor exemption,
+put the exemption before the version:
+
+```yaml
+# Do: the comment ends with the version, so Dependabot updates it.
+- uses: actions/checkout@<commit>  # zizmor: ignore[artipacked] -- <reason> # v7.0.0
+
+# Don't: the exemption comes last, so the version goes stale.
+- uses: actions/checkout@<commit>  # v7.0.0 # zizmor: ignore[artipacked] -- <reason>
+```
+
+### Correct the old comments when the policy changes
+
+When you change the policy,
+search the workflows and `zizmor.yml` for comments that describe the old one,
+such as a note that actions are pinned to tags.
+Correct them in the same pull request.
+
 ## Example
 
 ```yaml
