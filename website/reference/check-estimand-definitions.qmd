@@ -1,0 +1,180 @@
+---
+title: "check-estimand-definitions.yml"
+---
+
+Flags a definition that sets a population quantity equal to an estimate,
+or that defines an estimate without a link to what it estimates.
+
+It enforces two rules of *Principles of Scientific Writing*:
+the
+[Distinguish estimands from estimators](https://morrison-lab.github.io/psw/chapters/statistical-terms.html#distinguish-estimands-from-estimators)
+section
+and the
+[Name the estimand in the first sentence of an estimator's definition](https://morrison-lab.github.io/psw/chapters/statistical-terms.html#name-the-estimand-in-the-estimator)
+section.
+
+Flagged, because $\mathrm{BAcc}$ has no hat and the recall estimate has one:
+
+```markdown
+::: {#def-balanced-accuracy}
+
+#### Balanced accuracy
+
+The **balanced accuracy** of a classifier is its
+[macro-averaged recall](#def-macro-averaged-recall),
+
+$$\mathrm{BAcc} \eqdef \Est{\TPR}_{\mathrm{macro}}$$
+
+:::
+```
+
+Preferred:
+
+```markdown
+::: {#def-balanced-accuracy}
+
+#### Balanced accuracy
+
+The **balanced accuracy** of a classifier is its
+[macro-averaged recall](#def-macro-averaged-recall),
+
+$$\mathrm{BAcc} \eqdef \TPR_{\mathrm{macro}}$$
+
+:::
+
+::: {#def-balanced-accuracy-estimate}
+
+#### Estimated balanced accuracy
+
+The **estimated balanced accuracy** is the estimate of a classifier's
+[balanced accuracy](#def-balanced-accuracy)
+from its confusion matrix,
+
+$$\Est{\mathrm{BAcc}} \eqdef \Est{\TPR}_{\mathrm{macro}}$$
+
+:::
+```
+
+## What it reads
+
+The check reads each displayed equation of a `#def-` div,
+and splits it at its defining sign, such as `\eqdef`,
+or at its first `=` when it has none.
+An estimate mark is `\est`, `\Est`, `\hat`, or `\widehat`,
+or a macro in the repository's `latex-macros/macros.qmd` that prints one,
+such as `\eATE`.
+So a caller checks out its submodules, or the check knows only the first four.
+
+- An estimate and its estimand are mixed
+  when the left side has no mark and the right side has one.
+- The estimand is not named
+  when the left side starts with a mark
+  and the text up to the end of the defining sentence
+  links no `#def-` id of what is estimated.
+  A link to a general term does not count:
+  an estimate, an estimator, an estimand, estimation, a statistic,
+  a model, a data set, or a sample.
+  Their own definitions are not asked for an estimand.
+
+A hat over an outcome or another variable, as in `\est{\Outvar}`,
+marks a prediction, not an estimate.
+The first rule also passes over:
+
+- a mark inside a probability, an expectation, or a variance,
+  since `\Var{\est{\param}}` is a population quantity;
+- a term that its title or its defining sentence describes
+  as computed from data,
+  with a word or phrase such as "statistic", "residual", "interval",
+  "fitted", "test set", "predicted value", or "sample mean";
+- a term whose title names a test, such as "Wald test".
+
+## Writer and reviewer instructions
+
+Writers:
+define the population quantity first, with no hat,
+then its estimate in a definition of its own that links the first.
+Check your branch before the first push.
+From a checkout of the site with this repository beside it, run:
+
+```bash
+ESTIMAND_DEFINITIONS_BASE_REF=origin/main python3 ../gha/check-estimand-definitions/check-estimand-definitions.py
+```
+
+Reviewers:
+the check cannot tell whether a linked definition is the right estimand,
+and a data word in the defining sentence hides a mix-up.
+Read those definitions by hand.
+A score that readers know under a bare symbol, such as the AIC,
+can be right as it stands and takes the exemption.
+
+## Exemptions
+
+A definition with `<!-- estimand-ok: <reason> -->` in it passes.
+The reason is required.
+Put the comment below the `####` title line,
+because Quarto reads that line as the title only when it comes first.
+Code fences and HTML comments are not read.
+
+## Scope
+
+A definition is checked when a pull request adds a line inside it,
+so an edit to an old definition reports its old fault.
+A definition that the pull request only moves is not reported.
+With no `base-ref`, or when the diff cannot be computed, the check skips.
+Set `whole-tree: true` to scan every tracked file in full on purpose.
+The check warns by default.
+
+## Inputs
+
+::: {#tbl-check-estimand-definitions-inputs}
+
+| Input | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `whole-tree` | boolean | `false` | Scan every tracked file the globs match, in full, instead of only the definitions a pull request adds or edits. |
+| `globs` | string | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive). |
+| `paths-ignore` | string | `''` | Comma/newline-separated glob patterns (relative paths) to skip. Supports `*`, `?`, and recursive `**`. |
+| `fail` | boolean | `false` | Fail when the check finds something (else warn). |
+| `python-version` | string | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+The inputs of `check-estimand-definitions.yml`.
+
+:::
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-estimand-definitions.yml in your repo.
+# Flags a definition that sets a population quantity equal to an estimate,
+# or that defines an estimate without a link to what it estimates.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check estimand definitions
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-estimand-definitions.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block instead of warn
+```
+
+See
+[`examples/check-estimand-definitions.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-estimand-definitions.yml)
+for the full caller stub.
