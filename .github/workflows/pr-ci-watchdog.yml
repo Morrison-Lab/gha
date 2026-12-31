@@ -19,10 +19,11 @@ name: PR CI watchdog (reusable)
 # workflows that run on every PR: a workflow with path filters has no run on
 # a head that touches none of its paths, and would be dispatched.
 #
-# Permissions: `actions: write` to dispatch, `issues: write` to comment,
-# `checks: read` to read the head's check suites, and `pull-requests: read`
-# and `contents: read` to read PRs and workflow files. The caller must grant
-# all five.
+# Permissions: `actions: write` to dispatch, `pull-requests: write` and
+# `issues: write` to comment (with only the second, GitHub refused a comment
+# in a psc run on 2026-12-31, gha#3302), `checks: read` to read the head's
+# check suites, and `contents: read` to read workflow files. The caller must
+# grant all five.
 
 on:
   workflow_call:
@@ -52,7 +53,7 @@ jobs:
       actions: write
       issues: write
       checks: read
-      pull-requests: read
+      pull-requests: write
       contents: read
     steps:
       - name: Install the watchdog script
