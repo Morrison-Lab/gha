@@ -476,3 +476,68 @@ def test_bold_term_after_a_leading_label_is_still_a_naming_cue():
     content = ["**Note**: the **variance** is:", "", "$$", "V = 1", "$$"]
     rules = [f.rule for f in scan_file_lines(Path("test.qmd"), content)]
     assert rules == ["naming-sentence-display-math"]
+
+
+# One line that each rule for running prose flags outside a recall div.
+RESTATEMENTS = {
+    "eqdef-outside-div": [r"[Noise](@sds:def-noise) is $\noise \eqdef \Outvar - \truemeanf{\predvar}$."],
+    "bold-prose-definition": ["**Noise** is the part of an outcome that its mean leaves out."],
+    "bold-colon-definition": ["Here **Noise**: the difference between an outcome and its mean."],
+    "naming-sentence-display-math": ["The difference called noise is:", "", "$$y - m$$"],
+}
+
+
+@pytest.mark.parametrize("rule", RESTATEMENTS)
+@pytest.mark.parametrize("fence", [
+    '::: {.recall title="Recall: noise"}', "::: recall", "::: {#noise .recall}", ":::{.recall}",
+    r'::: {.recall title="Recall: $\mathbb{R}$"}', r'::: {title="Recall: $\mathbb{R}$" .recall}',
+    r"::: {.recall title='$\mathbb{R}$'}", """::: {.recall title='5" pipe'}""",
+])
+def test_restatement_in_a_recall_div_passes(rule, fence):
+    body = RESTATEMENTS[rule]
+    assert [f.rule for f in scan_file_lines(Path("test.qmd"), body)] == [rule]
+    assert scan_file_lines(Path("test.qmd"), [fence, *body, ":::"]) == []
+
+
+def test_restatement_under_a_definitions_heading_passes():
+    body = ["This page writes **noise** with a Greek letter."]
+    heading = ["## Definitions", ""]
+    assert [f.rule for f in scan_file_lines(Path("test.qmd"), heading + body)] == [
+        "definitions-section-prose"]
+    assert scan_file_lines(Path("test.qmd"), [*heading, "::: {.recall}", *body, ":::"]) == []
+
+
+def test_recall_exemption_covers_a_nested_div_and_ends_with_the_recall_div():
+    content = [
+        ":::: {.recall}", "::: {.callout-note}", r"Here $m \eqdef 2$.", ":::", r"So $k \eqdef 3$.", "::::",
+        "", r"The rate $j \eqdef 4$ is fixed.",
+    ]
+    findings = scan_file_lines(Path("test.qmd"), content)
+    assert [(f.rule, f.line) for f in findings] == [("eqdef-outside-div", 8)]
+
+
+@pytest.mark.parametrize("fence", [
+    "::: {.recall-table}", "::: {.precision.recall}", "::: {#recall}", "::: recall-table", "::: {.callout-note}",
+])
+def test_only_the_recall_class_is_exempt(fence):
+    content = [fence, r"The rate $m \eqdef 2$ is fixed.", ":::"]
+    assert [f.rule for f in scan_file_lines(Path("test.qmd"), content)] == ["eqdef-outside-div"]
+
+
+def test_a_shorter_fence_closes_the_innermost_div():
+    content = [
+        ":::: {.recall}", r"Here $m \eqdef 2$.", ":::", "",
+        "::::: {#def-rate}", r"The **rate** is $r \eqdef 3$.", ":::", "",
+        r"The rate $j \eqdef 4$ is fixed.",
+    ]
+    findings = scan_file_lines(Path("test.qmd"), content)
+    assert [(f.rule, f.line) for f in findings] == [("eqdef-outside-div", 9)]
+
+
+@pytest.mark.parametrize("title", ['"{x}"', "'{x}'", "'5\" pipe'"])
+def test_a_child_with_an_odd_title_does_not_close_its_parent(title):
+    content = [
+        "::::: {#def-a}", f"::: {{.callout-note title={title}}}", "Text.", ":::",
+        r"The **rate** is $r \eqdef 3$.", ":::::",
+    ]
+    assert scan_file_lines(Path("test.qmd"), content) == []

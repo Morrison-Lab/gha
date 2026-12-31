@@ -8,9 +8,11 @@ description unless the file or the command shows an empty one.
 List the issues that the PR closes with `gh pr view <number> --json
 closingIssuesReferences`, and read each issue it closes or
 names as the request it answers (`gh issue view <n> --repo
-<owner>/<repo> --comments`). Under a `### Goal` heading near the
-top of your review, state the goal in one line and name where you
-read it. Then check the diff against each part of that goal, and
+<owner>/<repo> --json title,body,comments`). Never pass
+`--comments` there: outside a terminal it prints the comments
+alone, so an issue with none looks empty. Under a `### Goal`
+heading near the top of your review, state the goal in one line
+and name where you read it. Then check the diff against each part of that goal, and
 report as a blocking finding any part the diff leaves undone,
 does only partly, or undoes, such as a citation, link, or
 definition the request asked for that the diff deletes. A part
@@ -239,6 +241,18 @@ takes a picture of it when webshot2 is installed. Do not flag a
 file that carries `<!-- static-version: reason -->` with a reason
 that holds, such as a figure whose content is the interaction
 itself.
+(18) No aside comes between a subject and its verb (gha#3329;
+psw's "Do not interrupt a clause with an aside"). For each
+sentence that the diff adds or edits, in a definition or in other
+prose, report as a suggestion a phrase between commas or in
+parentheses that comments on the subject before its verb, as in
+"The estimated accuracy of a classifier, an estimate of its
+accuracy, is the fraction it classifies correctly". Suggest a
+sentence of its own for the aside. Do not flag another name
+("also called ..."), a symbol ("written $f$"), a condition
+("given data $x$"), or a short pointer such as "(Figure 2)". The
+`check-def-commentary` check warns about the plainest form in a
+`#def-` div, so do not repeat a warning it gave.
 
 **Watch for AI hallucinations.** This diff may be partly
 machine-authored, so scrutinize it for confident-but-fabricated

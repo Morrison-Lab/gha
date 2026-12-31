@@ -814,6 +814,8 @@ jobs:
         run: bash lint-changed-files/tests/test-lint-base.sh
       - name: Run install-lint-packages tests
         run: Rscript .github/workflows/scripts/tests/test-install-lint-packages.R
+      - name: Run install-with-pak tests
+        run: Rscript .github/workflows/scripts/tests/test-install-with-pak.R
   lint-changed-files:
     runs-on: ubuntu-latest
     timeout-minutes: 30

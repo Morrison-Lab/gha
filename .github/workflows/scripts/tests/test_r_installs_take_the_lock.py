@@ -21,7 +21,7 @@ ROOT = WORKFLOWS.parents[1]
 INSTALLS = re.compile(
     r"R CMD INSTALL|pak::(pak|\w*install\w*)\(|(remotes|devtools)::install\w*\(|install\.packages\("
     r"|renv::(restore|install|update)\("
-    r"|install-lint-packages\.R|install-spelling\.R|hold-knitr\.R")
+    r"|install-lint-packages\.R|install-spelling\.R|hold-knitr\.R|install-with-pak\.R")
 LOCK = "with-r-install-lock.sh"
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1")
 # preview/action.yml also skips setup-r on a runner with Quarto and no sudo. Such a runner is

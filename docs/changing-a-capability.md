@@ -12,6 +12,8 @@ or after someone has read every caller's files.**
 `v3` slides by itself, so the new failure reaches every caller soon after the merge.
 For example, `check-bibliography-dois` reports a repeated key as a warning
 until a caller sets `fail-on-repeated-keys` (gha#3253).
+A new warning still stops a caller whose annotation gate counts warnings,
+so read those callers' files too, and say so in the changelog (gha#3329).
 
 **Migrating a consumer's bespoke workflow to a reusable one here needs a
 feature-by-feature diff, not just a structural read.** A reusable capability

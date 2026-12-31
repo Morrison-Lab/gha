@@ -352,3 +352,125 @@ def test_run_check_skips_an_unresolvable_base(repo):
 
 def test_run_check_skips_an_empty_base(repo):
     assert dcm.run_check("", ["*.qmd"], [], False).skipped
+
+
+# Ezra questioned this sentence in lds#4431 (gha#3329).
+LDS_4431 = [
+    "The **estimated balanced accuracy** of a classifier on $N$ examples,",
+    "an estimate of its balanced accuracy,",
+    "is its macro-averaged recall on those examples.",
+]
+
+
+def aside_lines(*body, opener="{#def-x}"):
+    text = "\n".join([f"::: {opener}", *body, ":::"])
+    return [line for line, phrase in hits(text) if phrase == dcm.ASIDE]
+
+
+def test_regression_lds_4431_aside_is_flagged_where_it_starts():
+    assert aside_lines(*LDS_4431) == [3]
+    assert aside_lines(" ".join(LDS_4431)) == [2]
+
+
+@pytest.mark.parametrize("sentence", [
+    "The **m** of $x$, a name from physics, is a number.",
+    "The **m**, an average, is a number.",
+    "The **m**, the average of $x, y$, is a number.",
+    "The **ms**, which assume a model, are numbers.",
+    "A **m**, who reads the page, has a book.",
+    "The **ms**, whose use is rare, have names.",
+    "The **m** of [a, b](b.qmd#c), [an average](a.qmd#d) of two, is a number.",
+    "The **m** [@a, p. 3; @b], an average, is a number.",
+    "The **m** (say, of $x$), an average, is a number.",
+    "The **m**, also called the **mean**, an average of $x$, is a number.",
+    "In a sample, the **m**, an average, is a number.",
+    "The **m**, an average of at least 0.5, is a number.",
+    "The **m**, a value, e.g. an average, is a number.",
+    # a second name that nothing marks as one
+    "The **recall**, the true positive rate, is a fraction.",
+])
+def test_an_aside_before_the_verb_is_flagged(sentence):
+    assert aside_lines(sentence) == [2]
+
+
+@pytest.mark.parametrize("sentence", [
+    # another name or a symbol
+    "The **m**, also called the **mean**, is a number.",
+    "The **m**, the **mean**, is a number.",
+    "The **m**, which some authors call the mean, is a number.",
+    "The **m**, a value written $m$, is a number.",
+    # a condition, or a symbol alone
+    "The **m** of $x$, given data $d$, is a number.",
+    "The **m** of $x$, $m$, is a number.",
+    "The **m** $f(a, b)$ is a number.",
+    # the aside comes after the verb, or belongs to another subject
+    "The **m** is a number, a sum, and it is finite.",
+    "The **m** is a number whose root, a real number, has a sign.",
+    "A test is **weak** if the effect, the ratio of two means, is small.",
+    "The **m** is a number. The sum, a total, is another.",
+    "An **m** lies far from the rest, which, if kept, has a large effect.",
+    "An **m** helps the reader, who, in time, is grateful.",
+    # commas inside math, a link target, a citation, or parentheses
+    "The **m** $a, the b, is c$ is a number.",
+    "The **m** [@a, the b, is] is a number.",
+    "The **m** (x, the y, is z) is a number.",
+    # no bold term
+    "The mean, an average, is a number.",
+])
+def test_other_first_sentences_have_no_aside(sentence):
+    assert aside_lines(sentence) == []
+
+
+def test_only_the_paragraph_of_the_first_term_is_read():
+    term = "The **m** is a number."
+    assert aside_lines(term, "", "The **s**, a sum, is a number.") == []
+    assert aside_lines("#### The **m**, a mean, is", "", term) == []
+    assert aside_lines("The **m**,", "", "a mean, is a number.") == []
+    assert aside_lines("Let $x$ be a number.", "", "The **m**, a mean, is $x$.") == [4]
+
+
+def test_math_over_two_lines_keeps_the_line_count():
+    assert aside_lines("The **m** $a +", "b$ of $x$,", "an average,", "is a number.") == [4]
+
+
+def test_an_aside_does_not_cross_a_display():
+    assert aside_lines("The **m**,", "$$", "x", "$$", "a mean, is a number.") == []
+
+
+def test_an_aside_outside_a_definition_is_fine():
+    assert aside_lines(*LDS_4431, opener="{#rem-x}") == []
+
+
+@pytest.mark.parametrize("marked", [0, 1, 2])
+def test_the_allow_marker_on_any_line_of_the_clause_exempts_an_aside(marked):
+    lines = list(LDS_4431)
+    lines[marked] += " <!-- check-def-commentary: allow: a quotation -->"
+    assert aside_lines(*lines) == []
+
+
+def test_a_marker_outside_the_clause_does_not_exempt_an_aside():
+    marker = "It is finite. <!-- check-def-commentary: allow -->"
+    assert aside_lines(*LDS_4431, marker) == [3]
+
+
+def _main(repo, monkeypatch, capsys, text):
+    (repo / "a.qmd").write_text(text)
+    monkeypatch.setenv("DCM_BASE_REF", "HEAD")
+    monkeypatch.setenv("DCM_FAIL", "true")
+    return dcm.main(), capsys.readouterr().out
+
+
+def test_an_aside_warns_and_passes(repo, monkeypatch, capsys):
+    text = "\n".join(["::: {#def-x}", *LDS_4431, ":::", ""])
+    code, out = _main(repo, monkeypatch, capsys, text)
+    assert code == 0
+    assert "::warning file=a.qmd,line=3::An aside" in out
+    assert "::error" not in out
+
+
+def test_commentary_beside_an_aside_still_fails(repo, monkeypatch, capsys):
+    text = "\n".join(["::: {#def-x}", *LDS_4431, "It is not a sum.", ":::", ""])
+    code, out = _main(repo, monkeypatch, capsys, text)
+    assert code == 1
+    assert "::warning file=a.qmd,line=3::An aside" in out
+    assert "::error file=a.qmd,line=5::Commentary" in out

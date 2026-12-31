@@ -148,6 +148,9 @@ Never link its first word alone to the other concept
   A bold term in a passage that is not a definition div, and that matches no
   known term: it is introduced as technical and defined nowhere.
   Give it a `#def-` div and link to it.
+  A term in a recall div (`::: {.recall}`) is not reported:
+  the div restates a definition made elsewhere
+  ([gha#3339](https://github.com/Morrison-Lab/gha/issues/3339)).
   Bold function words ("not", "once") are ignored.
 - **`stale-allow`.**
   An opt-out pragma on a line the pull request adds, with no finding on that

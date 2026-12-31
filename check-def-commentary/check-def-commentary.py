@@ -27,6 +27,16 @@ or a proof belongs to that block, so it is not flagged, and neither is a
 ``shared/writing/visible-attributions.md`` puts at the end of an item is a
 credit, not commentary, so it passes too.
 
+Also flagged, always as a warning (Morrison-Lab/gha#3329): an aside between the
+first bold term of a definition and its verb, as in "The **estimated accuracy**
+of a classifier, an estimate of its accuracy, is ...". psw's "Do not interrupt a
+clause with an aside" asks for a sentence of its own. The aside starts with "a",
+"an", "the", "which", "who" or "whose", and the word after it is "is", "are",
+"has" or "have". A phrase that gives another name (it holds bold text, or a word
+such as "called") is not an aside; a bare "the true positive rate" is flagged,
+since only a reader can tell that it is a name. The finding sits on the line where the aside
+starts.
+
 What is not counted: lines inside code fences, display math (``$$``), HTML
 comments, or the sentences of a div nested inside the definition (a ``#def-``
 div's own lines are the only ones read); a line carrying
@@ -55,6 +65,7 @@ Configuration (environment variables, set by the composite action):
   DCM_GLOBS         Space-separated git pathspecs (default: '*.qmd').
   DCM_PATHS_IGNORE  Comma/newline-separated glob patterns to skip.
   DCM_FAIL          "false" => warning annotations only; default "true".
+                    An aside is a warning either way.
   DCM_WHOLE_TREE    "true" => scan every tracked matching file in full.
 """
 
@@ -118,6 +129,30 @@ CALLOUT_ADVICE = (
 )
 
 
+ASIDE = "aside"
+ASIDE_ADVICE = (
+    "give the aside a sentence of its own, mark a second name as one "
+    "(also called the **...**), or add "
+    "<!-- check-def-commentary: allow --> on one of the sentence's lines"
+)
+BOLD_RE = re.compile(r"\*\*(?=\S).+?(?<=\S)\*\*", re.S)
+# Text whose commas and stops do not belong to the sentence around it:
+# inline math, a citation, parentheses (which also hold a link's target), a
+# decimal, and "e.g." or "i.e.".
+INSET_RE = re.compile(
+    r"\$[^$]+\$|\[-?@[^\]]*\]|\([^()]*\)|\d\.\d|\b(?:e\.g|i\.e)\.")
+# From the end of the bold term to its verb. The text before the aside holds no
+# form of "be" or "have" and no "if", so the term is the subject of that verb.
+# In "which, if kept, has", the verb belongs to "which", so that is no aside.
+ASIDE_RE = re.compile(
+    r"(?:(?!\b(?:is|are|was|were|has|have|if|when)\b)[^.;:!?])*?"
+    r",\s+(?P<aside>\[?(?:an?|the|which|who|whose)\b(?!,)[^.;:!?]*?)"
+    r",\s+(?:is|are|has|have)\b")
+# A phrase that gives the term another name or its symbol.
+NAMING_RE = re.compile(
+    r"\*\*|\b(?:calls?|called|known|names?d|denoted?|writes?|written|abbreviated)\b")
+
+
 class Finding(NamedTuple):
     line: int
     phrase: str
@@ -129,13 +164,48 @@ class Div(NamedTuple):
     is_def: bool = False
     holder: str = ""
     holder_id: str = ""
+    start: int = 0  # the index of the line that opens a definition
 
 
-def open_div(attrs: str, parent: Div) -> Div:
+def blank_inset(match: "re.Match[str]") -> str:
+    """The same number of characters and lines, with nothing to read in them."""
+    return re.sub(r"[^\n]", "~", match.group(0))
+
+
+def term_paragraph(rows: List[Tuple[int, str]]) -> List[Tuple[int, str]]:
+    """The lines of the first paragraph that holds a bold term."""
+    paragraph: List[Tuple[int, str]] = []
+    for idx, text in [*rows, (-1, "")]:
+        is_text = bool(text.strip()) and not text.lstrip().startswith("#")
+        if is_text and (not paragraph or idx == paragraph[-1][0] + 1):
+            paragraph.append((idx, text))
+            continue
+        if BOLD_RE.search("\n".join(row for _, row in paragraph)):
+            return paragraph
+        paragraph = [(idx, text)] if is_text else []
+    return []
+
+
+def find_aside(rows: List[Tuple[int, str]], lines: List[str]) -> Optional[Finding]:
+    """The aside between a definition's first bold term and its verb."""
+    paragraph = term_paragraph(rows)
+    text = INSET_RE.sub(blank_inset, "\n".join(row for _, row in paragraph))
+    term = BOLD_RE.search(text)
+    match = ASIDE_RE.match(text, term.end()) if term else None
+    if not term or not match or NAMING_RE.search(match["aside"]):
+        return None
+    first, last, start = (paragraph[text.count("\n", 0, at)][0]
+                          for at in (term.start(), match.end(), match.start("aside")))
+    if any(ALLOW_MARKER in lines[idx] for idx in range(first, last + 1)):
+        return None
+    return Finding(start + 1, ASIDE)
+
+
+def open_div(attrs: str, parent: Div, start: int = 0) -> Div:
     """The div these attributes open, and the statement div it sits in."""
     match = HOLDER_RE.search(attrs)
     if match:
-        return Div(match.group(2) == "def", match.group(2), match.group(1))
+        return Div(match.group(2) == "def", match.group(2), match.group(1), start)
     if OWNER_RE.search(attrs):
         return Div()
     return Div(False, parent.holder, parent.holder_id)
@@ -153,6 +223,7 @@ def scan_definitions(lines: List[str]) -> List[Finding]:
     """Commentary sentences in ``#def-`` divs, and callouts nested in results."""
     findings: List[Finding] = []
     stack: List[Div] = []
+    own_rows: Dict[int, List[Tuple[int, str]]] = {}
     fence: Optional[Tuple[str, int]] = None
     in_math = in_comment = False
     for idx, original in enumerate(lines):
@@ -184,20 +255,28 @@ def scan_definitions(lines: List[str]) -> List[Finding]:
                 if callout and parent.holder and not allowed:
                     findings.append(Finding(idx + 1, callout.group(1),
                                             parent.holder, parent.holder_id))
-                stack.append(open_div(attrs, parent))
+                stack.append(open_div(attrs, parent, idx))
             elif stack:
                 stack.pop()
             continue
-        if not stack or not stack[-1].is_def or ALLOW_MARKER in original:
+        if not stack or not stack[-1].is_def:
             continue
         prose = mdmask.CODE_SPAN_RE.sub(" ", raw)
+        own_rows.setdefault(stack[-1].start, []).append((idx, prose))
+        if ALLOW_MARKER in original:
+            continue
         hit = COMMENTARY_RE.search(prose)
         if hit:
             findings.append(Finding(idx + 1, hit.group(1)))
-    return findings
+    asides = (find_aside(rows, lines) for rows in own_rows.values())
+    return sorted([*findings, *(found for found in asides if found)],
+                  key=lambda found: found.line)
 
 
 def format_message(phrase: str, holder: str = "") -> str:
+    if phrase == ASIDE:
+        return ("An aside between the defined term and its verb; the reader "
+                f"holds the clause open until it ends. Fix: {ASIDE_ADVICE}")
     if holder:
         return (f"A .{phrase} nested inside {HOLDER_NAMES[holder]} div; that "
                 f"div holds only its own content. Fix: {CALLOUT_ADVICE}")
@@ -313,16 +392,19 @@ def main() -> int:
 
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
     print(f"Examined {report.files} file(s) (scope: {scope}).")
-    severity = "error" if fail else "warning"
+    blocking = [found for _, found in report.findings if found.phrase != ASIDE]
     for rel, found in report.findings:
+        severity = "error" if fail and found.phrase != ASIDE else "warning"
         print(f"::{severity} file={diffscope.escape_property(rel)},line={found.line}::{format_message(found.phrase, found.holder)}")
     if not report.findings:
-        print("No definition div carries commentary, and no callout is nested in a "
+        print("No definition div carries commentary or an aside before its verb, "
+              "and no callout is nested in a "
               "definition, result or example div.")
         return 0
     print(f"\n{len(report.findings)} finding(s): commentary in a definition div, "
+          f"an aside before a definition's verb, "
           f"or a callout nested in a definition, result or example div.")
-    return 1 if fail else 0
+    return 1 if fail and blocking else 0
 
 
 if __name__ == "__main__":

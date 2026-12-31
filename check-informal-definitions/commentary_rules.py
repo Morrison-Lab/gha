@@ -20,9 +20,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import mdmask  # noqa: E402
 
-COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exm|rem)-(?!source-)")
-EXERCISE_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exr|sol)-(?!source-)")
-RESULT_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:thm|lem|cor|prp)-")
+COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:exm|rem)-(?!source-)")
+EXERCISE_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:exr|sol)-(?!source-)")
+RESULT_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:thm|lem|cor|prp)-")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*[^:\s]")
 DIV_CLOSE_RE = re.compile(r"^:{3,}\s*$")
 CODE_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
@@ -60,7 +60,9 @@ RULE_RE = re.compile(
 
 
 def _div_kind(line: str) -> str:
-    """"commentary", "exercise", "result", or "" for any other div."""
+    """"commentary", "exercise", "result", "recall", or "" for any other div."""
+    if mdmask.RECALL_DIV_RE.match(line):
+        return "recall"
     if COMMENTARY_DIV_RE.match(line):
         return "commentary"
     if EXERCISE_DIV_RE.match(line):
@@ -107,7 +109,7 @@ def _paragraphs(lines: Sequence[str]) -> List[Tuple[str, List[Tuple[int, str]]]]
             continue
         if OPT_OUT_RE.search(raw):
             opted_out.add(div)
-        if line and not line.startswith(("#", "|", "$$")):
+        if kind != "recall" and line and not line.startswith(("#", "|", "$$")):
             para.append((number, line))
     if para:
         found.append((div, kind, para))
