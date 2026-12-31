@@ -639,7 +639,7 @@ def second_names(div: Div) -> List[str]:
     # A "0" keeps the place of cases, whose first branch is no whole right side.
     equations = [part for math in displays(text)
                  for part in QQUAD_RE.split(CASES_RE.sub("0", math))]
-    inline = [math[1:-1] for math in INLINE_MATH_RE.findall(outside_displays(text))]
+    inline = [math[1:-1] for math in INLINE_MATH_RE.findall(text)]
     found: List[str] = []
     for at, equation in enumerate(equations):
         definer = DEFINER_RE.search(equation)

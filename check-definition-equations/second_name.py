@@ -15,15 +15,16 @@ import re
 from typing import NamedTuple, Optional
 
 ACCENTS = frozenset(
-    "acute bar bm boldsymbol breve check dot ddot est Est grave hat mat mathbb mathbf "
+    "acute bar bm boldsymbol breve check dot ddot est Est grave hat mat mathbf "
     "mathbfit mathcal mathfrak mathit mathsf mathscr matr tilde underline v vec vecf vc "
     "widehat widetilde".split())
 WORDS = frozenset(
     "mathrm mathtt operatorname text textbf textit textrm textsf texttt".split())
 # Macros that stand for a constant or a standard set, not for a named quantity.
+# ``\mathbb`` is in no list, so ``\mathbb{R}`` passes as a macro with an argument.
 CONSTANTS = frozenset(
-    "emptyset euler infty integers ints naturals nonnegints pi posints rationals reals "
-    "varnothing vone vzero".split())
+    "bbC bbN bbQ bbR bbZ emptyset euler infty integers ints Nat naturals nonnegints "
+    "pi posints rationals reals varnothing vone vzero".split())
 
 DECORATION_RE = re.compile(
     r"\\(?:tag|label|begin|end)\{[^}]*\}|\\(?:ba|ea|displaystyle)(?![A-Za-z])"
@@ -32,6 +33,7 @@ COMMAND_RE = re.compile(r"\\([A-Za-z]+)|[A-Za-z]")
 # ``^2`` or ``^\top`` computes something; ``^*``, ``^{(j)}`` and ``^{\text{adj}}`` label.
 LABEL_EXPONENT_RE = re.compile(r"\*|\\(?:ast|star|dagger|prime)|'+|\(\w+\)")
 WORD_GROUP_RE = re.compile(rf"\\(?:{'|'.join(sorted(WORDS))})\s*\{{[^{{}}]*\}}")
+TOKEN_RE = re.compile(rf"{WORD_GROUP_RE.pattern}|\\[A-Za-z]+|.")
 # Groups nested deeper than this hold no plain symbol.
 MAX_DEPTH = 20
 
@@ -115,9 +117,9 @@ def is_symbol(math: str, depth: int = 0) -> bool:
 
 
 def uses(math: str, symbol: str) -> bool:
-    """True when the formula holds the compact ``symbol``, not inside a macro's name."""
+    """True when the formula holds the compact ``symbol``, not inside a name or a word."""
     math = compact(math)
     in_name = re.search(r"\\[A-Za-z]+$", symbol)  # a letter after it would go on the name
     return any(math.startswith(symbol, token.start())
                and not (in_name and math[token.start() + len(symbol):][:1].isalpha())
-               for token in re.finditer(r"\\[A-Za-z]+|.", math))
+               for token in TOKEN_RE.finditer(math))

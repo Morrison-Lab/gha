@@ -449,6 +449,7 @@ def second(math: str, extra: str = ""):
     (r"a \eqdef \hat b^{*}", r"\hat b^{*}"),
     (r"a \eqdef \hat{\matr{B}}", r"\hat{\matr{B}}"),
     (r"a \eqdef \param^{\text{adj}}", r"\param^{\text{adj}}"),
+    (r"\text{precision} \eqdef p", "p"),         # the p in the word is not the symbol
     (r"a \eqdef \param^{(j)}", r"\param^{(j)}"),
     (r"\text{FDR} \eqdef \text{FDP}", r"\text{FDP}"),
     (r"\ba a &\eqdef b \tag{1} \ea", "b"),
@@ -479,6 +480,10 @@ def test_a_right_side_that_is_one_symbol_is_flagged(math, symbol):
     r"a \eqdef 0",
     r"a \eqdef \vec{0}",
     r"a \eqdef \emptyset",
+    r"S \eqdef \mathbb{R}",
+    r"S \eqdef \bbR",
+    r"a \eqdef w \begin{cases} b \\ c \end{cases}",
+    r"\text{FDR} + \text{FDP} \eqdef \text{FDP}",
     r"\text{start with } a = \frac{b}{c}",
     r"a \eqdef \text{the larger of } b \text{ and } c",
     r"a \eqdef \text{the first one}",
@@ -503,6 +508,7 @@ def test_a_symbol_that_the_definition_introduces_is_not_another_quantity():
     assert second(rem, r"where $r \in \set{0, 1}$ and $a = q n + r$.") is None
     assert second(rem, "where $r$ is known, and $n \\eqdef m$.") == "r"
     assert second(rem, "where $q n + rx = 1$.") is None
+    assert second(r"a \eqdef \hat{b}", r"where $\hat { b } = 1$.") is None
     for name in (r"\rho", r"\nvar", r"\param"):  # the r in a macro's name is not the symbol
         assert second(rem, f"where ${name} = 1$.") == "r"
     assert second(r"a \eqdef \mean", r"where $\meanmat = 1$.") == r"\mean"

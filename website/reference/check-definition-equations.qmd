@@ -186,8 +186,11 @@ as `$r \in \set{0, 1}$` does for `r`.
 
 The check misses a renamed function, such as `f(x) \eqdef g(x)`,
 because it cannot tell one from an operation, such as `\Var{X}`.
-It also misses an alignment with several rows.
-Reviewers: look for both by hand.
+It also misses `\defeq`, an alignment with several rows,
+and a right side that text or a second equation follows
+with no `\quad` before it,
+as in `a \eqdef b \text{ for all } x`.
+Reviewers: look for these by hand.
 The check reads only an equation with a defining operator, such as `\eqdef`,
 because a plain `=` does not say which side is defined.
 
