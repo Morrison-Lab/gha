@@ -966,6 +966,18 @@ jobs:
                 (
                   # A failed reading is only a missing line.
                   set +e
+                  # The runner reads a line that starts with "::" as a
+                  # workflow command, and "##[" anywhere in a line as one too,
+                  # so each line gets a prefix and "##[" is split. Links name the
+                  # account. The key goes before the cut, since GitHub would
+                  # not mask half of it.
+                  quote_cli() {
+                    local text
+                    text="$(tr -d '\000' | tr '\r' '\n')"
+                    printf '%s\n' "${text//"$OPENCODE_API_KEY"/(key)}" |
+                      sed -E -e 's#https?://[^ "]*#(link)#g' -e 's/##\[/# #[/g' |
+                      cut -c1-300 | sed "s/^/$1: /"
+                  }
                   while :; do
                     available="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)"
                     disk="$(df -Pm . | awk 'NR == 2 { print $4 }')"
@@ -974,10 +986,17 @@ jobs:
                     used="$(ps -o rss= --ppid "$run_pid" | awk '{ sum += $1 } END { print int(sum / 1024) }')"
                     if [[ "$used" -gt "$memory_limit" ]]; then
                       echo memory > stalled.flag
-                      # The file is lost if the attempt is retried. The prefix
-                      # keeps its text from being read as a workflow command.
+                      # Both files are lost if the attempt is retried. The CLI's
+                      # own log names each model request and tool call, which
+                      # stderr does not when the memory grows first (gha#3318).
+                      # INFO lines only: an ERROR line can quote the request,
+                      # and the request can hold "level=INFO" itself, so the
+                      # level is read from its place at the start. "-a" keeps
+                      # one odd byte from hiding every line.
                       echo "OpenCode is using $used MB, over the $memory_limit MB limit. Its last lines on stderr:"
-                      tail -n 20 review-error.log | tr '\r' '\n' | cut -c1-300 | sed 's/^/stderr: /'
+                      tail -n 20 review-error.log | quote_cli stderr
+                      echo "The last lines of its own log:"
+                      grep -ahE '^timestamp=[^ ]+ level=INFO ' "$log_dir"/*.log | tail -n 30 | quote_cli log
                       pkill -KILL -P "$run_pid"
                       break
                     fi

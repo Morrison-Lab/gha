@@ -42,3 +42,18 @@
   `build-reviewer-args` composite ([notes](../../.github/actions/build-reviewer-args/NOTES.md)) for its reviewer-list
   split/trim logic; `slide-major-tag.yml` runs on dispatch, after a
   selftest workflow finishes on `main`, and on a schedule, only in this repo.
+
+## Printing text from outside in a job log
+
+A file name, a tool's output, or a model's text can hold a workflow command, and the runner obeys it wherever it is printed.
+
+- A line that starts with `::` is a command, so put a prefix on each line.
+- `##[name]` is a command anywhere in a line, so a prefix is not enough: print it as `# #[name]`.
+- A carriage return can start a new line, so turn it into a newline before the prefix goes on.
+- Replace a secret before you cut a line short, because GitHub masks only the whole secret.
+- Of a tool's own log, print only the kinds of line you need.
+  An error line can quote the request, and with it the diff.
+  Read the level from its place at the start of the line, since the quoted text can hold any level.
+- Search such a log with `grep -a`, because one NUL or invalid byte otherwise makes `grep` print no line at all.
+
+The memory stop in `opencode-code-review.yml` does all of these (gha#3318).
