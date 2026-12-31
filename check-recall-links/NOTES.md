@@ -11,4 +11,6 @@
   It may sit inside the div or on the line before the opening fence.
   Its reference page holds the writer and reviewer instructions.
   It takes its git helpers from `check-common/diffscope.py` and its masking from `check-common/mdmask.py`, so keep `check-common` beside it.
+  `mdmask.RECALL_DIV_RE` decides which divs are recall divs, here and in `check-term-links` and `check-informal-definitions` (gha#3342).
+  Change that pattern, not one check, so the three keep agreeing.
   Its env vars use the `CRL_` prefix.

@@ -63,6 +63,16 @@ def test_passes(text):
     assert not lines_flagged(text)
 
 
+@pytest.mark.parametrize("opening", [
+    "::: {.recall}", "::: recall", "  :::: {#rcl-x .wide .recall}",
+    "::: {.recalled}", "::: {.recall-note}", "::: recall-note", "::: {.wide}",
+])
+def test_agrees_with_the_shared_recall_pattern(opening):
+    """check-term-links and check-informal-definitions use the same pattern (gha#3342)."""
+    shared = crl.mdmask.RECALL_DIV_RE.match(opening.strip()) is not None
+    assert bool(lines_flagged(f"{opening}\nNo link.\n:::")) == shared
+
+
 def test_unclosed_recall_div_is_flagged():
     found, _ = crl.scan_file(["::: {.recall}", "Text."])
     assert [(f.line, f.unclosed) for f, _, _ in found] == [(1, True)]
