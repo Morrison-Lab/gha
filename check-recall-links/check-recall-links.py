@@ -64,9 +64,10 @@ ALLOW_RE = re.compile(r"<!--\s*check-recall-links:\s*allow:\s*\S.*?-->")
 
 # A div fence: a colon run, then an attribute block, a bare class word, or
 # nothing (a closing fence). The attributes run to the line's last brace: a
-# title may hold braces and quotes.
-DIV_RE = re.compile(r"^\s*(:{3,})\s*(\{.*\}|[A-Za-z][\w-]*)?\s*$")
-RECALL_CLASS_RE = re.compile(r"(?:^|\s)\.recall(?![\w-])")
+# title may hold braces and quotes. Pandoc also allows colons after the
+# attributes, as in ``::: {.recall} :::``, but needs a space after a bare word.
+DIV_RE = re.compile(
+    r"^\s*(:{3,})\s*(?:(\{.*\}|[A-Za-z][\w-]*(?![\w:-]))(?:\s*:+)?)?\s*$")
 
 # ``@def-x`` or ``@site:def-x``, not part of an email address.
 CROSSREF_RE = re.compile(r"(?<![\w.])@(?:[A-Za-z][\w-]*:)?def-[\w-]")
@@ -77,14 +78,6 @@ LINK_RE = re.compile(r"\]\([^)\s]*(?:#|@(?:[A-Za-z][\w-]*:)?)def-[\w-]")
 class Finding(NamedTuple):
     line: int
     unclosed: bool
-
-
-def _is_recall(attrs: Optional[str]) -> bool:
-    if not attrs:
-        return False
-    if attrs.startswith("{"):
-        return bool(RECALL_CLASS_RE.search(attrs[1:-1]))
-    return attrs == "recall"
 
 
 def _links_definition(text: str) -> bool:
@@ -117,7 +110,8 @@ def scan_file(lines: List[str]) -> Tuple[List[Tuple[Finding, int, int]], int]:
         div = None if was_in_comment else DIV_RE.match(masked)
         if div and div.group(2):
             allowed = number > 1 and bool(ALLOW_RE.search(lines[number - 2]))
-            stack.append([number, _is_recall(div.group(2)), False, allowed])
+            is_recall = mdmask.RECALL_DIV_RE.match(masked.strip()) is not None
+            stack.append([number, is_recall, False, allowed])
             continue
         if div:
             if stack:
