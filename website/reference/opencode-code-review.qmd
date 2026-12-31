@@ -230,9 +230,12 @@ A finished run is refused as failed in these cases
   (see below);
 - it reads as clean, but names none of the changed files.
 
-The model writes its review data twice, in a hidden comment and in a visible `json` block right after it.
-When the hidden copy is unreadable and the two differ only in commas and spacing,
-the workflow replaces the hidden copy with the visible one before it judges the review
+The model writes its review data twice,
+in a hidden comment and in a visible `json` block right after it.
+When the hidden copy is unreadable
+and the two differ only in commas and spacing,
+the workflow replaces the hidden copy with the visible one
+before it judges the review
 ([gha#3349](https://github.com/Morrison-Lab/gha/issues/3349)).
 It does so only when every verdict in the text is `APPROVE`, `COMMENT`, or `CLEAN`
 and every review-data block says `CLEAN`
