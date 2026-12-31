@@ -715,6 +715,13 @@ img=${1:-}; scratch=$PWD
 # A transferred image arrives as a bare file name in the scratch directory.
 [ -z "$img" ] || [[ "$img" == /* ]] || img="$scratch/$img"
 mkdir -p "$scratch/work/.home" "$scratch/.tmp"
+# Name the machine, its processor and its load, so that slow machines can be
+# told apart in the log (gha#3263). HTCondor writes the machine's attributes to
+# the file $_CONDOR_MACHINE_AD; its name there is what exclude-nodes takes.
+machine=$(sed -n 's/^Machine = "\(.*\)"$/\1/p' "${_CONDOR_MACHINE_AD:-/dev/null}" 2>/dev/null)
+cpu=$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo 2>/dev/null | head -n 1)
+load=$(cut -d ' ' -f 1 /proc/loadavg 2>/dev/null)
+echo "condor-batch: the job runs on ${machine:-$(hostname)} (${cpu:-unknown processor}, load ${load:-unknown} on $(nproc --all) CPUs)" >&2
 # A failed extraction (a full scratch disk, a truncated transfer) leaves a
 # partial tree; exit 74 so the runner reruns the steps itself (lds#3285).
 # A returned path still needs output.tar.gz, or the transfer holds the job

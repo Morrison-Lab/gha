@@ -20,6 +20,10 @@
   HTCondor [joins its default clauses to that line](https://htcondor.readthedocs.io/en/v8_8/man-pages/condor_submit.html) with "and",
   so the job still gets a machine with enough disk and memory.
   The reusable workflows read the names from the variable `CI_CLUSTER_EXCLUDE_NODES`.
+- Each job prints one line with the machine it runs on, the machine's processor, and its load when the job started (gha#3263).
+  Compare those lines before changing the order in which the heads are tried, or before adding a machine to `exclude-nodes`.
+  The name comes from the file `$_CONDOR_MACHINE_AD`, which HTCondor writes for each job, so it is the name that `exclude-nodes` takes.
+  Without that file, the line gives the output of `hostname`, which can be a short name.
 - `github-token` gives the steps a GitHub token as `GITHUB_PAT` (gha#2306).
   Every cluster node reaches GitHub from one public address,
   so without a token all the lab's jobs share GitHub's limit of 60 anonymous requests an hour,
