@@ -138,6 +138,10 @@ def test_a_bad_configuration_stops_the_check(repo, settings, message):
     assert code == 2 and message in out
 
 
+def test_a_missing_configuration_stops_a_run_with_no_base(repo):
+    assert run(repo, BASE_REF="", CONFIG="missing.toml")[0] == 2
+
+
 def test_missing_ruff_stops_the_check(repo):
     # -I -S hides the installed packages, and an empty PATH the ruff command.
     write(repo, BAD)
@@ -157,4 +161,5 @@ def test_declared_defaults_agree():
         for text in (action, workflow):
             block = re.search(rf"^ +{name}:\n(?:.*\n)*? +default: (.*)$", text, re.M)
             assert block and block.group(1).strip("'") == value.strip("'"), name
-    assert 'DEFAULT_GLOBS = "*.qmd"' in script and 'DEFAULT_CONFIG = "ruff.toml"' in script
+    shared = (ROOT / "check-common/rufflint.py").read_text(encoding="utf-8")
+    assert 'DEFAULT_GLOBS = "*.qmd"' in script and 'DEFAULT_CONFIG = "ruff.toml"' in shared

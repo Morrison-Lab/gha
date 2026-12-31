@@ -202,7 +202,7 @@ class DeletedTexts(set):
     A line that gained indentation is new, because indenting can bring in a
     fault, such as one list nested in another.  A check of nesting or section
     structure, which losing the indent can break too, asks ``at_same_indent``
-    instead of ``in``.  The set's own contents stay the
+    instead of ``in``, and a check of code asks ``exactly``.  The set's own contents stay the
     deleted texts as written; the link-free forms and their indents are kept
     beside them and consulted only by ``in`` and ``at_same_indent``.
     """
@@ -244,6 +244,13 @@ class DeletedTexts(set):
     def at_same_indent(self, text: str) -> bool:
         """Whether a deleted line had this text, up to its links, at this indent."""
         return strip_links(text) in self._link_free
+
+    def exactly(self, text: str) -> bool:
+        """Whether a deleted line had this very text.
+
+        For code, where ``table["key"](x)`` is a call, not an inline link.
+        """
+        return super().__contains__(text)
 
 
 def parse_diff(diff: str) -> Tuple[Dict[str, Dict[int, str]], Set[str]]:

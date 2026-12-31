@@ -36,29 +36,20 @@ Configuration (environment variables, set by the composite action):
   CPQ_BASE_REF, CPQ_WHOLE_TREE, CPQ_GLOBS, CPQ_PATHS_IGNORE, CPQ_CONFIG, CPQ_FAIL.
 """
 
-import importlib.util
-import json
 import os
 import re
-import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import List, NamedTuple, Tuple
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "check-common"))
 import diffscope  # noqa: E402
+import rufflint  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
-DEFAULT_CONFIG = "ruff.toml"
-CHUNK_IGNORES = "D1,E402,I001,B018,E703,F821,F401"
 OPEN_FENCE = re.compile(r"^(\s*)(`{3,})\{python[ ,}]")
-
-
-class CannotRun(Exception):
-    """Ruff is missing or stopped before it linted."""
 
 
 class Finding(NamedTuple):
@@ -91,16 +82,7 @@ def extract_chunks(lines: List[str]) -> Tuple[List[str], List[int]]:
     return source, line_map
 
 
-def ruff_command() -> List[str]:
-    """How to start Ruff: this Python's own copy, or the one on PATH."""
-    if importlib.util.find_spec("ruff"):
-        return [sys.executable, "-m", "ruff"]
-    if shutil.which("ruff"):
-        return ["ruff"]
-    raise CannotRun("Ruff is not installed (python3 -m pip install ruff)")
-
-
-def lint(lines: List[str], config: Path, ruff: List[str]) -> List[Finding]:
+def lint(lines: List[str], config: Path) -> List[Finding]:
     """The findings in the Python chunks of one file."""
     source, line_map = extract_chunks(lines)
     if not any(line.strip() for line in source):
@@ -108,38 +90,14 @@ def lint(lines: List[str], config: Path, ruff: List[str]) -> List[Finding]:
     with tempfile.TemporaryDirectory() as scratch:
         target = Path(scratch) / "chunks.py"
         target.write_text("\n".join(source) + "\n", encoding="utf-8")
-        done = subprocess.run(
-            [*ruff, "check", "--config", str(config), "--ignore", CHUNK_IGNORES,
-             "--output-format", "json", "--no-cache", str(target)],
-            capture_output=True, text=True, encoding="utf-8", check=False)
-    if done.returncode not in (0, 1):
-        raise CannotRun(f"Ruff failed: {done.stderr.strip()}")
+        findings = rufflint.run_ruff([str(target)], config, "--ignore", rufflint.PAGE_IGNORES)
     out = []
-    for found in json.loads(done.stdout or "[]"):
+    for found in findings:
         row = min(found["location"]["row"], len(source)) - 1
         if found["code"] == "E501" and source[row].lstrip().startswith("#|"):
             continue
         out.append(Finding(line_map[row], f"{found['code']}: {found['message']}"))
     return out
-
-
-def wanted_lines(base_ref: str, whole_tree: bool, globs: List[str]
-                 ) -> Optional[Dict[str, Optional[Set[int]]]]:
-    """Each file to lint, with its added lines (None for all); None when nothing can be compared."""
-    if whole_tree:
-        return {path: None for path in diffscope.git_paths(["ls-files", "--", *globs]) or []}
-    base = diffscope.run_git(["merge-base", base_ref, "HEAD"]) if base_ref else None
-    if not base:
-        return None
-    diff = diffscope.run_git(["diff", "-U0", "--no-color", "--no-ext-diff",
-                              base.strip(), "--", *globs])
-    if diff is None:
-        return None
-    # The indent is part of Python's syntax, so a line that lost it is judged,
-    # a whole chunk that leaves a list item included (gha#3175).
-    added, deleted = diffscope.parse_diff(diff)
-    return {path: {n for n, text in numbered.items() if text.strip() and not deleted.at_same_indent(text)}
-            for path, numbered in added.items()}
 
 
 def main() -> int:
@@ -148,14 +106,12 @@ def main() -> int:
     globs = os.environ.get("CPQ_GLOBS", "").split() or DEFAULT_GLOBS.split()
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("CPQ_PATHS_IGNORE", "")))
-    named = os.environ.get("CPQ_CONFIG", "").strip() or DEFAULT_CONFIG
-    config = Path(named)
-    if not config.is_file():
-        if named != DEFAULT_CONFIG:
-            print(f"::error::Ruff configuration '{named}' not found.")
-            return 2
-        config = HERE / DEFAULT_CONFIG
-    wanted = wanted_lines(os.environ.get("CPQ_BASE_REF", "").strip(), whole_tree, globs)
+    try:
+        config = rufflint.find_config(os.environ.get("CPQ_CONFIG", ""))
+    except rufflint.CannotRun as problem:
+        print(f"::error::The Python chunk check could not run. {problem}")
+        return 2
+    wanted = rufflint.wanted_lines(os.environ.get("CPQ_BASE_REF", "").strip(), whole_tree, globs)
     if wanted is None:
         print("Skipping the Python chunk check for this run (no base to compare with; "
               "not falling back to a whole-tree scan).")
@@ -170,12 +126,12 @@ def main() -> int:
             if not lines or keep == set() or not any(map(OPEN_FENCE.match, lines)):
                 continue
             examined += 1
-            for finding in lint(lines, config, ruff_command()):
+            for finding in lint(lines, config):
                 if keep is None or finding.line in keep:
                     count += 1
                     print(f"::{severity} file={diffscope.escape_property(path)},"
                           f"line={finding.line}::{finding.message}")
-    except CannotRun as problem:
+    except rufflint.CannotRun as problem:
         print(f"::error::The Python chunk check could not run. {problem}")
         return 2
     scope = "whole tree" if whole_tree else "lines added since the merge base"

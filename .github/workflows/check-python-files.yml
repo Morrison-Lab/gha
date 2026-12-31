@@ -1,0 +1,78 @@
+name: Check Python files (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      whole-tree:
+        description: >-
+          Scan every tracked file the globs match, in full, instead of only the
+          lines a pull request adds. Use it to measure a corpus.
+        type: boolean
+        default: false
+      globs:
+        description: >-
+          Space-separated git pathspecs of tracked files to check (recursive).
+        type: string
+        default: '*.py'
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) to skip.
+          Supports `*`, `?`, and recursive `**`.
+        type: string
+        default: ''
+      config:
+        description: >-
+          Path to the Ruff configuration file. Without a `ruff.toml` in the
+          repository, the default uses the lab's. Any other path must exist.
+        type: string
+        default: 'ruff.toml'
+      page-scripts:
+        description: >-
+          Comma/newline-separated glob patterns of scripts that a page runs. They
+          share names with the page, so they get the shorter list of rules that
+          `check-python-qmd-chunks` applies to chunks. Empty means none.
+        type: string
+        default: 'chapters/**'
+      fail:
+        description: >-
+          Fail when the check finds something (else warn).
+        type: boolean
+        default: true
+
+jobs:
+  check-python-files:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Full history so PR runs can diff added lines against the base.
+          fetch-depth: 0
+
+      - name: Check Python files
+        uses: Morrison-Lab/gha/check-python-files@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          whole-tree: ${{ inputs.whole-tree }}
+          globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          config: ${{ inputs.config }}
+          page-scripts: ${{ inputs.page-scripts }}
+          fail: ${{ inputs.fail }}
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
+          # it was built on (gha#1007). On a push there is no base, so it skips.
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

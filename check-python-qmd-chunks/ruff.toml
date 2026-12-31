@@ -23,7 +23,7 @@ convention = "google"
 
 [lint.per-file-ignores]
 # Tests do not need docstrings.
-"tests/**" = ["D"]
+"**/tests/**" = ["D"]
 "test_*.py" = ["D"]
 
 [format]

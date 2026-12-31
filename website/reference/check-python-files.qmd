@@ -1,0 +1,135 @@
+---
+title: "check-python-files.yml"
+---
+
+Lints the lines a pull request adds to Python files,
+with [Ruff](https://docs.astral.sh/ruff/).
+The rules are
+[the lab's Python style](https://morrison-lab.github.io/psc/chapters/python-style.html),
+an amendment of Google's guide.
+The check uses the repository's own `ruff.toml` when there is one,
+and otherwise a copy of `python/ruff.toml` from `Morrison-Lab/psc`.
+A repository that calls [`content-checks.yml`](content-checks.qmd)
+runs this check with no caller of its own.
+[`check-python-qmd-chunks.yml`](check-python-qmd-chunks.qmd)
+does the same for the Python chunks of a page.
+
+Flagged:
+
+```python
+if outcome == None:
+    outcome = 0
+```
+
+Preferred:
+
+```python
+if outcome is None:
+    outcome = 0
+```
+
+## Writer and reviewer instructions
+
+Writers:
+run Ruff on the files you change before the first push.
+From a checkout of the site with this repository beside it, run:
+
+```bash
+python3 -m pip install ruff
+PYTHON_FILES_BASE_REF=origin/main python3 ../gha/check-python-files/check-python-files.py
+```
+
+Reviewers:
+the check cannot tell whether a name says what it holds,
+or whether a docstring is true, so read for those yourself.
+It also misses a fault that a change causes on a line it did not add,
+such as an old import that nothing uses any more.
+
+## Exemptions
+
+The check passes over:
+
+- a line with a `# noqa` comment that names the rule and gives the reason,
+  such as `# noqa: E711 -- compares an array`;
+- a file that a sync workflow copied in,
+  while it still matches the hash in the sync's manifest,
+  because it is changed in the repository that owns it;
+- a file that the repository's own `ruff.toml` excludes.
+
+A script that a page runs, under `chapters/` by default,
+gets the shorter list of rules that `check-python-qmd-chunks` uses,
+because it shares names with the page and shows values there.
+The `page-scripts` input names other folders.
+
+## Scope
+
+Only findings on lines a pull request adds are reported,
+so the lines of an older script that a change leaves alone never block.
+A change to an old `def` or `class` line, or to the first line of a file,
+does bring up a docstring that is missing there.
+Ruff reports unsorted imports at the first import,
+so that finding is reported when the pull request added any import of the block.
+An added line whose exact text, indent included,
+was also deleted in the same diff counts as moved rather than new.
+With no `base-ref`, or when the diff cannot be computed, the check skips.
+Set `whole-tree: true` to lint every tracked file in full on purpose.
+The check does not run the formatter.
+
+## Inputs
+
+::: {#tbl-check-python-files-inputs}
+
+| Input | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `whole-tree` | boolean | `false` | Scan every tracked file the globs match, in full, instead of only the lines a pull request adds. |
+| `globs` | string | `'*.py'` | Space-separated git pathspecs of tracked files to check (recursive). |
+| `paths-ignore` | string | `''` | Comma/newline-separated glob patterns (relative paths) to skip. Supports `*`, `?`, and recursive `**`. |
+| `config` | string | `'ruff.toml'` | Path to the Ruff configuration file. Without a `ruff.toml` in the repository, the default uses the lab's. Any other path must exist. |
+| `page-scripts` | string | `'chapters/**'` | Comma/newline-separated glob patterns of scripts that a page runs, which get the shorter list of rules. Empty means none. |
+| `fail` | boolean | `true` | Fail when the check finds something (else warn). |
+| `python-version` | string | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+The inputs of `check-python-files.yml`.
+
+:::
+
+## Permissions
+
+Only `contents: read`, granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-python-files.yml in your repo.
+# Lints the Python file lines a pull request adds, with the lab's Ruff
+# configuration or the repository's own ruff.toml.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check Python files
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-python-files.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # config: ruff.toml              # path to the Ruff configuration
+      # globs: '*.py'                  # pathspecs to check (recursive)
+      # page-scripts: 'chapters/**'    # scripts that a page runs
+      # paths-ignore: 'vendor/**'      # skip files kept elsewhere
+      # fail: false                    # warn instead of block
+```
+
+See
+[`examples/check-python-files.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-python-files.yml)
+for the full caller stub.
