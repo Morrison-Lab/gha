@@ -5888,6 +5888,24 @@ jobs:
           cd _ci-student-qmd/unrenderable
           python3 "$GITHUB_WORKSPACE/student-qmd/check_student_qmd.py" 'hw/*.qmd' --output-dir _student
 
+      # The label does not exist, so the writer fails if the input does not
+      # reach it, and the check fails if the input does not reach it (gha#3276).
+      - name: A link to another lab site must be kept when resolving is off
+        uses: ./student-qmd
+        with:
+          working-directory: _ci-student-qmd/sitelink
+          sources: hw/*.qmd
+          output-dir: _student
+          resolve-site-links: 'false'
+          render: 'false'
+          install-quarto: 'false'
+
+      - name: Assert the kept link is as written
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qF '[a label](@mcs:def-no-such-label-selftest)' _ci-student-qmd/sitelink/_student/hw1.qmd
+
       - name: Run the student-qmd unit tests, including the mlg#22 negative controls
         shell: bash
         env:
