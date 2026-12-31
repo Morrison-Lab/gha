@@ -188,8 +188,18 @@ def test_a_failed_batch_names_its_failing_question(checkout: Path) -> None:
                          f"render {FRAGMENTS[1]} --to html", f"render {FRAGMENTS[2]} --to html"]
 
 
+def test_a_batch_that_runs_out_of_time_passes_when_each_question_passes_alone(checkout: Path) -> None:
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\nif [ "$#" -gt 4 ]; then sleep 300 & wait; fi\n')
+    line = steps(checkout, SC_FRAGMENT_MINUTES="1", SC_PARALLEL="1")[2]
+    env = {"PATH": f"{checkout / 'bin'}:{os.environ['PATH']}", "LC_ALL": "C"}
+    result = subprocess.run(["bash", "-c", line.replace("1m quarto", "1s quarto")], cwd=checkout, env=env,
+                            capture_output=True, text=True, check=False, timeout=60)
+    assert "A batch of 2 questions failed or ran out of time (exit 124)" in result.stdout
+    assert result.returncode == 0 and "::error::" not in result.stdout
+
+
 def test_a_batch_that_hangs_names_its_question_within_two_limits(checkout: Path) -> None:
-    # The batch has the limit of one question, so a stuck one is named after two limits, whatever the batch size.
+    # The batch has the limit of one question, so a stuck one is named after about two limits.
     (checkout / "bin" / "quarto").write_text('#!/bin/sh\ncase "$*" in *_exr-c*) sleep 300 & wait;; esac\n')
     line = steps(checkout, SC_FRAGMENT_MINUTES="1", SC_PARALLEL="1")[2]
     assert line.count("timeout -k 30 1m quarto render") == 2  # one question, and a batch
