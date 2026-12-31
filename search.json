@@ -8315,7 +8315,7 @@
     "href": "index.html",
     "title": "Morrison-Lab/gha",
     "section": "",
-    "text": "This site documents Morrison-Lab/gha, a set of reusable GitHub Actions shared across the d-morrison, UCD-SERG, ucdavis, UCLA-PHP, and UCD-IDDRC owners. It is modeled on r-lib/actions and easystats/workflows: a repo calls a shared workflow with a tiny stub instead of carrying its own copy.\nThe repo is public so it can be referenced from repositories across those owners.",
+    "text": "This site documents Morrison-Lab/gha, a set of reusable GitHub Actions for the R-package and Quarto repositories of the Morrison Lab and its collaborators, such as UCD-SERG. It is modeled on r-lib/actions and easystats/workflows: a repo calls a shared workflow with a tiny stub instead of carrying its own copy.\nThe repo is public, so a repository of any owner can call it.",
     "crumbs": [
       "Overview",
       "Morrison-Lab/gha"
