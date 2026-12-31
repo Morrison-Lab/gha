@@ -164,10 +164,12 @@ whose defining equation has only another symbol on its right side
 This equation makes the new term a second name for the other quantity.
 
 Writers: write out the quantity's own expression on the right side.
-For an estimator, that expression is what its strategy says,
-such as plug-in or maximum likelihood, not its closed form.
+For an estimator that comes from a strategy,
+such as plug-in or maximum likelihood,
+that expression is what the strategy says, not its closed form.
 [psw's section on introducing an estimator](https://morrison-lab.github.io/psw/chapters/statistical-terms.html#introduce-an-estimator)
-says why, and where the closed form goes.
+says why, where the closed form goes,
+and which two kinds of estimator to define by a formula instead.
 State that it equals the other quantity as a result after the definition.
 If the two terms are synonyms, give both names in one definition.
 For shorthand notation,
@@ -176,7 +178,8 @@ The comment needs a reason.
 Reviewers: read the reason,
 and check that the definition of a new estimator
 names the strategy that the estimator comes from,
-such as maximum likelihood or the method of moments.
+such as maximum likelihood or the method of moments,
+unless psw's section says to define this estimator by a formula.
 The check cannot tell.
 
 One symbol is a letter, a macro, or a word,
