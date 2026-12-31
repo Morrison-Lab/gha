@@ -29,6 +29,7 @@ Exit codes: 0 every filter is complete, 1 a finding, 2 nothing to read.
 from __future__ import annotations
 
 import argparse
+import ast
 import pathlib
 import posixpath
 import re
@@ -49,7 +50,6 @@ TOKEN = re.compile(r"[\w./-]*/[\w./-]+")
 JOIN = re.compile(r"""["']\s*/\s*["']""")
 # `workflows / "preview.yml"`, where a variable holds the folder `.github/workflows`.
 WORKFLOW_NAME = re.compile(r"""\w\s*/\s*["']([\w-]+\.yml)["']""")
-IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+(\w+)", re.M)
 COMMENT_LINE = re.compile(r"^\s*#.*$", re.M)
 # `$here/a.sh`, `${here}/a.sh` and `${{ github.action_path }}/a.sh` all name a.sh beside the file.
 VARIABLE = re.compile(r"\$(?:\{\{[^}]*\}\}|\{\w+\}|\w+)")
@@ -85,8 +85,15 @@ def named_files(text: str, folder: str, files: set[str], from_job: bool = False)
 
 def imported_files(text: str, files: set[str]) -> set[str]:
     """Return the tracked modules that a Python script imports, wherever they are."""
-    modules = {f"{name}.py" for name in IMPORT.findall(text)}
-    return {name for name in files if posixpath.basename(name) in modules}
+    modules = set()
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            # `from per_file import render_page` can name a module on either side.
+            modules.update([node.module or "", *(f"{node.module or ''}.{alias.name}" for alias in node.names)])
+    ends = tuple("/" + module.strip(".").replace(".", "/") + ".py" for module in modules)
+    return {name for name in files if f"/{name}".endswith(ends)}
 
 
 def action_files(uses: str, files: set[str]) -> set[str]:

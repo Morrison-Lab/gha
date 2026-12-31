@@ -13,6 +13,8 @@ import audit_selftest_paths as audit  # noqa: E402
 REPO = pathlib.Path(__file__).resolve().parents[4]
 OWN = ".github/workflows/_selftest-demo.yml"
 PUSH = "  push:\n    branches: [main]\n"
+WORKFLOWS = sorted((REPO / ".github" / "workflows").glob("_selftest*.yml"))
+FILTERED = [path.name for path in WORKFLOWS if audit.is_filtered(audit.load_workflow(path))]
 
 
 @pytest.fixture(autouse=True)
@@ -104,7 +106,9 @@ def test_a_workflow_named_after_a_variable_is_read(repo, capsys):
     assert "does not cover .github/workflows/demo.yml," in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("line", ["import shared", "    from shared import x"])
+@pytest.mark.parametrize("line", [
+    "import shared", "import os, shared", "from shared import x", "from lib.shared import x", "from lib import shared",
+    "from . import shared", "def f():\n    import shared"])
 def test_a_module_that_a_script_imports_is_read(repo, capsys, line):
     files = {"t/run.py": f"{line}\n", "lib/shared.py": "x = 1\n"}
     assert repo(files, "run: python3 t/run.py", ["t/**", OWN]) == 1
@@ -164,7 +168,7 @@ def test_no_filtered_selftest_is_an_error(tmp_path, capsys):
     assert "no selftest with a paths filter found" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["_selftest-site-renders.yml", "_selftest-r-packages.yml"])
+@pytest.mark.parametrize("name", FILTERED)
 def test_every_pattern_in_a_real_filter_is_needed(name):
     """Removing any one pattern leaves a file uncovered, so no pattern is spare and the walk reaches each."""
     path = REPO / ".github" / "workflows" / name
