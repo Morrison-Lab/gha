@@ -1,0 +1,26 @@
+# Copy to .github/workflows/check-python-files.yml in your repo.
+# Lints the Python file lines a pull request adds, with the lab's Ruff
+# configuration or the repository's own ruff.toml.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check Python files
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-python-files.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # config: ruff.toml              # path to the Ruff configuration
+      # globs: '*.py'                  # pathspecs to check (recursive)
+      # page-scripts: 'chapters/**'    # scripts that a page runs
+      # paths-ignore: 'vendor/**'      # skip files kept elsewhere
+      # fail: false                    # warn instead of block

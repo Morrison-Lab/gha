@@ -34,6 +34,7 @@ TEXT = {
     ".R": R_BLOCK.format("f") + R_BLOCK.format("g"),
     ".csv": "a,b\n" + "1,2,3\n" * 40,
     ".swp": "x\n",
+    ".py": "import os, sys\nx=1;\n",
 }
 
 # Checks that use the shared listing, and those that list files another way:
@@ -50,6 +51,7 @@ CHECKS = [
     ("python3 check-duplicate-roxygen/check_duplicate_roxygen.py", ".R", {}),
     ("python3 check-non-standard-chars/check-non-standard-chars.py", ".qmd", {}),
     ("python3 check-python-qmd-chunks/check-python-qmd-chunks.py", ".qmd", {"CPQ_WHOLE_TREE": "true"}),
+    ("python3 check-python-files/check-python-files.py", ".py", {"PYTHON_FILES_WHOLE_TREE": "true"}),
     ("python3 check-source-overlap/check_source_overlap.py --corpus corpus FILE", ".qmd", {}),
     ("python3 check-math-definitions/check_math_definitions.py --path .", ".qmd", {}),
     ("node lint-markdown/check_code_block_length.mjs", ".md", {}),

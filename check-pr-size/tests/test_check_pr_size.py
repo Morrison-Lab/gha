@@ -165,7 +165,7 @@ def test_a_synced_copy_edited_here_counts(tmp_path):
     assert "511 lines changed (cap 300)" in out
 
 
-@pytest.mark.parametrize("key", cps.MANIFEST_KEYS)
+@pytest.mark.parametrize("key", cps.synced.MANIFEST_KEYS)
 def test_json_that_is_no_sync_manifest_exempts_nothing(tmp_path, key):
     assert run(_synced_repo(tmp_path, drop=key))[0] == 1
 
@@ -173,7 +173,7 @@ def test_json_that_is_no_sync_manifest_exempts_nothing(tmp_path, key):
 @pytest.mark.parametrize("text", ["", "[1]", "{}", '{"files": ["a.js"]}', '{"files": {"a": 1}}'])
 def test_manifest_entries_ignores_other_json(tmp_path, text):
     (tmp_path / "x.json").write_text(text)
-    assert cps.manifest_entries(tmp_path / "x.json") == []
+    assert cps.synced.manifest_entries(tmp_path / "x.json") == []
 
 
 def test_new_figure_subfile_lines_are_free_but_files_count(tmp_path):

@@ -10,6 +10,8 @@
   for `check-geometric-figures`, `check-function-graphs`, and `check-contour-3d`.
   `basetree.py` beside it writes the tree at the merge base into a directory,
   for a check that reads whole pages at both ends (`check-forward-crossrefs`, `check-example-placement`).
+  `rufflint.py` beside it runs Ruff and picks the added lines, for `check-python-qmd-chunks` and `check-python-files`.
+  `synced.py` beside it finds the files that a sync workflow copied in, for `check-pr-size` and `check-python-files`.
   `spelling.py` beside it holds the British spelling list and its American forms (gha#2095):
   `check-avoided-words` flags the list, and `parse_diff` adds each deleted line's American respellings to the deleted set,
   so a line whose only change is a spelling fix reads as moved in every check that uses the moved-line test.
@@ -22,7 +24,7 @@
   `CarriedOver` compares blocks without the indent that all their lines share, for the same reason.
   A line that gained indentation stays new, since indenting can nest one list or div in another.
   Losing the indent can bring in a fault too, in a check of nesting, section structure, or Python code:
-  `check-tree-lists`, `check-stub-sections`, `check-note-sheet-rows`, `check-rubric-checklists`, and `check-python-qmd-chunks`
+  `check-tree-lists`, `check-stub-sections`, `check-note-sheet-rows`, `check-rubric-checklists`, `check-python-qmd-chunks`, and `check-python-files`
   ask `deleted.at_same_indent(text)` instead of `text in deleted`.
   A new check of that kind should too, or use `placed_lines`;
   add it to `DEDENT_IS_THE_FAULT` in `test_moved_lines.py`,

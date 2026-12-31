@@ -157,4 +157,5 @@ def test_declared_defaults_agree():
         for text in (action, workflow):
             block = re.search(rf"^ +{name}:\n(?:.*\n)*? +default: (.*)$", text, re.M)
             assert block and block.group(1).strip("'") == value.strip("'"), name
-    assert 'DEFAULT_GLOBS = "*.qmd"' in script and 'DEFAULT_CONFIG = "ruff.toml"' in script
+    shared = (ROOT / "check-common/rufflint.py").read_text(encoding="utf-8")
+    assert 'DEFAULT_GLOBS = "*.qmd"' in script and 'DEFAULT_CONFIG = "ruff.toml"' in shared

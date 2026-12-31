@@ -1,0 +1,71 @@
+name: Check Python files
+description: >-
+  Lints the Python file lines a pull request adds, with Ruff and the lab's
+  configuration. Files that a sync workflow copied in are passed over.
+  Fails by default.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  base-ref:
+    description: >-
+      Git ref/SHA to diff against; only lines added since this ref are
+      checked. On a pull request the reusable workflow passes `HEAD^1`, the
+      base tip GitHub built the merge ref on. This needs the base commit in
+      history (checkout with fetch-depth: 0); with no base-ref, or a diff git
+      cannot compute, the check is skipped.
+    default: ''
+  whole-tree:
+    description: >-
+      Scan every tracked file the globs match, in full, instead of only the
+      lines a pull request adds. Use it to measure a corpus.
+    default: 'false'
+  globs:
+    description: >-
+      Space-separated git pathspecs of tracked files to check (recursive).
+    default: '*.py'
+  paths-ignore:
+    description: >-
+      Comma/newline-separated glob patterns (relative paths) to skip.
+      Supports `*`, `?`, and recursive `**`.
+    default: ''
+  config:
+    description: >-
+      Path to the Ruff configuration file. Without a `ruff.toml` in the
+      repository, the default uses the lab's. Any other path must exist.
+    default: 'ruff.toml'
+  page-scripts:
+    description: >-
+      Comma/newline-separated glob patterns of scripts that a page runs. They
+      share names with the page, so they get the shorter list of rules that
+      `check-python-qmd-chunks` applies to chunks. Empty means none.
+    default: 'chapters/**'
+  fail:
+    description: >-
+      Fail when the check finds something (else warn).
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    # content-checks bundles a check that installs only its own requirements,
+    # in exactly this form (gha#2473).
+    - name: Install Ruff
+      shell: bash
+      run: python3 -m pip install --quiet -r "$GITHUB_ACTION_PATH/../content-checks/requirements.txt"
+
+    - name: Lint Python files
+      shell: bash
+      env:
+        PYTHON_FILES_BASE_REF: ${{ inputs.base-ref }}
+        PYTHON_FILES_WHOLE_TREE: ${{ inputs.whole-tree }}
+        PYTHON_FILES_GLOBS: ${{ inputs.globs }}
+        PYTHON_FILES_PATHS_IGNORE: ${{ inputs.paths-ignore }}
+        PYTHON_FILES_CONFIG: ${{ inputs.config }}
+        PYTHON_FILES_PAGE_SCRIPTS: ${{ inputs.page-scripts }}
+        PYTHON_FILES_FAIL: ${{ inputs.fail }}
+      run: python3 -u "$GITHUB_ACTION_PATH/check-python-files.py"
