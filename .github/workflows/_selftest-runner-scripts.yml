@@ -1,0 +1,89 @@
+# The selftest job that tests the scripts of the self-hosted runners,
+# split out of _selftest.yml (gha#1863).
+# A pull request runs them only when it changes a file that `paths:` names.
+# Every push to `main` runs them all, so a tag slide still sees each one.
+# audit_selftest_paths.py fails when `paths:` misses a file that a job reads.
+# Never move a check that branch protection requires here:
+# a filtered-out workflow reports no status, so the pull request would wait forever.
+name: selftest-runner-scripts
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - scripts/**
+      - condor-batch/condor-batch.sh
+      - condor-batch/request-size.sh
+      - .github/workflows/_selftest-runner-scripts.yml
+      - .github/workflows/scripts/tests/run-check-preinstalled-apt-packages-tests.sh
+      - .github/workflows/scripts/tests/run-check-runner-disk-tests.sh
+      - .github/workflows/scripts/tests/run-check-runner-units-tests.sh
+      - .github/workflows/scripts/tests/run-install-runner-systemd-unit-tests.sh
+      - .github/workflows/scripts/tests/run-register-self-hosted-runner-tests.sh
+      - .github/workflows/scripts/tests/run-run-runner-exclusive-tests.sh
+      - .github/workflows/scripts/tests/run-runner-group-is-private-tests.sh
+      - .github/workflows/scripts/tests/run-sample-runner-load-tests.sh
+      - .github/workflows/scripts/tests/run-sweep-runner-git-locks-tests.sh
+      - .github/workflows/scripts/tests/run-sweep-runner-tmp-tests.sh
+      - .github/workflows/scripts/tests/run-wait-runner-capacity-tests.sh
+      - .github/workflows/scripts/tests/run-with-render-slot-tests.sh
+  workflow_dispatch:
+
+jobs:
+  # Offline tests for scripts/register-self-hosted-runner.sh (gha#1212).
+  register-self-hosted-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Run register-self-hosted-runner tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-register-self-hosted-runner-tests.sh
+
+      - name: Run sweep-runner-tmp tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-sweep-runner-tmp-tests.sh
+
+      - name: Run sweep-runner-git-locks tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-sweep-runner-git-locks-tests.sh
+
+      - name: Run check-runner-disk tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-check-runner-disk-tests.sh
+
+      - name: Run wait-runner-capacity tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-wait-runner-capacity-tests.sh
+
+      - name: Run with-render-slot tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-with-render-slot-tests.sh
+
+      - name: Run sample-runner-load tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-sample-runner-load-tests.sh
+
+      - name: Run run-runner-exclusive tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-run-runner-exclusive-tests.sh
+
+      - name: Run check-preinstalled-apt-packages tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-check-preinstalled-apt-packages-tests.sh
+
+      - name: Run install-runner-systemd-unit tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-install-runner-systemd-unit-tests.sh
+
+      - name: Run check-runner-units tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-check-runner-units-tests.sh
+
+      - name: Run runner-group-is-private tests
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-runner-group-is-private-tests.sh
