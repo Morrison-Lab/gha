@@ -12,6 +12,16 @@ and asserting a non-empty saved diff path (gha#568).
 `run-append-submodule-diffs-tests.py`, in the same job, covers the submodule
 section (Morrison-Lab/ai-config#6543) against a stub `gh`.
 
+## Title and description
+
+- The file starts with the PR's title and description
+  ([gha#3330](https://github.com/Morrison-Lab/gha/issues/3330)).
+  The prompt used to name only the command that reads them,
+  and in two PRs of late December 2026 the reviewer reported "no description" for a PR that has one.
+- Each line of the author's text starts with `> `, so a diff quoted in a description is not read as part of the PR's diff.
+- They are added after the submodule section, which `append_submodule_diffs.py` builds by parsing the file as a diff.
+- When the read fails, the file holds the diff alone, and `review-guidance.txt` sends the reviewer to `gh pr view`.
+
 ## Submodule bumps
 
 The section is added to the diff file rather than passed as a new input,

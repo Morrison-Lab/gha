@@ -5329,6 +5329,10 @@ jobs:
             echo "::error::expected save-pr-diff to output a non-empty saved diff path, got '$SAVED_PATH'"
             exit 1
           fi
+          if ! grep -q '^> Title: .' "$SAVED_PATH"; then
+            echo "::error::expected the saved file to start with the PR's title (gha#3330)"
+            exit 1
+          fi
           echo "save-pr-diff successfully saved diff to $SAVED_PATH ($(wc -c < "$SAVED_PATH") bytes)."
   # The one case the unit tests structurally cannot reach: does a REAL Quarto
   # site re-render to something the comparison reads as unchanged? Every other

@@ -1,8 +1,12 @@
 **Check the diff against the PR's goal (gha#2390).** Style rules
 cannot tell you whether a PR does what it was asked to do, so
 before judging the diff, find out what that is. Read the PR
-description (`gh pr view <number> --json
-body,closingIssuesReferences`), and read each issue it closes or
+description. The saved diff file has it at the top, above the
+diff. If you have no such file, or it starts with the diff, run
+`gh pr view <number> --json body`. Never report that a PR has no
+description unless the file or the command shows an empty one.
+List the issues that the PR closes with `gh pr view <number> --json
+closingIssuesReferences`, and read each issue it closes or
 names as the request it answers (`gh issue view <n> --repo
 <owner>/<repo> --comments`). Under a `### Goal` heading near the
 top of your review, state the goal in one line and name where you
