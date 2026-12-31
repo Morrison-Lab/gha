@@ -1825,6 +1825,7 @@ cookieconsent.run({
 <section id="what-it-leaves-alone" class="level2">
 <h2 class="anchored" data-anchor-id="what-it-leaves-alone">What it leaves alone</h2>
 <p>Sections titled “Notation”, “Typographic Conventions”, or “Symbols” are recognized as notation guides and exempt from definition requirements.</p>
+<p>A recall div (<code>::: {.recall}</code>) restates a definition from another page, so the rules for running prose, examples, exercises, solutions, remarks, and results skip it (<a href="https://github.com/Morrison-Lab/gha/issues/3338">gha#3338</a>). This check does not test whether the div links to a definition. Call <a href="../reference/check-recall-links.html"><code>check-recall-links.yml</code></a> too: it fails a pull request that touches a recall div with no such link.</p>
 <p>Individual lines or files can opt out using directive comments:</p>
 <ul>
 <li>Line or block level: <code>&lt;!-- check-informal-definitions: allow --&gt;</code> or <code>&lt;!-- check-informal-definitions: ignore --&gt;</code></li>
