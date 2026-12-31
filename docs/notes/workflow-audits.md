@@ -45,7 +45,8 @@ Reviewers: the audit does not read `.sh` files, so check a script that builds su
 apt leaves a mirror only when it fails, not when it is slow,
 so `scripts/pick-apt-mirror.sh` runs before `apt-get install`, `playwright install --with-deps`, and `r-lib/actions/setup-r`,
 in the same script or an earlier step.
-A reusable workflow installs its `apt-packages` input through the `install-packages` action, and R through the `setup-r` action, which both run the mirror check.
+A reusable workflow has no copy of the script, so it calls the `install-packages` action for a caller's `apt-packages`, or a composite action that runs the mirror check first.
+It installs R through the `setup-r` action, which also runs the mirror check.
 Reviewers: the audit does not compare the two steps' `if:` conditions, so check that the mirror check runs whenever the install does.
 
 **Parsing replaced grepping because a line anchor cannot see either thing that
