@@ -192,6 +192,24 @@ as the example stub does with `workflows: ["*"]`:
 with a narrower `workflows:` list, a deferring gate can wait on a run that never
 starts a gate, and the commit goes ungated.
 A quick failure is reported only when the slowest workflow on the commit finishes.
+The example stub turns it on, and the input's default stays `false`.
+Give every workflow a `name:` as well.
+GitHub names a workflow without one by its path,
+and [`*` does not match the `/`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#filter-pattern-cheat-sheet)
+in that path,
+so such a workflow might start no gate when it finishes last.
+
+To see how many gates a commit got,
+count its check runs named `annotation-gate`, with `filter=all`,
+because GitHub otherwise lists only the latest one:
+
+```bash
+gh api "repos/OWNER/REPO/commits/SHA/check-runs?check_name=annotation-gate&filter=all" --jq .total_count
+```
+
+The list of the caller's own runs does not show this number:
+[a `workflow_run` run reports the last commit of the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run),
+not the commit that it gates.
 
 `backfill: true` repairs a commit that never got its check.
 A deferring gate posts nothing, and the last finishing run's `workflow_run` event
