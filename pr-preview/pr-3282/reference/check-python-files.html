@@ -1821,7 +1821,7 @@ cookieconsent.run({
 <h2 class="anchored" data-anchor-id="exemptions">Exemptions</h2>
 <p>The check passes over:</p>
 <ul>
-<li>a line with a <code># noqa: E711</code> comment that names the rule; give the reason after the code;</li>
+<li>a line with a <code># noqa</code> comment that names the rule and gives the reason, such as <code># noqa: E711 -- compares an array</code>;</li>
 <li>a file that a sync workflow copied in, while it still matches the hash in the sync’s manifest, because it is changed in the repository that owns it;</li>
 <li>a file that the repository’s own <code>ruff.toml</code> excludes.</li>
 </ul>

@@ -14407,7 +14407,7 @@
     "href": "reference/check-python-files.html#exemptions",
     "title": "check-python-files.yml",
     "section": "Exemptions",
-    "text": "Exemptions\nThe check passes over:\n\na line with a # noqa: E711 comment that names the rule; give the reason after the code;\na file that a sync workflow copied in, while it still matches the hash in the sync’s manifest, because it is changed in the repository that owns it;\na file that the repository’s own ruff.toml excludes.\n\nA script that a page runs, under chapters/ by default, gets the shorter list of rules that check-python-qmd-chunks uses, because it shares names with the page and shows values there. The page-scripts input names other folders.",
+    "text": "Exemptions\nThe check passes over:\n\na line with a # noqa comment that names the rule and gives the reason, such as # noqa: E711 -- compares an array;\na file that a sync workflow copied in, while it still matches the hash in the sync’s manifest, because it is changed in the repository that owns it;\na file that the repository’s own ruff.toml excludes.\n\nA script that a page runs, under chapters/ by default, gets the shorter list of rules that check-python-qmd-chunks uses, because it shares names with the page and shows values there. The page-scripts input names other folders.",
     "crumbs": [
       "Overview",
       "Reference",
