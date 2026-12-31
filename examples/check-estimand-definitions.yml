@@ -1,0 +1,24 @@
+# Copy to .github/workflows/check-estimand-definitions.yml in your repo.
+# Flags a definition that sets a population quantity equal to an estimate,
+# or that defines an estimate without a link to what it estimates.
+# The content-checks bundle runs this check too, so its callers don't need this.
+# It needs only contents: read, granted on the job.
+name: Check estimand definitions
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+    uses: Morrison-Lab/gha/.github/workflows/check-estimand-definitions.yml@v3
+    with:
+      # A manual run has no PR to diff against; make it report the whole tree.
+      whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
+      # globs: '*.qmd'                         # pathspecs to check (recursive)
+      # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
+      # fail: true                             # block instead of warn

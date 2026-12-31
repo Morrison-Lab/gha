@@ -12,7 +12,8 @@ description: >-
   or following, `<!-- check-macro-expansions: allow: <reason> -->`. Scoped to lines a
   diff adds (an added line whose exact text was also deleted in the same diff
   counts as moved). Also flags a complement written as a deviation,
-  `\devof{1}{p}`, and never suggests `\devof` itself. Suggests
+  `\devof{1}{p}`, and suggests `\devof` itself only for a squared difference in
+  a div that links the definition of a deviation. Suggests
   `\genentd`, a matrix entry `d_{ij}`, only in a file whose math names the
   matrix `\matr{D}`. Warn-only by default.
 inputs:

@@ -23,7 +23,9 @@ What is flagged, in ``.qmd`` and ``.md`` files: a citation in a bracket,
 - write the locator as a list, ``[@key, Sections 1.1, 4.1]``, which a style
   prints as "Secs. 1.1, 4.1";
 - or put it in braces, ``[@key, {Lectures 3 and 4}]``, which keeps the text
-  inside the citation as written.
+  inside the citation. Braces that start with a label Pandoc knows need "in"
+  first, as in ``{in Section 8.1, p. 278}``: without it the style still
+  rewrites the label, and prints "Secs. 8.1, p. 278" (gha#3313).
 
 With ``CCL_WHOLE_LOCATOR`` true (off by default), any other locator that is
 not in braces and that Pandoc does not read whole is flagged too (gha#2683):
@@ -188,11 +190,18 @@ PART_RE = re.compile(
     rf"|\),?\s*\(?(?i:{_PART})\s+\d[\w.]*")
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])[\"\u201d)*]*\s+")
 
+BRACES_NOTE = (
+    'If the text in the braces starts with a label such as "Section", start '
+    'it with "in", as in "[@key, {{in Section 8.1, p. 278}}]", or the style '
+    'can print "Secs. 8.1" for one section (gha#3313). '
+)
+
 MESSAGE = (
     'The locator in {cite} holds "{joiner}", and Pandoc ends a locator at '
     "that word, so the rest prints outside the citation, as in "
     '"[4, Sec. 1.1] and 4.1" (lds#3923). Write the locator as a list '
     '("Sections 1.1, 4.1") or put it in braces ("{{Lectures 3 and 4}}"). '
+    + BRACES_NOTE +
     "Mark a deliberate use with <!-- check-citation-locators: allow: <reason> -->."
 )
 
@@ -202,6 +211,7 @@ UNREAD_MESSAGE = (
     '"[2], Appendix B" (gha#2683). Put the locator in braces '
     '("[@key, {{Appendix B}}]"), or write a label Pandoc knows and a list of '
     'numbers ("Sections 1.1, 4.1"). '
+    + BRACES_NOTE +
     "Mark a deliberate use with <!-- check-citation-locators: allow: <reason> -->."
 )
 

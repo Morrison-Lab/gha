@@ -15,7 +15,8 @@ where `\E{\sqf{\prederrf{\predvalf{\newpredval}}}}` names the same prediction er
 and a hand-built squared bias where `\sqf{\biassymf{...}}` exists.
 
 It also flags one expression that uses two macros which print the same symbol,
-and a complement such as `1 - p` written with `\devof`.
+a complement such as `1 - p` written with `\devof`,
+and a squared deviation written out in a div that calls it a deviation.
 
 ## What it flags
 
@@ -145,6 +146,28 @@ A complement such as `1 - p` is not one
   the call is a deviation.
   Mark that line with the `allow` comment.
 
+### A deviation that is written out
+
+A sentence called a quantity a deviation and linked the definition,
+and the formula beside it wrote the quantity out,
+as in `\sqf{\Outvar - \truemeanf{\predvar}}`
+([gha#3309](https://github.com/Morrison-Lab/gha/issues/3309)).
+The form alone cannot show that a subtraction is a deviation,
+but the link does.
+
+- A squared difference is reported when its outermost div
+  links `def-deviation` or `def-deviation-pop-mean`, on any lab site.
+  The message gives the `\devof` to write, as in `\devof{a}{b}^2`.
+- A difference is squared by `\sqf{a - b}`, `\paren{a - b}^2`, or `(a - b)^2`,
+  with square brackets or a second pair of brackets too.
+  A longer sum such as `a - b - c`, the complement `1 - p`, and `a - 1` pass.
+- The whole div passes when its math uses a macro that is built from
+  the deviation, error, or noise symbol, such as `\devn`, `\prederrf`, or `\resid`.
+  A macro whose body has a fraction, such as `\llgaus`, does not count.
+- When `b` is not a reference value, mark that line with the `allow` comment.
+
+`devof` in `exclude` turns off this rule and the one for complements.
+
 ## What it does not flag
 
 - a line that already uses the macro (for that macro);
@@ -155,8 +178,8 @@ A complement such as `1 - p` is not one
   the opt-out for a derivation that rewrites the chunk on purpose
   (the reason is optional, since older comments carry none);
 - a subtraction in parentheses, such as `\paren{\vx - \vy}`:
-  the check never suggests `\devof`,
-  because the printed form cannot show that the second term is a reference value;
+  the printed form cannot show that the second term is a reference value,
+  so `\devof` is suggested only beside a link to the definition of a deviation;
 - a macro named in `exclude`.
   The default excludes `hist`,
   whose body `\bar{#1}_{#2}` is also how a plain sample mean is written,
