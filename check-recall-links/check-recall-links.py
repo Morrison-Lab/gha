@@ -63,8 +63,9 @@ _DEFAULT_FAIL = True
 ALLOW_RE = re.compile(r"<!--\s*check-recall-links:\s*allow:\s*\S.*?-->")
 
 # A div fence: a colon run, then an attribute block, a bare class word, or
-# nothing (a closing fence).
-DIV_RE = re.compile(r"^\s*(:{3,})\s*(\{[^}]*\}|[A-Za-z][\w-]*)?\s*$")
+# nothing (a closing fence). A quoted title may hold braces.
+DIV_RE = re.compile(
+    r'^\s*(:{3,})\s*(\{(?:"(?:[^"\\]|\\.)*"|[^}"])*\}|[A-Za-z][\w-]*)?\s*$')
 RECALL_CLASS_RE = re.compile(r"(?:^|\s)\.recall(?![\w-])")
 
 # ``@def-x`` or ``@site:def-x``, not part of an email address.

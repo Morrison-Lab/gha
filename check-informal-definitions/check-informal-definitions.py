@@ -48,8 +48,8 @@ Sections titled "Notation", "Typographic Conventions", or "Symbols" are
 recognized as notation guides and exempt from definition requirements.
 
 A recall div (`::: {.recall}`) restates a definition that another page makes, so
-rules 1 to 4 skip it (gha#3338). `check-recall-links` fails one with no link to
-the original.
+rules 1 to 4 and 8 skip it (gha#3338). `check-recall-links` fails a pull request
+that touches a recall div with no link to a definition.
 
 Scope:
 - Whole tree by default (`INFORMAL_DEFS_DIFF_SCOPED` unset or false).
@@ -103,9 +103,10 @@ DEFINITIONS_HEADING_TITLE_RE = re.compile(
 )
 
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
-# Pandoc also accepts a bare class word after the fence ("::: proof").
+# Pandoc also accepts a bare class word after the fence ("::: proof"), and a
+# quoted title may hold braces (title="Recall: $\mathbb{R}$").
 DIV_FENCE_START = re.compile(
-    r"^(?P<fence>:{3,})\s*(?:\{(?P<attrs>[^}]+)\}|(?P<bare>[A-Za-z][\w-]*))?\s*:*\s*$"
+    r'^(?P<fence>:{3,})\s*(?:\{(?P<attrs>(?:"(?:[^"\\]|\\.)*"|[^}"])+)\}|(?P<bare>[A-Za-z][\w-]*))?\s*:*\s*$'
 )
 DIV_FENCE_END = re.compile(r"^(?P<fence>:{3,})\s*$")
 
@@ -113,10 +114,6 @@ DIV_FENCE_END = re.compile(r"^(?P<fence>:{3,})\s*$")
 THEOREM_DIV_RE = re.compile(
     r"(?:^|\s)(?:#(?:def|thm|lem|cor|prp|cnj|exr|exm|rem|sol|clm|prf)-|\.(?:definition|theorem|lemma|corollary|proposition|proof|sol|solution))\b"
 )
-# A recall div restates a definition made elsewhere, so a def div there would be
-# a second definition of the term (gha#3338). check-recall-links fails one that
-# does not link the original.
-RECALL_DIV_RE = re.compile(r"(?:^|\s)\.recall(?![\w-])")
 
 # Directives
 FILE_OPT_OUT_RE = re.compile(
@@ -195,7 +192,7 @@ def scan_file_lines(
     code_fence_len = 0
     in_html_comment = False
 
-    div_stack: List[Tuple[str, bool]] = []  # (fence, may hold a definition)
+    div_stack: List[bool] = []  # whether each open div may hold a definition
     exempt_section_level: Optional[int] = None
     definitions_section_level: Optional[int] = None
 
@@ -259,35 +256,24 @@ def scan_file_lines(
         stripped = line.strip()
         m_div_open = DIV_FENCE_START.match(stripped)
         if m_div_open and (m_div_open.group("attrs") or m_div_open.group("bare")):
-            fence = m_div_open.group("fence")
             attrs = m_div_open.group("attrs") or "." + m_div_open.group("bare")
-            is_def = bool(THEOREM_DIV_RE.search(attrs) or RECALL_DIV_RE.search(attrs))
-            div_stack.append((fence, is_def))
+            div_stack.append(bool(
+                THEOREM_DIV_RE.search(attrs) or commentary_rules.RECALL_DIV_RE.match(stripped)
+            ))
             continue
 
-        m_div_plain = DIV_FENCE_END.match(stripped)
-        if m_div_plain:
-            fence = m_div_plain.group("fence")
-            fence_len = len(fence)
-            if div_stack and len(div_stack[-1][0]) <= fence_len:
+        if DIV_FENCE_END.match(stripped):
+            # Pandoc closes the innermost div, whatever the length of the fence.
+            if div_stack:
                 div_stack.pop()
-                continue
-            elif div_stack and any(len(f) == fence_len for f, _ in div_stack):
-                while div_stack and len(div_stack[-1][0]) != fence_len:
-                    div_stack.pop()
-                if div_stack:
-                    div_stack.pop()
-                continue
-            else:
-                div_stack.append((fence, False))
-                continue
+            continue
 
         # Check line-level opt-out
         if LINE_OPT_OUT_RE.search(line):
             continue
 
         # If inside a formal definition, theorem, or recall div, skip
-        if any(is_def for _, is_def in div_stack):
+        if any(div_stack):
             continue
 
         # If in an exempt section (Notation / Conventions), skip

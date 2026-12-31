@@ -153,3 +153,13 @@ def test_the_command_reports_both(tmp_path):
     assert run.returncode == 1
     assert "[rule-in-commentary]" in run.stdout
     assert "[term-in-commentary]" in run.stdout
+
+
+@pytest.mark.parametrize("outer", ["#exm-a", "#exr-a", "#rem-a", "#thm-a"])
+def test_a_recall_div_may_name_its_term(outer):
+    body = "This is called *vacuously true*."
+    bare = [f":::: {{{outer}}}", body, "::::"]
+    assert len(find_commentary_rules(bare)) == 1
+    recall = [f":::: {{{outer}}}", "::: {.recall}", body, ":::", "::::"]
+    assert find_commentary_rules(recall) == []
+    assert len(find_commentary_rules([*recall[:-1], "", body, "::::"])) == 1

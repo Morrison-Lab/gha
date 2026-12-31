@@ -490,6 +490,7 @@ RESTATEMENTS = {
 @pytest.mark.parametrize("rule", RESTATEMENTS)
 @pytest.mark.parametrize("fence", [
     '::: {.recall title="Recall: noise"}', "::: recall", "::: {#noise .recall}", ":::{.recall}",
+    r'::: {.recall title="Recall: $\mathbb{R}$"}', r'::: {title="Recall: $\mathbb{R}$" .recall}',
 ])
 def test_restatement_in_a_recall_div_passes(rule, fence):
     body = RESTATEMENTS[rule]
@@ -515,8 +516,18 @@ def test_recall_exemption_covers_a_nested_div_and_ends_with_the_recall_div():
 
 
 @pytest.mark.parametrize("fence", [
-    "::: {.recall-table}", "::: {.precision-recall}", "::: {#recall}", "::: {.callout-note}",
+    "::: {.recall-table}", "::: {.precision.recall}", "::: {#recall}", "::: recall-table", "::: {.callout-note}",
 ])
 def test_only_the_recall_class_is_exempt(fence):
     content = [fence, r"The rate $m \eqdef 2$ is fixed.", ":::"]
     assert [f.rule for f in scan_file_lines(Path("test.qmd"), content)] == ["eqdef-outside-div"]
+
+
+def test_a_shorter_fence_closes_the_innermost_div():
+    content = [
+        ":::: {.recall}", r"Here $m \eqdef 2$.", ":::", "",
+        "::::: {#def-rate}", r"The **rate** is $r \eqdef 3$.", ":::", "",
+        r"The rate $j \eqdef 4$ is fixed.",
+    ]
+    findings = scan_file_lines(Path("test.qmd"), content)
+    assert [(f.rule, f.line) for f in findings] == [("eqdef-outside-div", 9)]

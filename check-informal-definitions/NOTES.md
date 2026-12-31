@@ -31,8 +31,12 @@
 - A recall div (`::: {.recall}`) is skipped as a def div is (gha#3338).
   It restates another page's definition,
   so moving its `\eqdef` into a def div would create the second definition that the div exists to avoid.
-  The exemption covers all four rules for running prose, since a restatement may bold the term as well.
+  The exemption covers all four rules for running prose, since a restatement may bold the term as well,
+  and the rules in `commentary_rules.py`, for a recall div inside an example or a remark.
   It does not test for a link: `check-recall-links` owns that rule, and a second report would repeat it.
+  That check reads only the recall divs a pull request touches, unless its `whole-tree` input is true.
+- Any closing fence closes the innermost div, as in Pandoc.
+  The check once matched fence lengths, so a `::::` div closed by `:::` stayed open and hid the rest of the page.
 
 ## Tests
 
