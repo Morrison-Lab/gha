@@ -437,3 +437,29 @@ which paired a stray run of three backticks in a `NOTES.md` with a later one and
 `test_stray_backticks_hide_no_later_link` covers that case, so keep it.
 Reviewers: the audit does not check that a link's `#anchor` exists,
 so check a new anchor by hand.
+
+## Selftests with a paths filter
+
+`_selftest-site-renders.yml` and `_selftest-r-packages.yml` hold the slow jobs that render a site or install R packages.
+On a pull request they run only when it changes a file that their `paths:` names (gha#1863).
+On `main` they always run, so the tag slide still waits for them.
+
+`.github/workflows/scripts/audit_selftest_paths.py` fails when a filter misses a file that one of the jobs reads.
+The `lint-checkout-tokens` job in `_selftest.yml` runs its unit tests, then the audit.
+It follows each local action and each file that a job names by its path,
+then does the same inside each script and action file it reaches.
+
+- **What it cannot see:** the docstring lists the ways to name a file that it does not follow, such as a Python import or a glob.
+  Reviewers: when a job in one of these files gains a step or a script, check it for those.
+- **Why the site renders list all of `scripts/**`:**
+  `preview` and `quarto-publish` hand that whole directory to a step, which can call any script in it.
+  So a change to a runner script there also starts the renders, which costs about nine minutes of job time
+  ([a run on 2026-12-30](https://github.com/Morrison-Lab/gha/actions/runs/52867966650)) and hides nothing.
+  The R package jobs name the few scripts they call.
+- **What does not belong in `paths:`:** an action that a composite calls at `@v3`, such as `setup-r`.
+  The job runs the tagged copy, so a pull request's own change to it is not tested there.
+- **What must stay in `_selftest.yml`:** a check that branch protection requires.
+  GitHub leaves the required check of a filtered-out workflow pending, and the pull request cannot merge
+  ([GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#handling-skipped-but-required-checks)).
+- `test_every_pattern_in_a_real_filter_is_needed` removes each pattern in turn and expects a finding.
+  It proves that the audit reaches a file under each pattern, and that no pattern is spare.
