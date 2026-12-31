@@ -44,6 +44,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from workflow_discovery import (  # noqa: E402
     Discovery,
     Unparsable,
+    discover_actions,
+    iter_action_steps,
     iter_steps,
     load_workflow,
     require_jobs,
@@ -135,14 +137,8 @@ def workflow_problems(path: pathlib.Path, doc) -> list[str]:
 
 def action_problems(path: pathlib.Path, doc) -> list[str]:
     """Check every step of a composite action, whose caller's env is unknown."""
-    runs = doc.get("runs") if isinstance(doc, dict) else None
-    if not isinstance(runs, dict):
-        raise Unparsable(f"{path}: 'runs' is not a mapping")
-    steps = runs.get("steps") or []
-    if not isinstance(steps, list) or not all(isinstance(s, dict) for s in steps):
-        raise Unparsable(f"{path}: 'runs.steps' is not a list of mappings")
     found = []
-    for index, step in enumerate(steps):
+    for index, step in iter_action_steps(path, doc):
         where = f"{path}: step {index}"
         found.extend(step_problems(where, step, merged_env(where, step)))
     return found
@@ -160,12 +156,7 @@ def main(argv: list[str] | None = None) -> int:
     found = []
     try:
         workflows = require_workflows(args.workflows_dir)
-        actions = sorted(
-            path
-            for pattern in ("action.yml", "action.yaml")
-            for path in args.root.rglob(pattern)
-            if "node_modules" not in path.parts
-        )
+        actions = discover_actions(args.root)
         for path in workflows:
             found.extend(workflow_problems(path, load_workflow(path)))
         for path in actions:

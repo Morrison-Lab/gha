@@ -82,11 +82,20 @@ jobs:
         with:
           tinytex: true
 
+      - name: Fetch the apt mirror script
+        id: gha-scripts
+        uses: Morrison-Lab/gha/.github/actions/install-gha-scripts@v3
+        with:
+          scripts: pick-apt-mirror.sh
+
       - name: Install poppler-utils
+        env:
+          GHA_SCRIPTS: ${{ steps.gha-scripts.outputs.dir }}
         run: |
           if command -v pdftotext >/dev/null && command -v pdftoppm >/dev/null; then
             echo "poppler is already installed"
           else
+            bash "$GHA_SCRIPTS/pick-apt-mirror.sh"
             sudo apt-get update && sudo apt-get install -y poppler-utils
           fi
 

@@ -110,11 +110,9 @@ jobs:
 
       - name: Install system packages
         if: inputs.apt-packages != ''
-        env:
-          APT_PACKAGES: ${{ inputs.apt-packages }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y $APT_PACKAGES
+        uses: Morrison-Lab/gha/.github/actions/install-packages@v3
+        with:
+          apt-packages: ${{ inputs.apt-packages }}
 
       - name: Install Python packages
         if: inputs.pip-packages != ''

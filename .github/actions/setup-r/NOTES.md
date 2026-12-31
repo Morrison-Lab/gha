@@ -13,6 +13,8 @@
   When the pinned `setup-r` changes what it exports or writes to `~/.Rprofile`, change this script too.
 - The lookup runs before `setup-r` rather than after a failed one,
   because a failed step leaves an error annotation that fails the caller's annotation gate.
+- On Linux it runs `scripts/pick-apt-mirror.sh` first, because both routes install system packages (gha#3322).
+  A caller's own mirror step before this action is not needed.
 - Only Linux has the second source.
   macOS and Windows runners go straight to `setup-r`.
 - The last step raises R's limit for one download from 60 to 300 seconds (gha#3150).

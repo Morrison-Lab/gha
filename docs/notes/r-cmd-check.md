@@ -32,5 +32,5 @@ dropping `_R_CHECK_FORCE_SUGGESTS_` from the full job, restoring rpt's
 skip-Quarto-on-every-ubuntu condition, a verse-only skip that is
 not limited to `ubuntu-latest`, dropping `PKG_INCLUDE_LINKINGTO`,
 dropping `julia-actions/cache`, dropping Julia project instantiation,
-dropping `apt-get install`, dropping macOS brew install, and breaking the
+dropping the `install-packages` step, dropping macOS brew install, and breaking the
 exact `' gettext '` token match.

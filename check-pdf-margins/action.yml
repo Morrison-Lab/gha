@@ -55,6 +55,7 @@ runs:
         if command -v pdftotext >/dev/null; then
           echo "pdftotext is already installed"
         else
+          bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
           sudo apt-get update && sudo apt-get install -y poppler-utils
         fi
     - name: Install pikepdf
