@@ -1,4 +1,4 @@
-"""The student-copy step that renders each question alone: the first by itself, the rest in parallel."""
+"""The student-copy step that renders each question to its own page: the first alone, the rest in parallel batches."""
 
 import re
 
@@ -23,20 +23,22 @@ RENDER_ONE = (
 )
 
 # Starting Quarto costs about 3 s of processor time against about 0.5 s to render one question (gha#2826),
-# so `batch-size` above 1 gives each `quarto render` several questions, with the limit scaled to their number.
+# so `batch-size` above 1 gives each `quarto render` several questions.
 # Quarto stops at the first bad file, so a batch that fails renders its questions again one at a time,
-# and render_one names the one that failed.
+# and render_one names the one that failed. A batch has the time limit of one question, not one limit per question:
+# with 10 questions at 20 minutes each, a stuck one would go unnamed for more than 200 minutes.
 RENDER_BATCH = (
     'render_batch() {{ if [ "$#" = 1 ]; then render_one "$1"; return; fi; local rc=0 group f bad=0; '
-    'timeout -k 30 "$(( {minutes} * $# ))m" quarto render "$@" --to html & group=$!; '
+    'timeout -k 30 {minutes}m quarto render "$@" --to html & group=$!; '
     'wait "$group" || rc=$?; kill -KILL -- "-$group" 2>/dev/null || true; '
     '[ "$rc" = 0 ] && return 0; '
-    'echo "A batch of $# questions failed (exit $rc), so each renders alone to name the one that failed."; '
+    'if [ "$rc" = 124 ]; then echo "A batch of $# questions was stopped after {minutes} minutes, so each renders alone."; '
+    'else echo "A batch of $# questions failed (exit $rc), so each renders alone to name the one that failed."; fi; '
     'for f in "$@"; do render_one "$f" || bad=1; done; [ "$bad" = 0 ]; }}; export -f render_batch; '
 )
 
 
-def fragment_line(fragments: str, glob: str, parallel: int, minutes: int, batch: int = 1) -> str:
+def fragment_line(fragments: str, glob: str, parallel: int, minutes: int, batch: int) -> str:
     if fragments == "all":
         if not GLOB_RE.fullmatch(glob) or glob.startswith(("/", "-")) or any(c.startswith(".") for c in glob.split("/")):
             fail(f"fragment-glob must be a relative path inside the checkout of letters, digits and _ . / * ? [ ] ! -, not {glob!r}")

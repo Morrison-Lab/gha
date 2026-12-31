@@ -53,7 +53,7 @@ def test_all_writes_both_profiles_fragments_and_check(checkout: Path) -> None:
     assert lines[3] == "python3 tools/check.py" and len(lines) == 4
     rc, calls = run_line(checkout, lines[2])
     assert rc == 0 and calls[0] == f"render {FRAGMENTS[0]} --to html"  # the first alone
-    assert sorted(calls) == [f"render {f} --to html" for f in FRAGMENTS]
+    assert calls[1:] == [f"render {' '.join(FRAGMENTS[1:])} --to html"]  # the rest in one batch
 
 
 def test_lists_render_only_what_they_name(checkout: Path) -> None:
@@ -88,7 +88,7 @@ def test_a_question_that_fails_or_hangs_is_named(checkout: Path) -> None:
     # The stub's child keeps the output open after quarto exits, as a forked Python worker does.
     quarto = checkout / "bin" / "quarto"
     quarto.write_text('#!/bin/sh\ncase "$2" in *_exr-b*) sleep 300 & exit 3;; *_exr-c*) sleep 300 & wait;; esac\n')
-    line = steps(checkout, SC_FRAGMENT_MINUTES="1")[2]
+    line = steps(checkout, SC_BATCH_SIZE="1", SC_FRAGMENT_MINUTES="1")[2]
     assert line.count("1m quarto") == 1
     env = {"PATH": f"{checkout / 'bin'}:{os.environ['PATH']}", "LC_ALL": "C"}
     result = subprocess.run(["bash", "-c", line.replace("1m quarto", "1s quarto")], cwd=checkout, env=env,
@@ -121,7 +121,7 @@ def test_action_defaults_match_the_script() -> None:
     assert '"SC_FRAGMENT_GLOB", "exercises/*/_exr-*.qmd"' in source
     assert "default: '4'" in action and '"SC_PARALLEL", "4"' in source
     assert "default: '20'" in action and '"SC_FRAGMENT_MINUTES", "20"' in source
-    assert "default: '1'" in action and '"SC_BATCH_SIZE", "1"' in source
+    assert "default: '10'" in action and '"SC_BATCH_SIZE", "10"), "10")' in source
 
 
 def failing_quarto(checkout: Path, word: str) -> None:
@@ -131,7 +131,7 @@ def failing_quarto(checkout: Path, word: str) -> None:
 
 
 def test_parallel_reaches_xargs(checkout: Path) -> None:
-    line = steps(checkout, SC_PARALLEL="7")[2]
+    line = steps(checkout, SC_BATCH_SIZE="1", SC_PARALLEL="7")[2]
     assert " -P 7 " in line and " -P 4 " not in line
     assert sorted(run_line(checkout, line)[1]) == [f"render {f} --to html" for f in FRAGMENTS]
 
@@ -140,9 +140,10 @@ def test_parallel_reaches_xargs(checkout: Path) -> None:
 def test_any_question_that_fails_fails_the_line(checkout: Path, fragment: str) -> None:
     # The first renders alone and the others through xargs, so each place can lose the failure.
     failing_quarto(checkout, fragment)
-    rc, calls = run_line(checkout, steps(checkout)[2])
-    assert rc != 0
-    assert f"render {fragment} --to html" in calls
+    for size in ("1", "10"):
+        rc, calls = run_line(checkout, steps(checkout, SC_BATCH_SIZE=size)[2])
+        assert rc != 0, size
+        assert f"render {fragment} --to html" in calls, size
 
 
 def test_batch_size_gives_each_render_several_questions(checkout: Path) -> None:
@@ -156,7 +157,9 @@ def test_batch_size_gives_each_render_several_questions(checkout: Path) -> None:
     rest = sorted([*FRAGMENTS[1:], *extra])
     assert calls[1:] == [f"render {rest[0]} {rest[1]} --to html", f"render {rest[2]} {rest[3]} --to html",
                          f"render {rest[4]} --to html"]
-    assert steps(checkout)[2] == steps(checkout, SC_BATCH_SIZE="1")[2] and "render_batch" not in steps(checkout)[2]
+    alone = steps(checkout, SC_BATCH_SIZE="1", SC_PARALLEL="1")[2]
+    assert "render_batch" not in alone
+    assert run_line(checkout, alone)[1] == [f"render {f} --to html" for f in (FRAGMENTS[0], *rest)]
 
 
 def test_a_failed_batch_names_its_failing_question(checkout: Path) -> None:
@@ -173,9 +176,18 @@ def test_a_failed_batch_names_its_failing_question(checkout: Path) -> None:
                          f"render {FRAGMENTS[1]} --to html", f"render {FRAGMENTS[2]} --to html"]
 
 
-def test_a_batch_time_limit_scales_with_its_size(checkout: Path) -> None:
-    line = steps(checkout, SC_BATCH_SIZE="3", SC_FRAGMENT_MINUTES="7")[2]
-    assert '"$(( 7 * $# ))m" quarto render "$@"' in line
+def test_a_batch_that_hangs_names_its_question_within_two_limits(checkout: Path) -> None:
+    # The batch has the limit of one question, so a stuck one is named after two limits, whatever the batch size.
+    (checkout / "bin" / "quarto").write_text('#!/bin/sh\ncase "$*" in *_exr-c*) sleep 300 & wait;; esac\n')
+    line = steps(checkout, SC_FRAGMENT_MINUTES="1")[2]
+    assert line.count("timeout -k 30 1m quarto render") == 2  # one question, and a batch
+    env = {"PATH": f"{checkout / 'bin'}:{os.environ['PATH']}", "LC_ALL": "C"}
+    result = subprocess.run(["bash", "-c", line.replace("1m quarto", "1s quarto")], cwd=checkout, env=env,
+                            capture_output=True, text=True, check=False, timeout=60)
+    assert result.returncode != 0
+    assert "A batch of 2 questions was stopped after 1 minutes" in result.stdout
+    assert f"::error::{FRAGMENTS[2]} was stopped after 1 minutes." in result.stdout
+    assert f"::error::{FRAGMENTS[1]}" not in result.stdout
 
 
 def test_a_document_that_fails_fails_the_line(checkout: Path) -> None:
@@ -202,10 +214,14 @@ def test_a_glob_match_with_a_space_is_one_argument(checkout: Path) -> None:
     (checkout / "bin" / "quarto").write_text('#!/bin/sh\nprintf "%s\\n" "$(printf "<%s>" "$@")" >> "$QUARTO_LOG"\n')
     for name in ("_exr-a one.qmd", "_exr-z two.qmd"):  # one that renders through xargs, one in another folder
         (checkout / "exercises/logic" / name).write_text("x\n")
-    rc, calls = run_line(checkout, steps(checkout)[2])
-    assert rc == 0
     names = [*FRAGMENTS, "exercises/logic/_exr-a one.qmd", "exercises/logic/_exr-z two.qmd"]
+    rc, calls = run_line(checkout, steps(checkout, SC_BATCH_SIZE="1")[2])
+    assert rc == 0
     assert sorted(calls) == sorted(f"<render><{n}><--to><html>" for n in names)
+    rc, calls = run_line(checkout, steps(checkout)[2])  # the default batch: the same names, in two calls
+    assert rc == 0 and len(calls) == 2
+    rendered = [arg for call in calls for arg in call.strip("<>").split("><") if arg not in ("render", "--to", "html")]
+    assert sorted(rendered) == sorted(names)
 
 
 def test_a_first_match_with_a_space_is_one_argument(checkout: Path) -> None:
@@ -231,7 +247,10 @@ def test_shell_syntax_in_a_listed_name_is_not_run(checkout: Path) -> None:
     (checkout / "bin" / "quarto").write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$QUARTO_LOG"\n')
     assert run_line(checkout, lines[0]) == (0, [f"render {n}" for n in names])
     assert run_line(checkout, lines[1]) == (0, [f"render {n} --profile solution" for n in names])
-    rc, calls = run_line(checkout, lines[2])
+    rc, calls = run_line(checkout, lines[2])  # the first alone, the rest in one batch
+    assert rc == 0 and calls == [f"render {names[0]} --to html", f"render {' '.join(names[1:])} --to html"]
+    alone = steps(checkout, SC_DOCUMENTS="names.txt", SC_FRAGMENTS="names.txt", SC_BATCH_SIZE="1")[2]
+    rc, calls = run_line(checkout, alone)
     assert rc == 0 and sorted(calls) == sorted(f"render {n} --to html" for n in names)
     assert not list(checkout.rglob("pwned*"))
 
