@@ -121,7 +121,7 @@ def run(monkeypatch, tmp_path, capsys):
             merges.append((url, body))
             return {"merged": True}
         if url.endswith("/graphql"):
-            assert method == "POST" and body["variables"]["branch"] == msp.BRANCH
+            assert method == "POST" and body["variables"]["head"] == f"refs/heads/{msp.BRANCH}"
             return {"data": an_answer(a_node(REPO, pulls=[a_pull_node(n, opened="2026-12-01T03:00:00Z") for n in (7, 8, 9)]))}
         return one_of_three(int(url[-1]))
 
@@ -382,6 +382,7 @@ def test_a_run_that_meets_no_limit_keeps_its_exit_code(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("answer, error, text", [
     ({"data": None, "errors": [{"type": "RATE_LIMITED"}]}, msp.LimitReached, "until 05:57 UTC"),
+    ({"errors": [{"type": "RATE_LIMIT", "code": "graphql_rate_limit"}]}, msp.LimitReached, "until 05:57 UTC"),
     # Half an answer is an error, or a site missing from it would seem to need nothing.
     ({"data": {"organization": {}}, "errors": [{"message": "Something went wrong"}]}, ValueError, "Something went wrong"),
 ])
@@ -392,3 +393,10 @@ def test_a_query_that_fails_is_an_error(monkeypatch, answer, error, text):
     monkeypatch.setattr(msp, "request", request)
     with pytest.raises(error, match=text):
         msp.ask("query", {}, "t", iter(()))
+
+
+def test_a_query_is_asked_again_after_a_passing_error(monkeypatch):
+    answers, slept = iter([{"data": None, "errors": [{"message": "Something went wrong"}]}, {"data": {"a": 1}}]), []
+    monkeypatch.setattr(msp, "request", lambda *args: next(answers))
+    monkeypatch.setattr(msp.time, "sleep", slept.append)
+    assert msp.ask("query", {}, "t", iter((20,))) == {"a": 1} and slept == [20]

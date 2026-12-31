@@ -131,16 +131,21 @@ def ask(query: str, variables: dict, token: str, waits: Iterator[int]) -> dict:
 
     GitHub reports a failed query, and a used-up limit, in an answer with status 200.
     """
-    answer = read(f"{API}/graphql", token, waits, {"query": query, "variables": variables})
-    errors = answer.get("errors")  # type: ignore[attr-defined]
-    if not errors:
-        return answer["data"]  # type: ignore[index]
-    if any(error.get("type") == "RATE_LIMITED" for error in errors):
-        # Asking about the limits does not count against them.
-        limits = read(f"{API}/rate_limit", token, waits)
-        raise LimitReached(datetime.fromtimestamp(limits["resources"]["graphql"]["reset"], timezone.utc))  # type: ignore[index]
-    # Not the part of the data that did arrive: a repository missing from it would look like one with no sync.
-    raise ValueError(f"GitHub could not answer a query: {errors[0].get('message')}")
+    while True:
+        answer = read(f"{API}/graphql", token, waits, {"query": query, "variables": variables})
+        errors = answer.get("errors")  # type: ignore[attr-defined]
+        if not errors:
+            return answer["data"]  # type: ignore[index]
+        # GitHub has used both names.
+        if any(error.get("type") in ("RATE_LIMIT", "RATE_LIMITED") for error in errors):
+            # Asking about the limits does not count against them.
+            limits = read(f"{API}/rate_limit", token, waits)
+            raise LimitReached(datetime.fromtimestamp(limits["resources"]["graphql"]["reset"], timezone.utc))  # type: ignore[index]
+        wait = next(waits, None)
+        if wait is None:
+            # Not the part of the data that did arrive: a repository missing from it would look like one with no sync.
+            raise ValueError(f"GitHub could not answer a query: {errors[0].get('message')}")
+        time.sleep(wait)
 
 
 def all_repositories(token: str, waits: Iterator[int]) -> list[dict]:

@@ -1,3 +1,4 @@
-- `merge-sync-prs.yml` reads all repositories in two GraphQL queries instead of about 300 requests,
-  so it uses far less of the account's hourly request limit
+- `merge-sync-prs.yml` reads 100 repositories in each GraphQL query.
+  It made about 300 requests a run to read them all,
+  so it now uses far less of the account's hourly request limit
   ([#3305](https://github.com/Morrison-Lab/gha/issues/3305)).
