@@ -2,7 +2,7 @@
 
 ## Tests
 
-The `coverage` job in `_selftest.yml` exercises the new composite inputs
+The `coverage` job in `_selftest-r-packages.yml` exercises the new composite inputs
 (`coverage-type`, `comment-donttest`, `comment-dontrun`, `min-coverage`,
 `upload-coverage`, `failure-artifact-name`) rather than only the happy
 path.

@@ -178,8 +178,9 @@ Its rules in brief:
 ### Tests
 
 A capability's `NOTES.md` can have a Tests section: how to run its tests, which cases to keep, and what CI adds.
-CI runs them from `.github/workflows/_selftest.yml`, `.github/workflows/_selftest-content-checks.yml`,
-and `.github/workflows/_selftest-content-checks-2.yml`.
+CI runs them from the `_selftest*.yml` files in `.github/workflows/`.
+`_selftest-site-renders.yml` and `_selftest-r-packages.yml` run on a pull request only when it changes a file in their `paths:`
+([notes](docs/notes/workflow-audits.md#selftests-with-a-paths-filter)).
 Notes for what has no directory of its own:
 
 - [`check-diff-scoped.sh`](docs/notes/check-diff-scoped.md), the pre-push wrapper for the diff-scoped checks
