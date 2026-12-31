@@ -54,6 +54,7 @@ EXPECTED_WORKFLOW_INPUTS = EXPECTED_COMPOSITE_INPUTS + (
     "pre-render-artifact",
     "pre-render-artifact-path",
     "require-pre-render-artifact",
+    "post-render-command",
     "deploy",
 )
 
@@ -233,11 +234,12 @@ def check_quarto_publish(
         )
 
     errors.extend(check_parallel_jobs(jobs))
+    errors.extend(check_post_render(jobs))
     return errors
 
 
 def run_plan(plan_run: str, formats: str, per_file: str, shards: str,
-             incremental: str = "false") -> tuple[int, list]:
+             incremental: str = "false", post_render: str = "") -> tuple[int, list]:
     """Run the plan job's script; return (exit code, parsed matrix or [])."""
     import json
     import os
@@ -247,7 +249,8 @@ def run_plan(plan_run: str, formats: str, per_file: str, shards: str,
         out = pathlib.Path(tmpdir) / "out"
         out.write_text("", encoding="utf-8")
         env = {**os.environ, "FORMATS": formats, "PER_FILE_FORMATS": per_file,
-               "SHARDS": shards, "INCREMENTAL": incremental, "GITHUB_OUTPUT": str(out)}
+               "SHARDS": shards, "INCREMENTAL": incremental, "POST_RENDER_COMMAND": post_render,
+               "GITHUB_OUTPUT": str(out)}
         result = subprocess.run(["bash", "-c", plan_run], env=env,
                                 capture_output=True, text=True, check=False)
         line = next((ln for ln in out.read_text(encoding="utf-8").splitlines()
@@ -300,6 +303,58 @@ def check_merge(merge_run: str, matrix: list) -> list[str]:
     missing_format = {k: v for k, v in parts.items() if k != slides}
     if run_merge(merge_run, matrix, missing_format)[0] == 0:
         errors.append("merge must fail when a whole-project format's part is missing")
+    return errors
+
+
+POST_RENDER_INPUT = "${{ inputs.post-render-command }}"
+
+
+def run_post_render(step: dict, command: str) -> tuple[int, dict, str]:
+    """Run the post-render step over a small site.
+
+    Return (exit code, {path: text} of the site, the command's working directory).
+    """
+    import os
+    import subprocess
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        project = pathlib.Path(tmpdir).resolve() / "book"
+        site = project / "docs"
+        site.mkdir(parents=True)
+        (site / "index.html").write_text("page", encoding="utf-8")
+        env = {**os.environ, "OUTPUT_DIR": "docs", "POST_RENDER_COMMAND": command}
+        result = subprocess.run(["bash", "-c", str(step.get("run", ""))], cwd=project, env=env,
+                                capture_output=True, text=True, check=False)
+        files = {p.relative_to(site).as_posix(): p.read_text(encoding="utf-8")
+                 for p in site.rglob("*") if p.is_file()}
+        return result.returncode, files, result.stdout.replace(str(project), "PROJECT").strip()
+
+
+def check_post_render(jobs: dict) -> list[str]:
+    """Pin when the post-render command runs and what it can change (gha#1030)."""
+    steps = jobs.get("build", {}).get("steps", [])
+    names = [s.get("name") for s in steps]
+    name = "Run the post-render command"
+    if name not in names:
+        return ["build job has no post-render step"]
+    errors: list[str] = []
+    if not names.index("Render site") < names.index(name) < names.index("Stage rendered site"):
+        errors.append("the post-render command must run after the render and before the site is staged")
+    step = steps[names.index(name)]
+    env = step.get("env", {})
+    if (step.get("if"), step.get("working-directory"), env.get("POST_RENDER_COMMAND"), env.get("OUTPUT_DIR")) != (
+            "inputs.post-render-command != ''", "${{ inputs.path }}", POST_RENDER_INPUT, "${{ inputs.output-dir }}"):
+        errors.append("the post-render step must read post-render-command, path and output-dir, and skip when empty")
+    if "continue-on-error" in step or "${{" in str(step.get("run", "")):
+        errors.append("the post-render step must fail the build and take no value through interpolation")
+    # The command leaves its directory, so only an absolute SITE_DIR still works.
+    code, site, out = run_post_render(step, 'pwd\ncd /\necho edited >> "$SITE_DIR/index.html"\n'
+                                            'echo new > "$SITE_DIR/extra.html"')
+    if (code, site, out) != (0, {"index.html": "pageedited\n", "extra.html": "new\n"}, "PROJECT"):
+        errors.append(f"the post-render command must edit the site from `path`: exit {code}, {site}, {out!r}")
+    for bad in ("false\ntrue", "false | true", 'echo "$NO_SUCH_VARIABLE"'):
+        if run_post_render(step, bad)[0] == 0:
+            errors.append(f"the post-render step must fail when a part of the command fails: {bad!r}")
     return errors
 
 
@@ -445,6 +500,10 @@ def check_parallel_jobs(jobs: dict) -> list[str]:
         errors.append("plan job accepted html after another format")
     if run_plan(plan_run, "html", "", "1", incremental="true")[0] == 0:
         errors.append("plan job accepted incremental-cache")
+    if run_plan(plan_run, "html", "", "1", post_render="true")[0] == 0:
+        errors.append("plan job accepted post-render-command")
+    if (plan.get("steps") or [{}])[0].get("env", {}).get("POST_RENDER_COMMAND") != POST_RENDER_INPUT:
+        errors.append("plan job does not read post-render-command")
 
     build = jobs.get("build", {})
     shard_expr = str(((build.get("strategy") or {}).get("matrix") or {}).get("shard", ""))
@@ -469,6 +528,13 @@ def check_parallel_jobs(jobs: dict) -> list[str]:
             or "needs.merge.result != 'failure'" not in str(deploy.get("if", "")):
         errors.append("deploy job must wait for merge and skip when it fails")
     return errors
+
+
+def replaced(text: str, old: str, new: str) -> str:
+    """Replace `old`, failing when the workflow no longer holds it once."""
+    if text.count(old) != 1:
+        raise ValueError(f"expected one {old!r}, found {text.count(old)}")
+    return text.replace(old, new)
 
 
 def run_self_test() -> int:
@@ -600,6 +666,48 @@ def run_self_test() -> int:
             baseline_composite,
             DEFAULT_WORKFLOW,
             baseline_workflow.replace('if [ "$INCREMENTAL" = "true" ]; then', "if false; then"),
+        ),
+        (
+            "accept post-render-command under parallel-formats",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '[ -n "$POST_RENDER_COMMAND" ]', "false"),
+        ),
+        (
+            "run the post-render command unasked",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, "        if: inputs.post-render-command != ''\n", ""),
+        ),
+        (
+            "stage the site after a failed post-render command",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, "        if: inputs.post-render-command != ''\n", "        if: inputs.post-render-command != ''\n        continue-on-error: true\n"),
+        ),
+        (
+            "give the post-render command a relative site",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, 'SITE_DIR=$(cd "$OUTPUT_DIR" && pwd)', 'SITE_DIR=$OUTPUT_DIR'),
+        ),
+        (
+            "carry on after a failed line of the post-render command",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, 'bash -euo pipefail -c "$POST_RENDER_COMMAND"', 'bash -c "$POST_RENDER_COMMAND"'),
+        ),
+        (
+            "stage the site before the post-render command",
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, "      - name: Render site\n", "      - name: Stage rendered site\n        run: true\n\n      - name: Render site\n"),
         ),
         (
             "download the freeze parts with merge-multiple",

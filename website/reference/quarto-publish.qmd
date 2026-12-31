@@ -41,6 +41,7 @@ skip the deploy.
 | `fail-on-render-warning` | boolean | `false` | Fail the build if the render log holds a warning that `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's `[WARNING]`, or R's `Warning message:`. Each such warning becomes an annotation either way; `false` makes them warnings instead of errors. Off by default, so a warning never stops a deploy; `preview` fails on them by default. |
 | `allow-render-warnings` | string | `''` | Newline-separated Python regular expressions for known-benign render warnings. A warning whose text one of them matches is listed in the log and does not fail the build. Lines starting with `#` are comments. |
 | `forbid-log-patterns`      | string  | `''`                                              | Newline-separated fixed string patterns that fail the build if found in the render log (e.g. missing listing files).                              |
+| `post-render-command` | string | `''` | Shell command run in the build job after the render and before the deploy (working directory `path`), to change, add or remove files under `$SITE_DIR`, the absolute path of the rendered site. For example, `quarto render --profile slides --output-dir "$SITE_DIR/slides"` adds a second render to the site. It runs on the runner, also with `cluster-render`. The caches are saved before it runs, so an incremental publish starts from the unedited site. A failing command fails the build, and nothing is deployed. Cannot be combined with `parallel-formats`. |
 | `timezone`                 | string  | `''`                                              | IANA time zone (e.g. `America/Los_Angeles`) exported as `TZ` for the render and later steps, so `date: last-modified` stamps are not in UTC. Empty leaves the runner's time zone unchanged. A value containing a newline or `=` is rejected. |
 | `cluster-render` | boolean | `false` | Run the render on a WWU CS cluster node through `condor-batch` instead of on the runner. The output directory, `_freeze` and `.quarto` come back, so later steps are unchanged. Needs a runner with the cluster ssh key; the setup steps still run on the runner, and `lds-ci.sif` has no renv and no Chromium. Falls back to the runner when the cluster cannot run the job. |
 | `cluster-head` | string | `''` | Cluster head, or a space- or comma-separated list, for `cluster-render`. Empty spreads jobs over `cse-head.cluster.cs.wwu.edu` and `csci-head.cluster.cs.wwu.edu`, and adds the csci-lab desktop pool (`csci-lab-head.cs.wwu.edu:922`) when `cluster-image-file` is set, because that pool has no cluster home to read `cluster-image` from. |
@@ -214,6 +215,7 @@ jobs:
     #     downlit and xml2 packages
     #   forbid-log-patterns: |  # fail on specific forbidden substrings in render log
     #     doesn't match any files or folders
+    #   post-render-command: quarto render --profile slides --output-dir "$SITE_DIR/slides"  # edit the site before its deploy
     #   timezone: America/Los_Angeles # export TZ for the render (e.g. for date: last-modified)
     #   timeout-minutes: 90 # raise the 45-minute render cap for a site that renders slowly
     #   checkout-submodules: true

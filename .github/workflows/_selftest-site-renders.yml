@@ -168,6 +168,18 @@ jobs:
           submodules: 'false'
           formats: html
           setup-julia: true
+          post-render-command: echo '<!-- post-render-ran -->' >> "$SITE_DIR/index.html"
+      - name: Assert the post-render command edited the uploaded copy only (gha#1030)
+        shell: bash
+        env:
+          RENDERED: ${{ runner.temp }}/_ci-julia/_site/index.html
+        run: |
+          set -euo pipefail
+          grep -q 'post-render-ran' _preview_upload/site/index.html
+          if grep -q 'post-render-ran' "$RENDERED"; then
+            echo "::error::The post-render command edited the render's own output, which the caches hold."
+            exit 1
+          fi
       - name: Assert the {julia} chunk executed
         shell: bash
         env:

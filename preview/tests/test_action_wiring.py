@@ -4,7 +4,9 @@ Ensures that the composite action and its caller reusable workflow agree on
 input names, types, step IDs, and output forwarding.
 """
 
+import os
 import pathlib
+import subprocess
 import sys
 
 import pytest
@@ -31,6 +33,9 @@ DOCX_INSTALL_STEP = "Install Python dependencies for DOCX tracked changes"
 DOCX_STEP = "Create DOCX tracked changes"
 RENDER_STEP = "Render Quarto site"
 STAGE_STEP = "Stage site for upload"
+PRUNE_STEP = "Drop pages that match the published site"
+POST_RENDER_STEP = "Run the post-render command"
+UPLOAD_STEP = "Upload preview artifact"
 
 DETECT_STEP_ID = "changed-chapters"
 DOCX_STEP_ID = "docx-tracked-changes"
@@ -62,6 +67,7 @@ NEW_INPUTS = (
     "prune-keep-pages",
     "docx-tracked-changes",
     "docx-tracked-changes-glob",
+    "post-render-command",
 )
 
 
@@ -260,6 +266,59 @@ def test_step_execution_order_before_staging(steps):
 @pytest.mark.parametrize("step_name", [DETECT_STEP, BANNER_STEP, HIGHLIGHT_STEP, DOCX_STEP])
 def test_no_value_reaches_the_run_body_through_interpolation(steps, step_name):
     assert "${{" not in step_named(steps, step_name)["run"]
+
+
+def test_the_post_render_command_edits_what_the_upload_holds(steps):
+    """After the pruning, which would take a banner on every page for a change (gha#1030)."""
+    order = [index_of(steps, name) for name in (STAGE_STEP, PRUNE_STEP, POST_RENDER_STEP, UPLOAD_STEP)]
+    assert order == sorted(order)
+    assert step_named(steps, UPLOAD_STEP)["with"]["path"] == "_preview_upload/"
+
+
+def test_the_post_render_step_reads_its_inputs(steps):
+    step = step_named(steps, POST_RENDER_STEP)
+    assert step["if"] == "github.event.action != 'closed' && inputs.post-render-command != ''"
+    assert step["working-directory"] == "${{ inputs.path }}"
+    assert "continue-on-error" not in step
+    assert step["env"] == {
+        "POST_RENDER_COMMAND": "${{ inputs.post-render-command }}",
+        "CHANGED_CHAPTERS": f"${{{{ steps.{DETECT_STEP_ID}.outputs.changed-chapters }}}}",
+        "DETECTION_STATUS": f"${{{{ steps.{DETECT_STEP_ID}.outputs.detection-status }}}}",
+    }
+
+
+def run_post_render(steps, tmp_path, command):
+    """Run the post-render step's script from a project in a subdirectory."""
+    write(tmp_path, "_preview_upload/site/index.html", "page")
+    write(tmp_path, "book/_site/index.html", "page")
+    env = {
+        **os.environ,
+        "GITHUB_WORKSPACE": str(tmp_path),
+        "POST_RENDER_COMMAND": command,
+        "CHANGED_CHAPTERS": '["chapters/02"]',
+        "DETECTION_STATUS": "compared",
+    }
+    script = step_named(steps, POST_RENDER_STEP)["run"]
+    return subprocess.run(
+        ["bash", "-c", script], cwd=tmp_path / "book", env=env, capture_output=True, text=True, check=False
+    )
+
+
+def test_the_post_render_command_edits_the_staged_copy_only(steps, tmp_path):
+    result = run_post_render(
+        steps, tmp_path, 'pwd\necho "$DETECTION_STATUS $CHANGED_CHAPTERS" > "$SITE_DIR/index.html"'
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == str(tmp_path / "book")
+    staged = tmp_path / "_preview_upload" / "site" / "index.html"
+    assert staged.read_text(encoding="utf-8") == 'compared ["chapters/02"]\n'
+    # `_site` is what the incremental cache holds.
+    assert (tmp_path / "book" / "_site" / "index.html").read_text(encoding="utf-8") == "page"
+
+
+@pytest.mark.parametrize("command", ["false\ntrue", "false | true", 'echo "$NO_SUCH_VARIABLE"'])
+def test_a_failing_post_render_command_fails_the_build(steps, tmp_path, command):
+    assert run_post_render(steps, tmp_path, command).returncode != 0
 
 
 def test_the_reusable_workflow_forwards_every_new_input(workflow, action):

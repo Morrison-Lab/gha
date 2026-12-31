@@ -51,6 +51,7 @@ turn it off for a pure-markdown site.
 | `fail-on-render-warning` | boolean | `true` | Fail the build if the render log holds a warning that `allow-render-warnings` does not cover: Quarto's `WARN`, Pandoc's `[WARNING]`, or R's `Warning message:`. Each such warning becomes an annotation either way; `false` makes them warnings instead of errors. |
 | `allow-render-warnings` | string | `''` | Newline-separated Python regular expressions for known-benign render warnings. A warning whose text one of them matches is listed in the log and does not fail the build. Lines starting with `#` are comments. |
 | `forbid-log-patterns` | string | `''` | Newline-separated fixed string patterns that fail the build if found in the render log (e.g. missing listing files). |
+| `post-render-command` | string | `''` | Shell command run in the build job after the render and before the upload (working directory `path`), to change, add or remove files under `$SITE_DIR`. Cannot be combined with `parallel-formats`. See [Editing the site before the upload](#editing-the-site-before-the-upload). |
 | `post-build-command` | string | `''` | Shell command run in the build job after the site is rendered and uploaded (working directory `path`, site in `$OUTPUT_DIR`), so checks that read the site need no second runner wait. |
 | `post-build-continue-on-error` | boolean | `false` | A failing `post-build-command` does not fail the job or hold back the deploy (the step is still marked failed). |
 | `timezone` | string | `''` | IANA time zone (e.g. `America/Los_Angeles`) exported as `TZ` for the render and later steps, so `date: last-modified` stamps are not in UTC. Empty leaves the runner's time zone unchanged. A value containing a newline or `=` is rejected. |
@@ -99,6 +100,57 @@ is reported, and a source edit that changes no rendered output is not.
 
 Only `contents: read`, granted on the calling job as in the example.
 The build half is read-only and must never write to the base repo.
+
+## Editing the site before the upload
+
+`post-render-command` runs after the render and every other step that edits pages,
+and before the site is uploaded.
+Its working directory is `path`, and three variables describe the site:
+
+- `$SITE_DIR` is the absolute path of the site that is uploaded.
+- `$CHANGED_CHAPTERS` holds the `changed-chapters` output.
+- `$DETECTION_STATUS` holds the `detection-status` output.
+
+The last two are empty unless the comparison with the published site ran.
+A site's own banner script then needs no second job
+that downloads the preview, edits it, and uploads it again:
+
+```yaml
+with:
+  detect-changed-chapters: true
+  post-render-command: |
+    HTML_DIR="$SITE_DIR" python3 .github/scripts/add-page-banners.py
+```
+
+A command can also render another profile into a directory of the site,
+because Quarto is installed on the runner that runs it:
+
+```yaml
+with:
+  post-render-command: |
+    quarto render --profile assignments --output-dir "$SITE_DIR/assignments"
+```
+
+The command differs from `post-build-command` in what it can change:
+
+| | `post-render-command` | `post-build-command` |
+|---|---|---|
+| Runs | before the upload | after the upload |
+| Site | `$SITE_DIR`, the uploaded copy | `$OUTPUT_DIR`, the render's own output |
+| Its edits reach the preview | yes | no |
+
+Four limits follow from where the command runs:
+
+- `$SITE_DIR` is a copy, so its edits never enter the render caches,
+  and an incremental preview doesn't edit a page twice.
+- The comparison with the published site runs first and doesn't see the edits.
+  When the publish workflow makes an edit that the preview's render lacks,
+  every page counts as changed
+  unless `changed-chapters-normalize-patterns` blanks that edit.
+- With `prune-unchanged-pages`, the dropped pages are absent from `$SITE_DIR`.
+- With `cluster-render`, the render runs on the cluster and the command on the runner.
+
+A failing command fails the build, so no preview is deployed.
 
 ## Starting a missing preview
 
@@ -198,6 +250,7 @@ jobs:
     #   fail-on-render-warning: false      # annotate render warnings without failing (default true fails)
     #   allow-render-warnings: |           # regexes for known-benign render warnings
     #     downlit and xml2 packages
+    #   post-render-command: HTML_DIR="$SITE_DIR" python3 .github/scripts/add-page-banners.py  # edit the site before its upload
     #   post-build-command: python3 tools/check_site.py --site "$OUTPUT_DIR"  # run site checks in this job
     #   forbid-log-patterns: |             # fail on specific forbidden substrings in render log
     #     doesn't match any files or folders
