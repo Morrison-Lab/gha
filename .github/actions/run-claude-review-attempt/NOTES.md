@@ -62,7 +62,7 @@
 ## Telling the plugin that this is a review
 
 - The `Run Claude Code Review` step sets `AI_CONFIG_REVIEW_RUN` to `true`.
-  The ai-config plugin then skips the hooks that a review run cannot obey,
+  The ai-config plugin then skips the hooks whose request does not fit a review,
   such as one that asks the agent to install a missing tool.
   The list is `QUIET_IN_REVIEW` in ai-config's `scripts/lib/ci_run.py`
   ([ai-config#7913](https://github.com/Morrison-Lab/ai-config/issues/7913)).
