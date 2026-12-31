@@ -2,16 +2,26 @@
 
 ## GitHub access in remote / web sessions
 
-Claude Code on the web (and other remote/CI sessions) runs in a sandbox where the
-`gh` and `glab` CLIs are **not installed** and there is no direct GitHub API
-access. Skills and built-in commands that tell you to "use `gh`" --
-`/review`,
+What a remote session can do on GitHub differs between sessions, so test it before you work around it.
 
-`/code-review --comment`, `/security-review`, `/verify`, PR babysitting, PR
-creation -- only work if their GitHub steps are translated to the GitHub MCP tools
-(`mcp__github__*`). When a skill or command instructs a `gh`/`glab` command in
-such a session, substitute the equivalent MCP tool below. (In a local session
-where `gh` is on `PATH`, use `gh` as the skill describes.)
+- **Some sessions have `gh`** (Claude Code on the web, 2026-12-31).
+  There `gh api` answers REST calls for the repositories that the session was given,
+  and it can read check-run annotations and job logs.
+  Commands that need GraphQL, such as `gh pr view`, are refused.
+- **Others have no `gh` or `glab`.**
+  In those, translate a skill or command that says to use `gh`, such as `/review` or `/code-review --comment`,
+  to the GitHub MCP tools (`mcp__github__*`) in the table below.
+  Those tools give no annotation text (seen on 2026-11-10, gha#1813).
+- **In a local session**, use `gh` as the skill describes.
+
+**A cloud session may be unable to download an Actions artifact.**
+GitHub answers the download with an address on a `*.blob.core.windows.net` host, and the session's network settings can refuse that host
+(seen on 2026-11-10 and 2026-12-31, gha#1813).
+
+- **Do:** read the job log instead, or the check-run annotations if the session has `gh`, when they hold the fact you need.
+  When only the artifact holds it, ask at once for a session on a self-hosted runner to read it,
+  or name the host that Ezra would have to allow.
+- **Don't:** schedule a retry, since the next attempt meets the same refusal.
 
 This repo is `Morrison-Lab/gha` (moved there from `d-morrison/gha`), so MCP
 calls use `owner: Morrison-Lab`, `repo: gha`.
