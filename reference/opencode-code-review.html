@@ -87,9 +87,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-0f87f2f18e9d8979d16f1f119c97d98f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1966,13 +1966,14 @@ cookieconsent.run({
 <p>A finished run is refused as failed in these cases (<a href="https://github.com/Morrison-Lab/gha/issues/2558">gha#2558</a>):</p>
 <ul>
 <li>its text states no verdict;</li>
-<li>it reads as clean but carries no review-data block, or an unreadable one;</li>
+<li>it reads as clean but carries no review-data block, or an unreadable one that the workflow did not repair (see below);</li>
 <li>it reads as clean, but the diff was cut at 210,000 bytes before the model saw it (a diff over that size is first replaced by the net diff, then each generated file keeps its header and a count of its changed lines, then each run of unchanged context lines becomes one <code>~</code> line, and it is cut only if still over);</li>
 <li>it reads as clean, but the diff was attached in parts and OpenCode replaced the session with a summary during the run, which may have dropped parts that the model had not judged yet;</li>
 <li>it reads as clean, but an assessment is empty, repeats the prompt’s example, has fewer than six distinct words, or matches the other assessment;</li>
 <li>it reads as clean, but the model’s own summary after it says work was left (see below);</li>
 <li>it reads as clean, but names none of the changed files.</li>
 </ul>
+<p>The model writes its review data twice, in a hidden comment and in a visible <code>json</code> block right after it. When the hidden copy is unreadable and the two differ only in commas and spacing, the workflow replaces the hidden copy with the visible one before it judges the review (<a href="https://github.com/Morrison-Lab/gha/issues/3349">gha#3349</a>). It does so only when every verdict in the text is <code>APPROVE</code>, <code>COMMENT</code>, or <code>CLEAN</code> and every review-data block says <code>CLEAN</code> (<a href="https://github.com/Morrison-Lab/gha/issues/3354">gha#3354</a>).</p>
 <p>The refused text stays in the comment, folded and fenced, so nothing reads it as a verdict. A review passes without these tests when each review-data block asks for changes, as <code>NOT_CLEAN</code> does. With no readable block, the verdict section must open with a request for changes, such as <code>REQUEST_CHANGES</code> or “Needs more work”. Any other verdict is held to the clean rules. A posted review’s last line says how many of the changed files it names, such as <code>names 3 of 11 changed files</code>: read a clean review of a large pull request with a low count as a partial read.</p>
 <p>When a run fills the model’s context, OpenCode has the model summarize its work so far and prints that summary with the review. The workflow leaves such a summary out of the comment, with any closing words after it, and writes both to the run log (<a href="https://github.com/Morrison-Lab/gha/issues/2689">gha#2689</a>). A clean review stands only if a summary printed after it gives “(none)” as its active and blocked work.</p>
 <p>Before a clean review is refused because the session was summarized, the run tries the next model in <code>opencode-fallback-model</code>, which may take a longer session (<a href="https://github.com/Morrison-Lab/gha/issues/3183">gha#3183</a>). The comment then holds the next model’s review, not the first one’s. On 2026-12-29, OpenCode 1.18.21 listed an input limit of 160,000 tokens for <code>opencode/big-pickle</code>. Its built-in list did not hold <code>opencode-go/deepseek-v4.1-flash</code>, the first default fallback. In a test with a shorter prompt and a limit set to 1,000,000 tokens, that model read <a href="https://github.com/Morrison-Lab/psw/pull/1108">a pull request</a> that <code>opencode/big-pickle</code> had summarized three times, and OpenCode wrote no summary. A review that asks for changes is posted without another read.</p>
