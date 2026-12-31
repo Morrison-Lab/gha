@@ -7788,6 +7788,18 @@
     ]
   },
   {
+    "objectID": "reference/lint-workflows.html#pinning-outside-actions",
+    "href": "reference/lint-workflows.html#pinning-outside-actions",
+    "title": "lint-workflows.yml",
+    "section": "Pinning outside actions",
+    "text": "Pinning outside actions\nzizmor’s unpinned-uses audit reports an action that names a tag or a branch instead of a commit. By default it reports every such action, the lab’s own @v3 references included. This .github/zizmor.yml allows those and keeps the rule for all other owners:\nrules:\n  unpinned-uses:\n    config:\n      policies:\n        \"Morrison-Lab/*\": ref-pin\n        \"*\": hash-pin\nref-pin accepts any tag, and a branch such as @main too. So \"*\": ref-pin would let a new outside action in with no commit pin.\nPut the version last on a pinned line, after any exemption:\n- uses: actions/checkout@&lt;commit&gt;  # zizmor: ignore[artipacked] pushes  # v7.0.0\nDependabot updates a version comment only when the comment ends with the old version. Otherwise it changes the commit and leaves the old version beside it.\nWhen you change this policy, also search the repository’s workflows and dependabot.yml for comments that describe the old one.",
+    "crumbs": [
+      "Overview",
+      "Reference",
+      "lint-workflows.yml"
+    ]
+  },
+  {
     "objectID": "reference/lint-workflows.html#landing-on-a-repo-with-pre-existing-findings",
     "href": "reference/lint-workflows.html#landing-on-a-repo-with-pre-existing-findings",
     "title": "lint-workflows.yml",
