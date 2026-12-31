@@ -25,6 +25,12 @@
 #      host, started some other way (a bare `nohup ./run.sh`). It names the PID.
 # Either refusal exits 75 (EX_TEMPFAIL) and starts nothing.
 #
+# Before it starts the listener, it sets any job hook that the runner's .env lacks
+# (scripts/install-runner-cleanup-hook.sh). Only register-self-hosted-runner.sh
+# did so, so a runner set up without that script had no hooks, and
+# actions/setup-python failed there (gha#1205). A hook that .env sets already is
+# kept, and a failure here warns and never stops the start.
+#
 # GitHub deletes the registration of a runner that stays off for weeks. The
 # listener then stops with an error, but run.sh exits 0 on it, so the unit
 # restarted it 7 to 8 times a minute (gha#2774). After run.sh ends, this script
@@ -39,6 +45,8 @@
 set -euo pipefail
 
 RUNNER_DIR="${RUNNER_DIR:?set RUNNER_DIR to the runner directory}"
+# Absolute, because the script cd-s into the runner directory before it uses it.
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 if [ -n "${RUNNER_INSTANCE:-}" ]; then
   host_conf="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/gha-runner@$RUNNER_INSTANCE.service.d/host.conf"
   if ! grep -qE '^ConditionHost=[^[:space:]]+' "$host_conf" 2> /dev/null; then
@@ -78,6 +86,10 @@ if [ -n "$listeners" ]; then
     "not starting a second one. Stop it between jobs first." >&2
   exit 75
 fi
+
+# The listener reads .env only when it starts, so this comes first.
+RUNNER_DIR="$physical_dir" bash "$SCRIPT_DIR/install-runner-cleanup-hook.sh" ||
+  echo "warning: the job hooks were not set in $physical_dir/.env; jobs run without the disk check, the Python setup and the cleanup" >&2
 
 ./run.sh "$@" 9>&- &
 child=$!
