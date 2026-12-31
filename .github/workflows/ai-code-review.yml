@@ -220,7 +220,7 @@ jobs:
           REF_ARGS=()
           BRANCH_FILTER=()
           if [ -n "$REF_ARG" ]; then
-            REF_ARGS=($REF_ARG)
+            read -ra REF_ARGS <<< "$REF_ARG"
             BRANCH_FILTER=(--branch "$PR_BRANCH" --event workflow_dispatch)
           fi
           if [ "$IS_FORK" = "true" ]; then
