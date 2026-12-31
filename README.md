@@ -806,6 +806,9 @@ with `contents: write` + `pull-requests: write`. [`.github/dependabot.yml`](.git
 bumps these pins as upstreams publish releases, so they stay current instead of
 freezing.
 When adding a new third-party action, pin it the same way.
+Keep the version as the last text on the line, or Dependabot does not update it.
+The [`lint-workflows` reference page](https://morrison-lab.github.io/gha/reference/lint-workflows.html)
+has the zizmor setting that enforces these pins.
 
 First-party `Morrison-Lab/gha/*` self-references and most [`examples/`](examples/)
 templates intentionally track a moving major tag, the one that the

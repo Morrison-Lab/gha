@@ -35,6 +35,39 @@ are worth running.
 Only `contents: read`, granted on the calling job as in the example:
 zizmor and CodeQL flag a caller with no `permissions:` block.
 
+## Pinning outside actions
+
+zizmor's [`unpinned-uses`](https://github.com/zizmorcore/zizmor/blob/main/docs/audits.md#unpinned-uses)
+audit reports an action that names a tag or a branch instead of a commit.
+By default it reports every such action, the lab's own `@v3` references included.
+This `.github/zizmor.yml` allows those and keeps the rule for all other owners:
+
+```yaml
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "Morrison-Lab/*": ref-pin
+        "*": hash-pin
+```
+
+`ref-pin` accepts any tag, and a branch such as `@main` too.
+So `"*": ref-pin` would let a new outside action in with no commit pin.
+
+Put the version last on a pinned line, after any exemption:
+
+```yaml
+- uses: actions/checkout@<commit>  # zizmor: ignore[artipacked] pushes  # v7.0.0
+```
+
+Dependabot updates a version comment only when
+[the comment ends with the old version](https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_updater/workflow_updater/version_commenter.rb).
+Otherwise it changes the commit and leaves the old version beside it.
+
+When you change this policy,
+also search the repository's workflows and `dependabot.yml`
+for comments that describe the old one.
+
 ## Landing on a repo with pre-existing findings
 
 A repo that has never run either tool before will likely see a real backlog
