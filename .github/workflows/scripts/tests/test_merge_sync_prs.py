@@ -3,6 +3,7 @@
 
 import base64
 import json
+import runpy
 import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
@@ -285,3 +286,95 @@ def test_a_label_added_after_the_list_was_read_keeps_it_out_of_the_issue(run, mo
 def test_a_request_may_get_an_empty_answer(monkeypatch, answer, value):
     monkeypatch.setattr(msp.urllib.request, "urlopen", lambda call, timeout: BytesIO(answer))
     assert msp.request("https://api.github.com/x", "t", "POST", {}) == value
+
+
+def refusal(code=403, remaining="0", reset="1798696625"):
+    headers = {"X-RateLimit-Remaining": remaining, "X-RateLimit-Reset": reset}
+    return urllib.error.HTTPError("u", code, "no", headers, BytesIO(b"{}"))
+
+
+@pytest.mark.parametrize("error, limited", [
+    (refusal(), True),
+    (refusal(code=429), True),
+    (refusal(remaining="12"), False),
+    (refusal(code=404), False),
+    (refusal(reset=None), False),
+])
+def test_only_a_used_up_limit_stops_the_run(monkeypatch, error, limited):
+    def refuse(call, timeout):
+        raise error
+
+    monkeypatch.setattr(msp.urllib.request, "urlopen", refuse)
+    with pytest.raises(msp.LimitReached if limited else urllib.error.HTTPError) as raised:
+        msp.request("https://api.github.com/x", "t")
+    assert not limited or str(raised.value) == "GitHub's hourly request limit is used up until 05:57 UTC"
+
+
+def test_a_used_up_limit_ends_the_run_at_once_and_leaves_the_issue_alone(run, monkeypatch, capsys, tmp_path):
+    answer, calls, waits = msp.request, [], []
+
+    def limit_at_the_second(url, *args):
+        calls.append(url)
+        if url.endswith("/pulls/8"):
+            raise msp.LimitReached(NOW)
+        return answer(url, *args)
+
+    monkeypatch.setattr(msp, "request", limit_at_the_second)
+    monkeypatch.setattr(msp.time, "sleep", waits.append)
+    monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    assert msp.stop_at_limit(msp.main) == 0
+    out = capsys.readouterr().out
+    assert f"- {REPO}#7: merged." in out and "Stopped early: GitHub's hourly request limit is used up until 04:00 UTC." in out
+    # Nothing after the refusal: no wait, no third pull request, and no rewrite of the issue from half a list.
+    assert calls[-1].endswith("/pulls/8") and not waits
+    assert (tmp_path / "output").read_text() == "limited=true\n"
+
+
+def test_an_error_before_the_limit_still_fails_the_run(run, monkeypatch, capsys):
+    answer = msp.request
+
+    def fail_then_limit(url, *args):
+        if url.endswith("/pulls/7"):
+            raise refusal(remaining="12")
+        if url.endswith("/pulls/8"):
+            raise msp.LimitReached(NOW)
+        return answer(url, *args)
+
+    monkeypatch.setattr(msp, "request", fail_then_limit)
+    monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
+    assert msp.stop_at_limit(msp.main) == 1
+    assert "::error::1 error(s) came before the limit." in capsys.readouterr().out
+
+
+def test_a_limit_on_the_built_in_token_leaves_the_rest_of_the_job_alone(run, monkeypatch):
+    answer = msp.request
+
+    def limit_the_issues(url, *args):
+        if "/issues" in url:
+            raise msp.LimitReached(NOW)
+        return answer(url, *args)
+
+    monkeypatch.setattr(msp, "request", limit_the_issues)
+    out, merges, _ = run()
+    assert len(merges) == 1 and "Left the issue about held pull requests as it is" in out
+
+
+def test_the_script_itself_stops_at_the_limit(monkeypatch, capsys):
+    def refuse(call, timeout):
+        raise refusal()
+
+    monkeypatch.setattr(msp.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("ISSUE_TOKEN", "t")
+    with pytest.raises(SystemExit) as ended:
+        runpy.run_path(msp.__file__, run_name="__main__")
+    assert ended.value.code == 0 and "Stopped early" in capsys.readouterr().out
+
+
+def test_a_run_that_meets_no_limit_keeps_its_exit_code(monkeypatch, tmp_path):
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    assert [msp.stop_at_limit(lambda code=code: code) for code in (0, 1)] == [0, 1]
+    assert not (tmp_path / "output").exists()
