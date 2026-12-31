@@ -36,6 +36,10 @@ MACROS = [
     r"\def\naturals{\mathbb{N}}",
     r"\def\reals{\mathbb{R}}",
     r"\providecommand{\wald}[1]{\text{Wald}_{#1}}",
+    r"\providecommand{\tp}[1]{{#1}^{\top}}",
+    r"\providecommand{\pt}[1]{{\paren{#1}}^\top}",
+    r"\providecommand{\gram}[1]{{#1}^{\top}{#1}}",
+    r"\def\vxt{\vx^{\top}}",
 ]
 
 
@@ -59,6 +63,34 @@ def operators(tmp_path):
 ])
 def test_a_name_in_a_font_is_flagged_with_its_macro(operators, math, text, macro):
     assert [(hit[0], hit[2]) for hit in cro.font_hits(math, operators)] == [(text, (macro,))]
+
+
+@pytest.mark.parametrize("math, text", [
+    (r"\design^\top \design", r"^\top"),
+    (r"\design^{\top}\vx", r"^{\top}"),
+    (r"(1, 2) ^ { \top }", r"^ { \top }"),
+    (r"\vx^\top_i", r"^\top"),
+])
+def test_a_transpose_is_flagged_with_the_macros_that_print_it(operators, math, text):
+    # Neither \gram, which prints a product, nor \vxt, which takes no argument.
+    macros = (r"\tp{...}", r"\pt{...}")
+    assert cro.font_hits(math, operators) == [(text, r"\top", macros)]
+
+
+@pytest.mark.parametrize("math", [
+    r"\sum_{t=1}^T x_t",        # the last time step
+    r"\mX^{-\top}",             # no macro prints an inverse transpose
+    r"\mX^{\!\top}",            # a spacing the macro would change
+    r"p \land \top",            # the logical constant
+    r"x^\topple",               # another command
+    r"\tp{\design} \design",
+])
+def test_these_transpose_lookalikes_pass(operators, math):
+    assert cro.font_hits(math, operators) == []
+
+
+def test_a_transpose_passes_when_no_macro_prints_one():
+    assert cro.font_hits(r"\vx^\top", cro.NO_OPERATORS) == []
 
 
 @pytest.mark.parametrize("math", [
@@ -221,6 +253,18 @@ def test_the_macros_file_reaches_the_scan(repo):
     result = run_main(repo, CRO_WHOLE_TREE="true", CRO_GLOBS="fonts.qmd")
     assert result.returncode == 1
     assert r"from Morrison-Lab/macros that prints it: \Var{...}." in result.stdout
+
+
+def test_a_transpose_on_an_added_line_blocks(repo):
+    (repo / "latex-macros").mkdir()
+    (repo / "latex-macros" / "macros.qmd").write_text("\n".join(MACROS) + "\n")
+    page = repo / "page.qmd"
+    page.write_text(page.read_text() + "New $\\vx^\\top \\vx$.\n")
+    git(repo, "commit", "-qam", "add")
+    result = run_main(repo, CRO_BASE_REF="main")
+    assert result.returncode == 1
+    assert (r"line=2::'^\top' types '\top' by hand. Use a macro from Morrison-Lab/macros "
+            r"that prints it: \tp{...}, \pt{...}.") in result.stdout
 
 
 def test_defaults_agree():
