@@ -15,7 +15,9 @@ on:
       - pkgdown/**
       - spellcheck/**
       - test-coverage/**
-      - scripts/**
+      - scripts/install-sudo-env-shim.sh
+      - scripts/pick-apt-mirror.sh
+      - scripts/with-r-install-lock.sh
       - .github/workflows/_selftest-r-packages.yml
       - .github/workflows/check-extra.yml
       - .github/workflows/pkgdown.yml

@@ -6,16 +6,17 @@ requests that change one of those paths (gha#1863).  A file missing from the
 filter would skip the tests of the very change that breaks it, with nothing red.
 
 The audit follows each local action (`uses: ./name`) and each repository file
-that a job names by its path, then the files that those name in turn.  It also
-fails a filter that could hide a run on `main`, that excludes paths, or that
-names a path no file has.
+that a job names by its path.  It then does the same inside each script and
+action file it reaches, but not inside a workflow or a data file.  It also fails
+a filter that could hide a run on `main`, that excludes paths, or that names a
+path no file has.
 
-It finds a literal path with a `/` in it, a path relative to the file that
-names it, and a pathlib join such as `ROOT / "preview" / "action.yml"`.
-It does not find a file at the root named without a `/`, a whole directory
-or a glob that a job hands to a command, a name built at run time, a Python
-import, or a local action that another action calls.  A reviewer reads a new
-job for those.
+It finds a path with a `/` in it, from the root or from the folder of the file
+that names it, a directory named with `../`, and a pathlib join such as
+`ROOT / "preview" / "action.yml"`.
+It does not find a file named without a `/`, any other directory, a glob, a
+name built at run time, a Python import, or a local action that another action
+calls.  A reviewer reads a new job for those.
 
 Usage:
     python3 audit_selftest_paths.py [--root DIR]
