@@ -12,8 +12,8 @@ shortcodes:
 website:
   title: "Morrison-Lab/gha"
   description: >-
-    Central, reusable GitHub Actions for d-morrison / UCD-SERG / ucdavis
-    R-package and Quarto repositories.
+    Central, reusable GitHub Actions for the R-package and Quarto
+    repositories of the Morrison Lab and its collaborators.
   site-url: "https://morrison-lab.github.io/gha/"
   google-analytics: "G-VLDZY2T3JF"
   cookie-consent:

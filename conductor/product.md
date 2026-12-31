@@ -2,7 +2,7 @@
 
 ## Vision
 
-A centralized repository of reusable GitHub Actions workflows and composite actions serving d-morrison, UCD-SERG, and ucdavis organizations.
+A centralized repository of reusable GitHub Actions workflows and composite actions serving the Morrison-Lab organization and its collaborators, such as UCD-SERG.
 It focuses on maintaining CI/CD consistency, code quality, and security checks across R-package and Quarto repositories, allowing consumer repositories to call workflows via small stubs.
 
 ## Key Goals
