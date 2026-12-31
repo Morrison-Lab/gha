@@ -62,7 +62,7 @@ runs:
         # packages they do. Otherwise each job undoes the other's (gha#2807).
         R_PACKAGES="$(bash "$GITHUB_ACTION_PATH/../scripts/hold-back-packages.sh")"
         export R_PACKAGES
-        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'pak::pkg_install(scan(text = Sys.getenv("R_PACKAGES"), what = "", quiet = TRUE))'
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript "$GITHUB_ACTION_PATH/../scripts/install-with-pak.R"
 
     - name: Set up R dependencies
       if: inputs.preinstalled-toolchain != 'true'
