@@ -410,7 +410,7 @@ def test_the_category_rule_reads_only_the_defining_sentence():
 
 
 def test_category_levels(repo, monkeypatch, capsys):
-    (repo / "b.qmd").write_text(div("A **table** has rows:\n\n$$\nT \\eqdef r\n$$"))
+    (repo / "b.qmd").write_text(div("A **table** has rows:\n\n$$\nT \\eqdef r + 1\n$$"))
     git(repo, "add", ".")
     for env, code, level in [({}, 0, "warning"), ({"DE_CATEGORY": "fail"}, 1, "error"),
                              ({"DE_CATEGORY": "fail", "DE_FAIL": "false"}, 0, "warning")]:
@@ -429,6 +429,123 @@ def test_category_default_agrees_in_script_action_and_workflow():
                  ".github/workflows/check-definition-equations.yml"):
         block = (root / path).read_text().split("  category:")[1]
         assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_CATEGORY}'"), path
+
+
+# -- the second-name rule (gha#3348) -------------------------------------------
+
+def second(math: str, extra: str = ""):
+    """The symbol that the second-name rule reports for this display, or None."""
+    text = div(f"The **term** is\n\n$$\n{math}\n$$\n{extra}")
+    found = de.check_second_name("p.qmd", text.split("\n"), None)
+    return found[0].message.split("$")[1] if found else None
+
+
+# The first is from lds#4431.
+@pytest.mark.parametrize("math, symbol", [
+    (r"\Est{\balacc} \eqdef \Est{\TPR}_{\mathrm{macro}}.", r"\Est{\TPR}_{\mathrm{macro}}"),
+    (r"\condE{Y}{x_k} \eqdef \mean_k", r"\mean_k"),
+    (r"a \eqdef b", "b"),
+    (r"a := {b}'_{ij}", "{b}'_{ij}"),
+    (r"a \eqdef \hat b^{*}", r"\hat b^{*}"),
+    (r"a \eqdef \hat{\matr{B}}", r"\hat{\matr{B}}"),
+    (r"a \eqdef \param^{\text{adj}}", r"\param^{\text{adj}}"),
+    (r"\text{precision} \eqdef p", "p"),         # the p in the word is not the symbol
+    (r"a \eqdef \param^{(j)}", r"\param^{(j)}"),
+    (r"\text{FDR} \eqdef \text{FDP}", r"\text{FDP}"),
+    (r"\ba a &\eqdef b \tag{1} \ea", "b"),
+    (r"a \eqdef b, \qquad c \eqdef \frac{1}{2}", "b"),
+])
+def test_a_right_side_that_is_one_symbol_is_flagged(math, symbol):
+    assert second(math) == symbol
+
+
+@pytest.mark.parametrize("math", [
+    r"\fitted_i \eqdef \predvalf{x_i}",          # a macro or letter with an argument
+    r"\hat{Y} \eqdef g(X)",
+    r"\SE{\hparam} \eqdef \SD{\hparam}",
+    r"m(X) \eqdef \mathbb{E}[X]",
+    r"v(X) \eqdef \operatorname{Var}(X)",
+    r"a \eqdef g\paren{x}",
+    r"q(x) \eqdef c_{\clusterassignf{x}}",       # picks a value by a function
+    r"P\paren{u + v} \eqdef u",                 # a value, already on the left
+    r"a \eqdef \frac{b}{c}",
+    r"a \eqdef \sumin b_i",
+    r"a \eqdef b + c",
+    r"a \eqdef -b",
+    r"a \eqdef {b + c}",
+    r"a \eqdef \hat{b + c}",
+    r"a \eqdef \begin{cases} b, \quad & x \\ c, \quad & y \end{cases}",
+    r"a \eqdef b^2",
+    r"a \eqdef \matr{A}^\top",
+    r"a \eqdef 0",
+    r"a \eqdef \vec{0}",
+    r"a \eqdef \emptyset",
+    r"S \eqdef \mathbb{R}",
+    r"S \eqdef \bbR",
+    r"a \eqdef w \begin{cases} b \\ c \end{cases}",
+    r"\text{FDR} + \text{FDP} \eqdef \text{FDP}",
+    r"\text{start with } a = \frac{b}{c}",
+    r"a \eqdef \text{the larger of } b \text{ and } c",
+    r"a \eqdef \text{the first one}",
+    r"a = b",                                    # does not say which side is defined
+    r"a \eqdef b_{",
+    r"a \eqdef \hat",
+    r"a \eqdef",
+    # From lds: the same display says what \est{a} is.
+    r"\paren{\est{a}, \est{b}} = \argmin_{a, b} S(a, b), \qquad \est{f}(x) \eqdef \est{a}",
+])
+def test_a_right_side_that_is_an_expression_passes(math):
+    assert second(math) is None
+
+
+def test_deep_nesting_is_not_a_symbol():
+    assert second(r"a \eqdef " + r"\hat{" * 5000 + "b" + "}" * 5000) is None
+
+
+def test_a_symbol_that_the_definition_introduces_is_not_another_quantity():
+    # From mcs: the prose says which number r is.
+    rem = r"\remainderf{a}{n} \eqdef r"
+    assert second(rem, r"where $r \in \set{0, 1}$ and $a = q n + r$.") is None
+    assert second(rem, "where $r$ is known, and $n \\eqdef m$.") == "r"
+    assert second(rem, "where $q n + rx = 1$.") is None
+    assert second(r"a \eqdef \hat{b}", r"where $\hat { b } = 1$.") is None
+    for name in (r"\rho", r"\nvar", r"\param"):  # the r in a macro's name is not the symbol
+        assert second(rem, f"where ${name} = 1$.") == "r"
+    assert second(r"a \eqdef \mean", r"where $\meanmat = 1$.") == r"\mean"
+    assert second(rem, "```\n$r = 1$\n```\n<!-- $r = 1$ -->") == "r"
+
+
+def test_the_second_name_exemption_needs_a_reason():
+    assert second(r"a \eqdef b", "<!-- def-second-name-ok: shorthand -->") is None
+    assert second(r"a \eqdef b", "<!-- def-second-name-ok: -->") == "b"
+
+
+def test_the_second_name_rule_reads_only_touched_definitions():
+    lines = div("A\n\n$$\na \\eqdef b\n$$").split("\n")
+    assert de.check_second_name("p.qmd", lines, set()) == []
+    assert [f.line for f in de.check_second_name("p.qmd", lines, {5})] == [1]
+
+
+def test_second_name_levels(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div("A **count** is a number:\n\n$$\nT \\eqdef r\n$$"))
+    git(repo, "add", ".")
+    for env, code, level in [({}, 0, "warning"), ({"DE_SECOND_NAME": "fail"}, 1, "error"),
+                             ({"DE_SECOND_NAME": "fail", "DE_FAIL": "false"}, 0, "warning")]:
+        got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", **env)
+        assert got == code and f"::{level} file=b.qmd,line=1::" in out, env
+        assert "1 defining equation(s) with only another symbol on the right." in out
+        assert "more than the defining" not in out
+    got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_SECOND_NAME="off")
+    assert got == 0 and "::" not in out
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_SECOND_NAME="yes")[0] == 2
+
+
+def test_second_name_default_agrees_in_script_action_and_workflow():
+    root = Path(__file__).resolve().parents[2]
+    for path in ("check-definition-equations/action.yml",
+                 ".github/workflows/check-definition-equations.yml"):
+        block = (root / path).read_text().split("  second-name:")[1]
+        assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_SECOND_NAME}'"), path
 
 
 def test_def_id_in_a_quoted_attribute_is_not_a_definition():

@@ -6188,12 +6188,43 @@ jobs:
             echo "::error::expected category: fail to fail on a definition that names no category, got outcome='$OUTCOME'"
             exit 1
           fi
+      # A right side that is only another symbol blocks only with second-name: fail.
+      - name: Stage a definition that only renames a quantity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-definition-second-name
+          printf '%s\n' '::: {#def-c}' 'The **new term** is' '' '$$a \eqdef b_{\text{old}}$$' ':::' > _ci-definition-second-name/page.qmd
+          git add -f _ci-definition-second-name/page.qmd
+      - name: Check it with the default, expecting no failure
+        uses: ./check-definition-equations
+        with:
+          whole-tree: 'true'
+          globs: '_ci-definition-second-name/**'
+      - name: Check it with second-name fail, expecting a failure
+        id: definition-second-name-expected-failure
+        continue-on-error: true
+        uses: ./check-definition-equations
+        with:
+          whole-tree: 'true'
+          globs: '_ci-definition-second-name/**'
+          second-name: fail
+      - name: Assert that the second-name call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.definition-second-name-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected second-name: fail to fail on a definition that only renames a quantity, got outcome='$OUTCOME'"
+            exit 1
+          fi
       - name: Remove the staged definition
         if: always()
         shell: bash
         run: |
-          git rm -q -r --cached --ignore-unmatch _ci-definition-equations _ci-definition-prose || true
-          rm -rf _ci-definition-equations _ci-definition-prose
+          git rm -q -r --cached --ignore-unmatch _ci-definition-equations _ci-definition-prose _ci-definition-second-name || true
+          rm -rf _ci-definition-equations _ci-definition-prose _ci-definition-second-name
 
   # check-hybrid-sentences is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-hybrid-sentences@v3` does not resolve until

@@ -151,6 +151,56 @@ It looks only at a defining sentence that the pull request rewords.
 Measured 2026-12-29 on 16 notes sites with `whole-tree: true`:
 229 of 2,581 definitions.
 
+## Writer and reviewer instructions for a second name
+
+The check also points out a `#def-` div
+whose defining equation has only another symbol on its right side
+([gha#3348](https://github.com/Morrison-Lab/gha/issues/3348)), as in
+
+```latex
+\Est{\balacc} \eqdef \Est{\TPR}_{\mathrm{macro}}
+```
+
+This equation makes the new term a second name for the other quantity.
+
+Writers: write out the quantity's own expression on the right side.
+State that it equals the other quantity as a result after the definition.
+If the two terms are synonyms, give both names in one definition.
+For shorthand notation,
+add `<!-- def-second-name-ok: reason -->` inside the div.
+The comment needs a reason.
+Reviewers: read the reason,
+and check that the definition of a new estimator
+is followed by the principle that the estimator comes from,
+such as maximum likelihood or the method of moments.
+The check cannot tell.
+
+One symbol is a letter, a macro, or a word,
+with its accents, its subscripts, and a superscript that labels it,
+such as `*`.
+A fraction, a power, or a number is an expression, so it passes.
+So does a symbol that the definition itself introduces:
+one that is on the left side too,
+or that another formula in the div relates to something,
+as `$r \in \set{0, 1}$` does for `r`.
+
+The check misses a renamed function, such as `f(x) \eqdef g(x)`,
+because it cannot tell one from an operation, such as `\Var{X}`.
+It also misses `\defeq`, an alignment with several rows,
+and a right side that text or a second equation follows
+with no `\quad` before it,
+as in `a \eqdef b \text{ for all } x`.
+Reviewers: look for these equations by hand.
+The check reads only an equation with a defining operator, such as `\eqdef`,
+because a plain `=` does not say which side is defined.
+
+This rule only warns by default, whatever `fail` says,
+and the `second-name` input takes the same values as `prose-only`.
+A line that is only moved, respelled, or relinked
+does not bring its definition into this rule.
+Measured 2026-12-31 on 11 sites with `whole-tree: true`:
+1 of 2,100 definitions.
+
 ## Scope
 
 A definition is checked when the pull request adds a line inside it.
@@ -173,6 +223,7 @@ It fails by default (gha#1479); `fail: false` only warns.
 | `fail` | `true` | Fail on a finding; `false` warns |
 | `prose-only` | `warn` | What a definition with no display equation gets: `warn`, `fail` (the `fail` input decides), or `off` |
 | `category` | `warn` | What a definition with no category for its term gets: `warn`, `fail` (the `fail` input decides), or `off` |
+| `second-name` | `warn` | What a definition with only another symbol on its right side gets: `warn`, `fail` (the `fail` input decides), or `off` |
 | `pr-body` | (empty) | Pull request body, searched for `def-lhs-ok` (composite only; the workflow sets it) |
 | `whole-tree` | `false` | Check every definition, to measure a corpus |
 | `python-version` | `3.x` | Python version |

@@ -45,6 +45,14 @@ on:
           the `fail` input decide, and `off` skips the rule.
         type: string
         default: 'warn'
+      second-name:
+        description: >-
+          What a definition gets whose right side is only another symbol, such as
+          `\Est{\balacc} \eqdef \Est{\TPR}_{\mathrm{macro}}`. `warn` annotates it
+          without failing, `fail` lets the `fail` input decide, and `off` skips the
+          rule. `<!-- def-second-name-ok: reason -->` exempts a definition.
+        type: string
+        default: 'warn'
       fail:
         description: >-
           Fail the workflow on a finding.
@@ -81,6 +89,7 @@ jobs:
           fail: ${{ inputs.fail }}
           prose-only: ${{ inputs.prose-only }}
           category: ${{ inputs.category }}
+          second-name: ${{ inputs.second-name }}
           pr-body: ${{ github.event.pull_request.body }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.

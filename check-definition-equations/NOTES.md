@@ -7,6 +7,11 @@
   Its `category` rule (gha#3185) works the same way, for a definition that says what its term does and never names the category of the term.
   It lives here and not in a check of its own because it reads the same divs and shares their diff scoping, so every caller of this check gets it.
   Its word lists were tuned on every notes site's `main`: a verb that is also a plural noun counts only with an object after it.
+  Its `second-name` rule (gha#3348) warns about a defining equation whose right side is only another symbol.
+  A symbol applied to an argument passes, although gha#3348 asked to report it:
+  no list of operators is complete, so the first version reported `\arccos(x)`, `\operatorname{Var}(X)`, and `\factorial{n}`.
+  A symbol that another formula in the definition relates to something passes too, since the definition introduces it.
+  Measured 2026-12-31 with `whole-tree: true` on psw, lds, pds, sds, mds, lads, mcs, vcods, itds, dds, and dsc: 1 of 2,100 definitions.
   It re-exports `_run_git`, `_read_lines`, `_split_list`, and `_env_flag` for `check-definition-expectation`, `check-results-in-remarks`, and `check-result-definition-links`, which load it as their base, until each moves onto the module directly.
   `check-def-title-synonyms` also loads it, for `visible_lines`, `DIV_RE`, `def_ident`, `displays`, `outside_displays`, and `DEFINER_RE`.
 - `visible_lines` hides code fences and comments, and it treats a fence or `<!--` that nothing closes as text, as Pandoc does.
