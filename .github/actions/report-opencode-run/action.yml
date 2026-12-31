@@ -6,7 +6,7 @@ description: >-
   run link; a failed or empty run posts a "> [!CAUTION] **OpenCode review
   failed:**" comment carrying the classifier's advice and the raw CLI
   output. An unreadable review-data comment is first replaced by the visible
-  json copy that follows it, when both state the same verdict (gha#3349).
+  json copy that follows it, when they differ only in commas and spacing (gha#3349).
   A completed run whose text states no verdict, or a clean verdict
   with nothing behind it, is a failed run too (gha#2558). A run that stopped
   at the account's usage limit (`limited: 'true'`) is waived instead: it
