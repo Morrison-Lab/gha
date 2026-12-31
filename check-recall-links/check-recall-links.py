@@ -67,7 +67,7 @@ ALLOW_RE = re.compile(r"<!--\s*check-recall-links:\s*allow:\s*\S.*?-->")
 # title may hold braces and quotes. Pandoc also allows colons after the
 # attributes, as in ``::: {.recall} :::``, but needs a space after a bare word.
 DIV_RE = re.compile(
-    r"^\s*(:{3,})\s*(?:(\{.*\}|[A-Za-z][\w-]*(?![\w:-]))\s*:*)?\s*$")
+    r"^\s*(:{3,})\s*(?:(\{.*\}|[A-Za-z][\w-]*(?![\w:-]))(?:\s*:+)?)?\s*$")
 
 # ``@def-x`` or ``@site:def-x``, not part of an email address.
 CROSSREF_RE = re.compile(r"(?<![\w.])@(?:[A-Za-z][\w-]*:)?def-[\w-]")
