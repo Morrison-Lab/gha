@@ -627,17 +627,31 @@ def check_category(path: str, lines: List[str],
 
 
 def second_names(div: Div) -> List[str]:
-    """The right side of each defining equation that is only another symbol."""
+    """The right side of each displayed defining equation that is only another symbol.
+
+    A symbol on the left side too, or in another formula of the definition that
+    relates it to something (``$r \\in \\set{0, 1}$``), is introduced here, so it is
+    not the name of another quantity.
+    """
     if any(SECOND_NAME_ALLOW_RE.search(line) for line in div.body):
         return []
-    equations = [part for math in displays(strip_fences(div.body))
-                 if not CASES_RE.search(math) for part in QQUAD_RE.split(math)]
+    text = strip_fences(div.body)
+    # A "0" keeps the place of cases, whose first branch is no whole right side.
+    equations = [part for math in displays(text)
+                 for part in QQUAD_RE.split(CASES_RE.sub("0", math))]
+    inline = [math[1:-1] for math in INLINE_MATH_RE.findall(outside_displays(text))]
     found: List[str] = []
-    for equation in equations:
+    for at, equation in enumerate(equations):
         definer = DEFINER_RE.search(equation)
-        if definer and second_name.renames(equation[:definer.start()],
-                                           equation[definer.end():]):
-            found.append(second_name.compact(equation[definer.end():]))
+        if not definer:
+            continue
+        symbol = second_name.compact(equation[definer.end():])
+        others = equations[:at] + equations[at + 1:] + inline
+        if (second_name.is_symbol(symbol)
+                and not second_name.uses(equation[:definer.start()], symbol)
+                and not any(has_lhs(math) and second_name.uses(math, symbol)
+                            for math in others)):
+            found.append(symbol)
     return found
 
 

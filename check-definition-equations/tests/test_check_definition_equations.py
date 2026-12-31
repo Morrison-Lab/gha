@@ -440,22 +440,17 @@ def second(math: str, extra: str = ""):
     return found[0].message.split("$")[1] if found else None
 
 
-# The first is from lds#4431; the next four stood on lds or sds on 2026-12-31.
+# The first is from lds#4431.
 @pytest.mark.parametrize("math, symbol", [
     (r"\Est{\balacc} \eqdef \Est{\TPR}_{\mathrm{macro}}.", r"\Est{\TPR}_{\mathrm{macro}}"),
-    (r"\predvalf{\predvar} \eqdef \emuf{\predvar}.", r"\emuf{\predvar}"),
-    (r"\ePr{\rvset} \eqdef \relfreq{\rvset}.", r"\relfreq{\rvset}"),
-    (r"\est{\truemean}(x_0) \eqdef \est{a},", r"\est{a}"),
     (r"\condE{Y}{x_k} \eqdef \mean_k", r"\mean_k"),
-    (r"\E{X} \eqdef m(X)", "m(X)"),
     (r"a \eqdef b", "b"),
     (r"a := {b}'_{ij}", "{b}'_{ij}"),
     (r"a \eqdef \hat b^{*}", r"\hat b^{*}"),
+    (r"a \eqdef \hat{\matr{B}}", r"\hat{\matr{B}}"),
     (r"a \eqdef \param^{\text{adj}}", r"\param^{\text{adj}}"),
     (r"a \eqdef \param^{(j)}", r"\param^{(j)}"),
     (r"\text{FDR} \eqdef \text{FDP}", r"\text{FDP}"),
-    (r"f\paren{x} \eqdef \, g\left(x\right)", "g(x)"),
-    (r"f(x) \eqdef g\paren{x}", r"g\paren{x}"),
     (r"\ba a &\eqdef b \tag{1} \ea", "b"),
     (r"a \eqdef b, \qquad c \eqdef \frac{1}{2}", "b"),
 ])
@@ -464,38 +459,54 @@ def test_a_right_side_that_is_one_symbol_is_flagged(math, symbol):
 
 
 @pytest.mark.parametrize("math", [
-    r"\fitted_i \eqdef \predvalf{x_i}",          # says where to evaluate a function
+    r"\fitted_i \eqdef \predvalf{x_i}",          # a macro or letter with an argument
     r"\hat{Y} \eqdef g(X)",
-    r"\bar{x} \eqdef m(x)",
+    r"\SE{\hparam} \eqdef \SD{\hparam}",
+    r"m(X) \eqdef \mathbb{E}[X]",
+    r"v(X) \eqdef \operatorname{Var}(X)",
+    r"a \eqdef g\paren{x}",
     r"q(x) \eqdef c_{\clusterassignf{x}}",       # picks a value by a function
     r"P\paren{u + v} \eqdef u",                 # a value, already on the left
-    r"\remf{\matr{A}}{\vx} \eqdef \vx",
-    r"\SE{\hparam} \eqdef \SD{\hparam}",       # an operator at the same argument
-    r"f(x) \eqdef \Varf{x}",
-    r"\bformf{A}{x} \eqdef \bform{A}{x}",
     r"a \eqdef \frac{b}{c}",
-    r"a \eqdef \sqrt{b}",
     r"a \eqdef \sumin b_i",
     r"a \eqdef b + c",
     r"a \eqdef -b",
     r"a \eqdef {b + c}",
+    r"a \eqdef \hat{b + c}",
     r"a \eqdef \begin{cases} b, \quad & x \\ c, \quad & y \end{cases}",
     r"a \eqdef b^2",
     r"a \eqdef \matr{A}^\top",
-    r"a \eqdef \overline{b}",
     r"a \eqdef 0",
     r"a \eqdef \vec{0}",
     r"a \eqdef \emptyset",
+    r"\text{start with } a = \frac{b}{c}",
     r"a \eqdef \text{the larger of } b \text{ and } c",
     r"a \eqdef \text{the first one}",
-    r"a \eqdef \begin{cases} b & x \\ c & y \end{cases}",
     r"a = b",                                    # does not say which side is defined
-    r"a \eqdef g(",
+    r"a \eqdef b_{",
     r"a \eqdef \hat",
     r"a \eqdef",
+    # From lds: the same display says what \est{a} is.
+    r"\paren{\est{a}, \est{b}} = \argmin_{a, b} S(a, b), \qquad \est{f}(x) \eqdef \est{a}",
 ])
 def test_a_right_side_that_is_an_expression_passes(math):
     assert second(math) is None
+
+
+def test_deep_nesting_is_not_a_symbol():
+    assert second(r"a \eqdef " + r"\hat{" * 5000 + "b" + "}" * 5000) is None
+
+
+def test_a_symbol_that_the_definition_introduces_is_not_another_quantity():
+    # From mcs: the prose says which number r is.
+    rem = r"\remainderf{a}{n} \eqdef r"
+    assert second(rem, r"where $r \in \set{0, 1}$ and $a = q n + r$.") is None
+    assert second(rem, "where $r$ is known, and $n \\eqdef m$.") == "r"
+    assert second(rem, "where $q n + rx = 1$.") is None
+    for name in (r"\rho", r"\nvar", r"\param"):  # the r in a macro's name is not the symbol
+        assert second(rem, f"where ${name} = 1$.") == "r"
+    assert second(r"a \eqdef \mean", r"where $\meanmat = 1$.") == r"\mean"
+    assert second(rem, "```\n$r = 1$\n```\n<!-- $r = 1$ -->") == "r"
 
 
 def test_the_second_name_exemption_needs_a_reason():

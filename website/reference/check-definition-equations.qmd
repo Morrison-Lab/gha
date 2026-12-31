@@ -178,12 +178,16 @@ The check cannot tell.
 One symbol is a letter, a macro, or a word,
 with its accents, its subscripts, and a superscript that labels it,
 such as `*`.
-An operator (`\Var{X}`), a fraction, a power, or a number
-is an expression, so it passes.
-A function counts as a symbol only at an argument
-that the left side shows too.
-So `\predvalf{x} \eqdef \emuf{x}` is reported,
-and `\fitted_i \eqdef \predvalf{x_i}` passes.
+A fraction, a power, or a number is an expression, so it passes.
+So does a symbol that the definition itself introduces:
+one that is on the left side too,
+or that another formula in the div relates to something,
+as in "the integer $r \in \{0, 1\}$".
+
+The check misses a renamed function, such as `f(x) \eqdef g(x)`,
+because it cannot tell one from an operation, such as `\Var{X}`.
+It also misses an alignment with several rows.
+Reviewers: look for both by hand.
 The check reads only an equation with a defining operator, such as `\eqdef`,
 because a plain `=` does not say which side is defined.
 
@@ -192,7 +196,7 @@ and the `second-name` input takes the same values as `prose-only`.
 A line that is only moved, respelled, or relinked
 does not bring its definition into this rule.
 Measured 2026-12-31 on 11 sites with `whole-tree: true`:
-7 of 2,100 definitions.
+1 of 2,100 definitions.
 
 ## Scope
 

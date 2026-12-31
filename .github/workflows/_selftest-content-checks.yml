@@ -6224,7 +6224,7 @@ jobs:
         shell: bash
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-definition-equations _ci-definition-prose _ci-definition-second-name || true
-          rm -rf _ci-definition-equations _ci-definition-prose
+          rm -rf _ci-definition-equations _ci-definition-prose _ci-definition-second-name
 
   # check-hybrid-sentences is brand new, so its reusable workflow's internal
   # `uses: Morrison-Lab/gha/check-hybrid-sentences@v3` does not resolve until
