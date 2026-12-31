@@ -77,6 +77,11 @@ complement such as ``1 - p`` is not a deviation, and ``\paren{1 - p}`` says so.
 Other numbers pass, since ``\devof{40}{\smean{x}}`` is an observed value minus a
 mean.
 
+A link to the definition of a deviation does show that a subtraction is one
+(gha#3309).  So a squared difference, such as ``\sqf{a - b}``, is flagged in an
+outermost div that links ``def-deviation`` or ``def-deviation-pop-mean`` and uses
+no macro for a deviation, an error or a residual.
+
 ``\genentd``, an entry ``d_{ij}`` of a matrix, is suggested only in a file whose math
 names the matrix, ``\matr{D}`` (gha#3211).  ``d_{gi}`` is also how survival analysis
 writes the number of events in group ``g`` at time ``i``, and the printed form
@@ -200,6 +205,9 @@ PRODUCT_ARG_PATTERN = (r"(?:(?:" + _MACRO_ARG + r"\{(?:[^{}]|\{[^{}]*\})*\}(?!\s
 _INDEXED_BODY = "#1 ^ ( #2 )"
 _ITERATION_INDICES = ("t", "\\iter")
 
+# The fence that opens a div, with its attributes or class, or closes one.
+DIV_RE = re.compile(r"^\s*:{3,}\s*(\S.*?)?[\s:]*$")
+
 # A macro whose printed form is ordinary notation, so the form never shows that
 # the macro is meant.  This holds in every repository, so it is not part of the
 # default of `exclude`, which a caller's own list replaces.
@@ -207,6 +215,24 @@ DEVIATION = "devof"
 # \devof with a first argument of 1: a complement, not a deviation.  Without
 # braces TeX takes one character, so \devof1{p} is the same call.
 COMPLEMENT_RE = re.compile(r"\\" + DEVIATION + r"\s*(?:\{\s*1\s*\}|1)\s*")
+# A link or a citation, on this site or another, to the definition of a deviation.
+# The div's own id, `{#def-deviation}`, is not a link.
+DEVIATION_LINK_RE = re.compile(
+    r"(?:\]\([^)\s]*#|@(?:\w+:)?)def-deviation(?:-pop-mean)?(?![\w-])")
+# What a macro for a deviation, an error or a residual is built from.
+DEVIATION_ROOTS = {DEVIATION, "devsym", "devval", "errsym", "Noise", "noise"}
+MACRO_RE = re.compile(r"\\([A-Za-z]+)")
+# What can open a group, each ending in its opening bracket.  After a letter or a brace,
+# "(" and any square bracket may hold the argument of a function, as in f(a - b)^2,
+# unless the letters are an operator that takes no brackets of its own.
+GROUP_OPEN_RE = re.compile(
+    r"\\paren\s*\{|\\left\s*\(|"
+    r"(?:(?<![A-Za-z}])|(?<=\\sum)|(?<=\\cdot)|(?<=\\times))"
+    r"(?:\\sb\s*\{|(?:(?:\\left|\\[Bb]igg?l?)\s*)?[(\[])")
+SQUARE_OPEN_RE = re.compile(r"\\sqf\s*\{|" + GROUP_OPEN_RE.pattern)
+CLOSING_SIZE_RE = re.compile(r"\\(?:right|[Bb]igg?r?)\s*$")
+CLOSING = {"(": ")", "[": "]", "{": "}"}
+SQUARED_RE = re.compile(r"[\s}]*\^\s*(?:2|\{\s*2\s*\})")
 # A macro for an entry of a matrix, and the macro for that matrix.  The entry is
 # suggested only in a file whose math names the matrix.  \genent, \genentb, and
 # \genentc are not here: nearly all of their suggestions were real entries.
@@ -230,6 +256,7 @@ class Finding(NamedTuple):
     text: str
     same_symbol: bool = False  # two macros that print one symbol
     complement: str = ""  # what to write for a \devof that is a complement
+    deviation: str = ""  # what to write for a deviation that is spelled out
 
 
 def _strip_outer_braces(body: str) -> str:
@@ -811,7 +838,135 @@ def same_symbol_hits(lines: List[str], symbols: Dict[str, str],
     return found
 
 
+def _outermost_divs(lines: List[str]) -> List[Tuple[int, int]]:
+    """The first and last line number of each div that no other div holds."""
+    fence: Optional[Tuple[str, int]] = None  # (marker, length)
+    in_comment = False
+    depth = start = 0
+    found: List[Tuple[int, int]] = []
+    for number, raw in enumerate(lines, 1):
+        m = mdmask.FENCE_RE.match(raw)
+        if fence is not None:
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] \
+                    and not m.group(2):
+                fence = None
+            continue
+        if m and not in_comment:
+            fence = (m.group(1)[0], len(m.group(1)))
+            continue
+        masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
+        div = DIV_RE.match(masked)
+        if not div:
+            continue
+        if div.group(1):
+            depth += 1
+            start = number if depth == 1 else start
+        elif depth:
+            depth -= 1
+            if not depth:
+                found.append((start, number))
+    return found + ([(start, len(lines))] if depth else [])
+
+
+def _group(math: str, opening: "re.Match[str]") -> Optional[Tuple[str, int]]:
+    """What is inside the bracket that ``opening`` ends in, and where it closes."""
+    bracket = opening.group()[-1]
+    depth = 0
+    for end in range(opening.end() - 1, len(math)):
+        depth += (math[end] == bracket) - (math[end] == CLOSING[bracket])
+        if not depth:
+            return CLOSING_SIZE_RE.sub("", math[opening.end():end]), end
+    return None
+
+
+def _ungrouped(math: str) -> str:
+    """The text without the brackets that hold all of it, as in ``\\paren{a - b}``."""
+    math = math.strip()
+    opening = GROUP_OPEN_RE.match(math)
+    group = _group(math, opening) if opening else None
+    return _ungrouped(group[0]) if group and group[1] == len(math) - 1 else math
+
+
+def _difference(math: str) -> Optional[Tuple[str, str]]:
+    """``(a, b)`` when the text is ``a - b`` and holds no other sum."""
+    depth = 0
+    signs = []
+    for i, char in enumerate(math):
+        depth += (char in "{([") - (char in "})]")
+        if not depth and char in "+-":
+            signs.append(i)
+    if len(signs) != 1 or math[signs[0]] == "+":
+        return None
+    first, second = math[:signs[0]].strip(), math[signs[0] + 1:].strip()
+    # A number is no reference value, 1 - p is a complement, and a sign with one side
+    # is no difference.
+    if not first or not second or first == "1" or re.fullmatch(r"[\d.]+", second):
+        return None
+    return first, second
+
+
+def _squared_differences(math: str) -> Iterator[Tuple[int, str, str]]:
+    """``(position, a, b)`` for each ``(a - b)^2``, in any of its forms."""
+    past = 0  # the end of the last one, so that its inner brackets count once
+    for m in SQUARE_OPEN_RE.finditer(math):
+        group = _group(math, m)
+        if group is None or m.start() < past:
+            continue
+        inside = _difference(_ungrouped(group[0]))
+        if inside and (m.group().startswith("\\sqf") or SQUARED_RE.match(math, group[1] + 1)):
+            past = group[1]
+            yield (m.start(), *inside)
+
+
+def deviation_macros(bodies: Dict[str, str]) -> Set[str]:
+    r"""Each macro that prints a deviation, an error or a residual, as ``\devn``.
+
+    A macro with a fraction prints a formula that uses one, such as a log-likelihood.
+    """
+    found = set(DEVIATION_ROOTS)
+    size = 0
+    while size != len(found):
+        size = len(found)
+        found |= {name for name, body in bodies.items()
+                  if "\\frac" not in body and not found.isdisjoint(MACRO_RE.findall(body))}
+    return found
+
+
+def deviation_hits(lines: List[str], bodies: Dict[str, str]) -> List[Finding]:
+    """One finding for each squared difference in a div that links a deviation."""
+    masked: Dict[int, str] = {}
+    in_comment = False
+    for number, raw in enumerate(lines, 1):
+        masked[number], in_comment = mdmask.mask_markdown_line(raw, in_comment)
+    divs = [(start, end) for start, end in _outermost_divs(lines)
+            if any(DEVIATION_LINK_RE.search(masked[n]) for n in range(start, end + 1))]
+    if DEVIATION not in bodies or not divs:
+        return []
+    macros = deviation_macros(bodies)
+    found: List[Finding] = []
+    for start, end in divs:
+        inside = [e for e in _expressions(lines) if start <= e[0][0] <= end]
+        used = {name for e in inside for _, text in e for name in MACRO_RE.findall(text)}
+        if used & macros:
+            continue
+        for pieces in inside:
+            text = "\n".join(piece for _, piece in pieces)
+            for position, first, second in _squared_differences(text):
+                number = pieces[text.count("\n", 0, position)][0]
+                if not _allowed(lines, number):
+                    first, second = " ".join(first.split()), " ".join(second.split())
+                    found.append(Finding(number, (DEVIATION,), f"{first} - {second}",
+                                         deviation=f"\\devof{{{first}}}{{{second}}}^2"))
+    return found
+
+
 def format_message(finding: Finding) -> str:
+    if finding.deviation:
+        return (f"{finding.text} is squared in a div that links the definition of a "
+                f"deviation, and no macro in the div says that it is one; write "
+                f"{finding.deviation}, or a symbol for the deviation such as \\devn, or, if "
+                f"it is not a deviation, mark it with "
+                f"<!-- check-macro-expansions: allow: <reason> -->.")
     if finding.complement:
         return (f"{finding.text} -> {finding.complement}: \\{DEVIATION} names a deviation, "
                 f"a value minus a reference such as a mean, and 1 minus a quantity is its "
@@ -877,7 +1032,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         lines += len(content) if keep is None else len(keep)
         by_line = scan_file(content, for_file(expansions, content, matrices))[0]
         if DEVIATION not in exclude:
-            by_line += complement_hits(content)
+            by_line += complement_hits(content) + deviation_hits(content, bodies)
         for finding in by_line:
             if keep is None or finding.line in keep:
                 findings.append((rel, finding))
@@ -926,7 +1081,8 @@ def main() -> int:
     if not report.findings:
         print("No math spells out a shared macro's expansion, "
               "no expression prints one symbol for two macros, "
-              f"and no \\{DEVIATION} is a complement.")
+              f"no \\{DEVIATION} is a complement, "
+              "and no div that links a deviation writes one out.")
         return 0
 
     severity = "error" if fail else "warning"
@@ -935,9 +1091,12 @@ def main() -> int:
               f"{format_message(finding)}")
     same = sum(f.same_symbol for _, f in report.findings)
     complements = sum(bool(f.complement) for _, f in report.findings)
-    print(f"\n{len(report.findings) - same - complements} expression(s) spell out a shared "
-          f"macro's expansion, {same} print one symbol for two macros, and "
-          f"{complements} write a complement with \\{DEVIATION}.")
+    deviations = sum(bool(f.deviation) for _, f in report.findings)
+    expansions = len(report.findings) - same - complements - deviations
+    print(f"\n{expansions} expression(s) spell out a shared "
+          f"macro's expansion, {same} print one symbol for two macros, "
+          f"{complements} write a complement with \\{DEVIATION}, and "
+          f"{deviations} write out a deviation.")
     return 1 if fail else 0
 
 

@@ -12,11 +12,18 @@
   It takes its git, file, and path-ignore helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside `check-write-idiom`.
   `same_symbol_hits` reports two argument-free macros that print one symbol in one expression, such as `\Noise` and `\noise` (gha#3128).
   Run over the whole of eleven notes sites on 2026-12-28, it reported one theorem on pds and the exercise and solution beside it, and nothing else.
-  `\devof` is never suggested (gha#3208), because its form `\paren{a - b}` cannot show that `b` is a reference value.
+  The table never suggests `\devof` (gha#3208), because its form `\paren{a - b}` cannot show that `b` is a reference value.
   That is a constant in the script, not a default of `exclude`: lds passes its own `exclude`, which replaces the default.
   `complement_hits` reports `\devof` with a first argument of `1` alone.
   On 2026-12-29, rme and lds used other numbers as observed values, as in `\devof{40}{...}` for an age minus the mean age, so those pass.
   Of the 68 calls with a `1` there, three in rme's Cox and exponential regression examples subtract from an observed covariate value of 1, and need the `allow` comment when a pull request edits them.
+  `deviation_hits` suggests `\devof` for a squared difference in a div that links the definition of a deviation (gha#3309).
+  It reads the outermost div, because a proof inside a result often holds the formula while the result holds the link or the symbol.
+  It finds the macros that pass a div by expanding the macros file down to the deviation, error, and noise symbols, so a new residual macro needs no edit here.
+  Any use of the noise symbol passes a div, although some such divs on lds and rme also write out a real deviation:
+  the check cannot tell which difference the symbol stands for.
+  On 2026-12-31, over 20 lab sites, 117 files linked a deviation, and the rule found 2 formulas, both real: one in lds and one in rme.
+  Only a changed formula line is reported, so a link added beside an old formula is not.
   `\genentd` is suggested only in a file whose math names its matrix, `\matr{D}` (gha#3211).
   `for_file` drops the macro from the table for a file that does not.
   On 2026-12-29, over the whole of lads, all 20 suggestions were matrix entries in a file that names `\matr{D}`.

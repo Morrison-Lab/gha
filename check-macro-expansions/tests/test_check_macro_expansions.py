@@ -852,10 +852,150 @@ def test_the_summary_counts_each_kind(repo, monkeypatch, capsys):
         "$\\sum_{i=1}^n a_i$ $\\Noise + \\noise$ $\\devof{1}{p} \\devof{1}{q}$\n")
     assert cme.main() == 0
     assert ("1 expression(s) spell out a shared macro's expansion, 1 print one symbol for "
-            "two macros, and 2 write a complement with \\devof.") in capsys.readouterr().out
+            "two macros, 2 write a complement with \\devof, and 0 write out a deviation."
+            ) in capsys.readouterr().out
     (repo / "old.qmd").write_text("$a$\n")
     assert cme.main() == 0
     assert "no \\devof is a complement" in capsys.readouterr().out
+
+
+# -- a deviation that is written out, beside a link that calls it one (gha#3309) --
+
+DEVIATIONS = (DEVOF + "\\def\\devval{\\mathbbm{d}}\n\\def\\deviation{\\devval}\n"
+              "\\def\\devn{\\deviation}\n\\def\\errsym{\\mathbbm{e}}\n"
+              "\\providecommand{\\prederrf}[1]{{\\errsym\\paren{#1}}}\n"
+              "\\def\\Noise{\\varepsilon}\n\\def\\truemean{\\mu}\n"
+              "\\def\\llgaus{\\frac{\\devn^2}{2}}\n")
+LINKED = "the [deviation](@pds:def-deviation-pop-mean) of $\\Outvar$"
+
+
+@pytest.fixture
+def deviations(tmp_path):
+    path = tmp_path / "deviations.qmd"
+    path.write_text(DEVIATIONS)
+    return cme.load_bodies(str(path))
+
+
+def _div(body, link=LINKED, opening="::: {#thm-variance}"):
+    return f"{opening}\n{link}\n\n$$\n{body}\n$$\n:::".split("\n")
+
+
+def _found(lines, bodies):
+    return [(f.line, f.deviation) for f in cme.deviation_hits(lines, bodies)]
+
+
+def test_a_squared_difference_beside_a_link_to_deviation_is_reported(deviations):
+    lines = _div(r"\Expp\sqf{\Outvar - \truemeanf{\predvar}}")
+    assert _found(lines, deviations) == [(5, r"\devof{\Outvar}{\truemeanf{\predvar}}^2")]
+
+
+@pytest.mark.parametrize("math", [
+    r"\sqf{a - b}", r"\paren{a - b}^2", r"\paren{a - b}^{2}", r"{\paren{a - b}}^2",
+    r"(a - b)^2", r"\left(a - b\right)^2", r"\sum_i (a - b) ^ 2", r"2(a - b)^2",
+    r"\Expp\sqf{a-b}", r"\frac{\sqf{a - b}}{n - 1}", "\\sqf{a\n- b}",
+    # Another bracket, or a second one around the same difference.
+    r"\sqf{\paren{a - b}}", r"\sqf{\sb{a - b}}", r"\sqf{((a - b))}", r"\sum_i\left(a - b\right)^2",
+    r"\sqf{\left(a - b\right)}",
+    r"\paren{\paren{a - b}}^2", r"((a - b))^2",
+    r"\sb{a - b}^2", r"[a - b]^2", r"\left[a - b\right]^2",
+    r"\big(a - b\big)^2", r"\Biggl[a - b\Biggr]^2",
+    r"\sum(a - b)^2", r"2 \cdot(a - b)^2", r"2 \times[a - b]^2",
+])
+def test_each_form_of_a_squared_difference(deviations, math):
+    assert _found(_div(math), deviations) == [(5, r"\devof{a}{b}^2")]
+
+
+@pytest.mark.parametrize("math", [
+    "a - b", r"\paren{a - b}", r"\paren{a - b}^3", r"\paren{a - b}^{2k}",
+    r"\sqf{a}", r"\sqf{-a}", r"\sqf{a + b}", r"\sqf{a - b - c}", r"\sqf{a - b + c}",
+    r"\sqf{a - 1}", r"\sqf{\Expp{a - b}}", r"\sqf{f(a - b)}", r"f(a - b)^2",
+    r"\hat{f}(a - b)^2", r"\sqf{a - b", r"\sqf{a - }",
+    # A complement, which \devof would misname.
+    r"(1 - p)^2", r"\sqf{1 - \pi}", r"\sqf{\paren{1 - p}}",
+    # An expectation of a difference, squared.
+    r"\Expp[a - b]^2", r"\Expp\left[a - b\right]^2", r"\Expp\sb{a - b}^2",
+    r"\sqf{(a - b)(c - d)}",
+])
+def test_what_is_not_a_squared_difference(deviations, math):
+    assert _found(_div(math), deviations) == []
+
+
+@pytest.mark.parametrize("math", [
+    r"\devn^2 = \sqf{a - b}", r"\devof{a}{b}^2 + \sqf{a - b}", r"\prederrf{a} + \sqf{a - b}",
+    r"\Noise^2 = \sqf{a - b}",
+])
+def test_a_div_with_a_macro_for_the_deviation_passes(deviations, math):
+    assert _found(_div(math), deviations) == []
+
+
+def test_a_macro_for_a_formula_that_uses_a_deviation_does_not_count(deviations):
+    assert _found(_div(r"\llgaus = \sqf{a - b}"), deviations) == [(5, r"\devof{a}{b}^2")]
+
+
+@pytest.mark.parametrize(("link", "count"), [
+    ("a [deviation](#def-deviation)", 1),
+    ("a [deviation](expectation.qmd#def-deviation)", 1),
+    ("a deviation, @def-deviation", 1),
+    ("a [deviation](@pds:def-deviation)", 1),
+    ("a [standard deviation](@pds:def-standard-deviation)", 0),
+    ("a [deviation](@pds:def-deviation-score)", 0),
+    ("a deviation", 0),
+    ("a <!-- [deviation](#def-deviation) --> value", 0),
+    ("a `[deviation](#def-deviation)` value", 0),
+])
+def test_which_links_call_a_difference_a_deviation(deviations, link, count):
+    assert len(_found(_div(r"\sqf{a - b}", link), deviations)) == count
+
+
+def test_the_definition_of_a_deviation_does_not_link_itself(deviations):
+    lines = _div(r"\sqf{a - b}", "no link", "::: {#def-deviation}")
+    assert _found(lines, deviations) == []
+
+
+def test_the_link_the_formula_and_the_macro_may_be_in_one_outermost_div(deviations):
+    inner = ["::: {.proof}", r"$$\sqf{a - b}$$", ":::"]
+    outer = ["::::: {#prp-x}", LINKED, *inner]
+    assert _found([*outer, ":::::"], deviations) == [(4, r"\devof{a}{b}^2")]
+    assert _found([*outer, r"$\devn$", ":::::"], deviations) == []
+    # another div, before or after it, neither links for it nor uses a macro for it
+    assert _found(["::: {.a}", LINKED, ":::", *inner], deviations) == []
+    assert _found([*outer, ":::::", "::: {.a}", r"$\devn$", ":::"], deviations) == [
+        (4, r"\devof{a}{b}^2")]
+
+
+@pytest.mark.parametrize("marker", ["```", "~~~~"])
+def test_a_div_fence_in_code_opens_no_div(deviations, marker):
+    lines = [marker, "::: {.a}", marker, LINKED, r"$$\sqf{a - b}$$"]
+    assert _found(lines, deviations) == []
+
+
+def test_a_div_that_never_closes_goes_on_to_the_end(deviations):
+    assert _found(["::: note", LINKED, r"$$\sqf{a - b}$$"], deviations) == [
+        (3, r"\devof{a}{b}^2")]
+
+
+def test_a_written_out_deviation_can_be_allowed(deviations):
+    allowed = ("$$\\sqf{a - b}$$ "
+               "<!-- check-macro-expansions: allow: b is another observation -->")
+    assert _found(["::: note", LINKED, allowed, ":::"], deviations) == []
+
+
+def test_a_macros_file_without_devof_turns_the_rule_off(deviations):
+    bodies = {name: body for name, body in deviations.items() if name != "devof"}
+    assert _found(_div(r"\sqf{a - b}"), bodies) == []
+
+
+def test_run_check_reports_a_changed_deviation(repo, deviations):
+    (repo / "old.qmd").write_text("\n".join(_div(r"\sqf{a - b}")) + "\n")
+    _git(repo, "commit", "-q", "-am", "deviation")
+    report = cme.run_check("main", ["old.qmd"], [], deviations, set(), False)
+    assert [(rel, f.line) for rel, f in report.findings] == [("old.qmd", 5)]
+    message = cme.format_message(report.findings[0][1])
+    assert "a - b is squared in a div that links the definition of a deviation" in message
+    assert "write \\devof{a}{b}^2, or a symbol for the deviation such as \\devn" in message
+    _git(repo, "branch", "-f", "main")
+    assert cme.run_check("main", ["old.qmd"], [], deviations, set(), False).findings == []
+    assert cme.run_check("", ["old.qmd"], [], deviations, {"devof"}, True).findings == []
 
 
 # -- the defaults must agree -------------------------------------------------
