@@ -101,7 +101,7 @@ that need to write must have the **caller** grant it on the calling job:
   files or updates the issue tracking a failing workflow) → grant
   `issues: write` and `actions: write` on the reporting job only.
 - `pr-ci-watchdog` (dispatches missing PR CI and comments on the PR) → grant
-  `actions: write`, `issues: write`, `checks: read`, `pull-requests: read`,
+  `actions: write`, `issues: write`, `checks: read`, `pull-requests: write`,
   `contents: read`.
 - `triage-backlog` (adds priority labels to open issues) → grant
   `issues: write`, for a dry run too.

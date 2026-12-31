@@ -59,11 +59,16 @@ and the watchdog would dispatch it.
 
 ## Permissions
 
-Grant `actions: write` to dispatch, `issues: write` to comment,
-`checks: read` to read the head's check suites,
-and `pull-requests: read` and `contents: read`
-to read the PRs and the workflow files,
-on the calling job and nothing else.
+Grant the calling job these permissions and no others:
+
+- `actions: write` to dispatch
+- `pull-requests: write` and `issues: write` to comment
+- `checks: read` to read the head's check suites
+- `contents: read` to read the workflow files
+
+With `issues: write` and only `pull-requests: read`,
+GitHub refused the watchdog's comment on 2026-12-31
+([gha#3302](https://github.com/Morrison-Lab/gha/issues/3302)).
 
 ## Example
 
@@ -83,7 +88,7 @@ jobs:
       actions: write
       issues: write
       checks: read
-      pull-requests: read
+      pull-requests: write
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/pr-ci-watchdog.yml@v3
     with:
