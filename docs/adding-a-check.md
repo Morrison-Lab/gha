@@ -1,5 +1,25 @@
 # Adding a new check: the details
 
+## Design the rule first
+
+These points come from work on this repository's own checks.
+
+- **Count first.**
+  Run the draft rule over clones of the notes sites, and read 40 of its findings at random.
+  A rule whose findings are mostly false gets a comment with the numbers on its issue, not a check.
+- **Excuse a word only in a phrase when it has another sense.**
+  "Test set" says that a term is computed from data, but "test" alone also appears in "a diagnostic test".
+  A count over the sites hides such a miss, so also try made-up sentences from another field (gha#3310).
+- **Try every form of a formula.**
+  Try each kind of bracket, a doubled bracket, and a bracket after an operator such as `\sum` (gha#3309).
+- **Run each suggestion through the other rules.**
+  One rule suggested a form that another rule of the same check rejects (gha#3309).
+- **Record the list of sites and the date beside each count** in `NOTES.md`, so that a reviewer can repeat it (gha#3310).
+
+A new rule for a check that exists already also follows [the rules for changing a capability](changing-a-capability.md).
+
+## Create the files and ship the check
+
 Create the files with one command, which takes the check's name and one sentence that says what it flags:
 
 ```bash

@@ -18,7 +18,8 @@ CSO_CHROMIUM=/opt/pw-browsers/chromium \
 - `--fail true` makes the script exit 1 when it finds a slide.
 - Copying only this directory to another place breaks the script, because it imports helpers from `../check-common/`.
 - A cloud session can refuse `cdn.jsdelivr.net`, from which a deck loads MathJax.
-  A deck with math is then not measured: the script warns and exits 2, even with `--fail false`.
+  A deck with math is then not measured, and the script reports it as a warning.
+  The script exits 2 when it measured no deck at all, even with `--fail false`.
 - Do not run it on Ezra's computer or on a self-hosted runner, because it starts headless Chromium.
   The action skips itself on a self-hosted runner for the same reason (gha#2108).
 
