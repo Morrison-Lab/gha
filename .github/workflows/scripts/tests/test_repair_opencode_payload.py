@@ -47,7 +47,8 @@ def test_every_unreadable_pair_is_repaired():
 @pytest.mark.parametrize(
     "text",
     [
-        review(hidden=GOOD.replace("Traced", "Read")),
+        # Readable, so it stays as written although only its spacing differs.
+        review(hidden=json.dumps(json.loads(GOOD))),
         review(between="Some words.\n\n"),
         review(between="Some words.\n-->\n\n"),
         review(visible=BAD),
@@ -56,6 +57,14 @@ def test_every_unreadable_pair_is_repaired():
         review(visible=GOOD.replace('"CLEAN"', '"NOT_CLEAN"')),
         review(hidden="{oops,"),
         review(hidden=BAD.replace("[]", '[{"verdict": "NOT_CLEAN"}]')),
+        review(
+            hidden=BAD.replace('"CLEAN"', '["CLEAN"]'),
+            visible=GOOD.replace('"CLEAN"', '["CLEAN"]'),
+        ),
+        review(hidden=BAD.replace("[]", '["run.sh deletes files"]')),
+        review(hidden=BAD.replace('"verdict"', "'verdict': 'NOT_CLEAN', \"verdict\"")),
+        # A mid-line close, so the closing line found later belongs to a diagram.
+        f"<!-- review-data: {BAD} -->\n\nCritical: run.sh deletes files.\nA\n-->\n\n```json\n{GOOD}\n```\n",
         "<!-- review-data:\n{oops\n" + review(hidden=GOOD),
         f"<!-- review-data:\n{BAD}\n-->\n",
     ],
@@ -69,6 +78,10 @@ def test_every_unreadable_pair_is_repaired():
         "verdicts-differ",
         "hidden-copy-states-no-verdict",
         "hidden-copy-states-two-verdicts",
+        "visible-verdict-not-a-string",
+        "finding-only-in-the-hidden-copy",
+        "second-verdict-in-single-quotes",
+        "text-after-a-mid-line-close",
         "unclosed-comment-before-a-good-one",
         "no-visible-copy",
     ],
