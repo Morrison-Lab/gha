@@ -190,7 +190,7 @@ It also misses `\defeq`, an alignment with several rows,
 and a right side that text or a second equation follows
 with no `\quad` before it,
 as in `a \eqdef b \text{ for all } x`.
-Reviewers: look for these by hand.
+Reviewers: look for these equations by hand.
 The check reads only an equation with a defining operator, such as `\eqdef`,
 because a plain `=` does not say which side is defined.
 
