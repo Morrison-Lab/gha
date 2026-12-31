@@ -28,6 +28,11 @@ inputs:
   fail:
     description: Fail the action when the graph has a cycle (else warning only).
     default: 'false'
+  group-noun:
+    description: >-
+      What the site calls a sidebar section in the tree's menu and captions,
+      in the singular and lowercase (mcs, ifp and dsc say `chapter`).
+    default: module
 runs:
   using: composite
   steps:
@@ -50,8 +55,10 @@ runs:
         DG_PAGES: ${{ inputs.pages-dir }}
         DG_OUT_DIR: ${{ inputs.out-dir }}
         DG_FAIL: ${{ inputs.fail }}
+        DG_GROUP_NOUN: ${{ inputs.group-noun }}
       run: |
-        args=(--root "$DG_ROOT" --site "$DG_SITE" --pages "$DG_PAGES" --out "$DG_ROOT/$DG_OUT_DIR/dependency-graph.json")
+        args=(--root "$DG_ROOT" --site "$DG_SITE" --pages "$DG_PAGES" --group-noun "$DG_GROUP_NOUN"
+          --out "$DG_ROOT/$DG_OUT_DIR/dependency-graph.json")
         if [ "$DG_FAIL" = "true" ]; then args+=(--fail); fi
         python3 "$GITHUB_ACTION_PATH/build_dependency_graph.py" "${args[@]}"
         cp "$GITHUB_ACTION_PATH/dependency-graph.js" "$DG_ROOT/$DG_OUT_DIR/dependency-graph.js"

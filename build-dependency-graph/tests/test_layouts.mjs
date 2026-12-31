@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-const NAMES = ['layers', 'ringTiers', 'hierarchy', 'prerequisitesFirst'];
+const NAMES = ['layers', 'ringTiers', 'hierarchy', 'prerequisitesFirst', 'namedGroups'];
 const SCRIPT = readFileSync(new URL('../dependency-graph.js', import.meta.url), 'utf8');
 const END = /\}\)\(\);\s*$/;
 assert.match(SCRIPT, END, 'dependency-graph.js no longer ends its closure as this test expects');
@@ -131,4 +131,12 @@ test('prerequisitesFirst: a site follows the sites it uses, also when two use ea
   // With no site free of the others, the one that still needs the fewest goes first.
   const cycles = [['x/p#a', 'y/p#b'], ['x/p#a', 'z/p#c'], ['y/p#b', 'x/p#a'], ['z/p#c', 'x/p#a']];
   assert.deepEqual(order(cycles), ['y', 'x', 'z']);
+});
+
+test('namedGroups: a graph with a groupNoun names its sections by it, and one without keeps "module"', () => {
+  const caption = 'Each wedge is a module. Module and page.';
+  assert.equal(context.layouts.namedGroups(caption, { groupNoun: 'chapter' }), 'Each wedge is a chapter. Chapter and page.');
+  assert.equal(context.layouts.namedGroups(caption, {}), caption);
+  // Only the whole word changes, so "modules" in a key name or "submodule" stays.
+  assert.equal(context.layouts.namedGroups('submodules', { groupNoun: 'chapter' }), 'submodules');
 });

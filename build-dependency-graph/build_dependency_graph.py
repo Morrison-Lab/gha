@@ -434,6 +434,8 @@ def main():
     ap.add_argument("--pages", default="chapters",
                     help="directory under --root holding the pages (default: chapters; . for pages at the root)")
     ap.add_argument("--fail", action="store_true", help="exit 1 on a cycle")
+    ap.add_argument("--group-noun", default="module",
+                    help="what the site calls a sidebar section in the tree's menu and captions (default: module)")
     a = ap.parse_args()
     root = Path(a.root).resolve()
     a.site = a.site or root.name
@@ -451,6 +453,8 @@ def main():
         "meaning": "edge [A, B] means A uses B: B is a prerequisite of A, A a postrequisite of B",
         # Sidebar sections in reading order, each with its pages: the site tree's grouping.
         "modules": modules(root, a.pages),
+        # The word the tree's menu and captions use for one of those sections (gha#3311).
+        "groupNoun": a.group_noun,
         "nodes": sorted(nodes.values(), key=lambda n: n["id"]),
         "edges": [list(e) for e in edges],
         "cycles": cycles,
