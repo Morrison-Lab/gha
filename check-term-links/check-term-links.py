@@ -58,7 +58,8 @@ Findings:
   `aliases="def-natural-numbers"` (gha#2581). Link the alias id. It never fails the check.
 - `no-definition`: a bold term in a passage that is not a def div, and that
   matches no known term, so it is introduced as technical with no definition
-  anywhere in the corpus. Give it a `#def-` div.
+  anywhere in the corpus. Give it a `#def-` div. A recall div (`::: {.recall}`)
+  restates a definition made elsewhere, so it is not asked for there (gha#3339).
 
 - `stale-allow`: a `check-term-links: allow` pragma on an added line that suppresses
   no finding. Delete it (gha#1771).
@@ -293,6 +294,7 @@ class Passage:
     div_no: int = 0  # the innermost open div, numbered in file order; 0 outside divs
     scope: Tuple[int, int] = (0, 0)  # (div, tab in it), or (0, section) outside divs
     outer: Tuple[Tuple[int, int], ...] = ()  # for a tab, the scopes a reader has read around it
+    in_recall: bool = False  # the passage sits in a recall div, at any depth
 
     @property
     def scope_name(self) -> str:
@@ -523,6 +525,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
     passages: List[Passage] = []
     stack: List[Tuple[int, Optional[str]]] = []  # (fence length, def id or None)
     attrs_stack: List[str] = []
+    recall_stack: List[bool] = []
     open_divs: List[int] = []
     # Parallel to open_divs: for a tabset, [its tabs so far, the heading level of a tab].
     tabs: List[Optional[List[int]]] = []
@@ -543,6 +546,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
                 section=section, div_no=open_divs[-1] if open_divs else 0,
                 scope=scopes[-1] if scopes else (0, section),
                 outer=tuple(scopes[max(depth, 0):-1]),
+                in_recall=any(recall_stack),
             ))
         cur = []
 
@@ -563,6 +567,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             d = DEF_ID_RE.search(attrs)
             stack.append((len(m_open.group("fence")), d.group("id") if d else None))
             attrs_stack.append(attrs)
+            recall_stack.append(mdmask.RECALL_DIV_RE.match(s) is not None)
             div_count += 1
             open_divs.append(div_count)
             tabs.append([0, 0] if PANEL_TABSET_RE.search(attrs) else None)
@@ -572,6 +577,7 @@ def split_passages(masked: Sequence[str]) -> List[Passage]:
             if stack and len(m_close.group("fence")) >= stack[-1][0]:
                 stack.pop()
                 attrs_stack.pop()
+                recall_stack.pop()
                 open_divs.pop()
                 tabs.pop()
             continue
@@ -1062,8 +1068,10 @@ def scan_passage(
                 ),
             ))
 
-    # A bold term in a non-def passage that no def anywhere covers.
-    if not (passage.div_id and passage.div_id.startswith("def-")):
+    # A bold term in a non-def passage that no def anywhere covers. A recall div
+    # restates a definition, so a def div there would be a second one (gha#3339).
+    defines = passage.in_recall or (passage.div_id or "").startswith("def-")
+    if not defines:
         for b in BOLD_RE.finditer(prose):
             term = b.group("term") or b.group("term2")
             end = b.end()
