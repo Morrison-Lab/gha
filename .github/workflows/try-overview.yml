@@ -1,0 +1,32 @@
+name: try-overview
+on:
+  push:
+    branches: [claude/project-thread-929it0]
+permissions: {}
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd .github/workflows/scripts
+          python3 - <<'END'
+          import os
+          import merge_sync_prs as m
+          token = os.environ["GITHUB_TOKEN"]
+          repos = m.all_repositories(token, iter(()))
+          print(len(repos), "repositories;", sum(bool(r["workflow"]) for r in repos), "with a sync workflow;", sum(not r["branch"] for r in repos), "empty")
+          print([(r["name"], p) for r in repos for p in r["pulls"]])
+          print(next(r["workflow"] for r in repos if r["workflow"])[:300])
+          # The three ways a repository could be missed or misread, against REST.
+          rest = {r["full_name"]: r["default_branch"] for r in m.all_pages(f"{m.API}/orgs/{m.ORG}/repos", lambda u: m.read(u, token, iter(()))) if not r["archived"]}
+          print("only in REST:", set(rest) - {r["name"] for r in repos}, "only in GraphQL:", {r["name"] for r in repos} - set(rest))
+          print("branch differs:", [r["name"] for r in repos if r["branch"] and rest.get(r["name"]) != r["branch"]])
+          print(m.read(f"{m.API}/rate_limit", token, iter(()))["resources"]["graphql"])
+          END
