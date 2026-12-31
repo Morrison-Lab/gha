@@ -87,9 +87,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-0f87f2f18e9d8979d16f1f119c97d98f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1811,18 +1811,23 @@ cookieconsent.run({
 <p>Diff-scoped, blocking check that flags commentary written inside a <code>#def-</code> div, and callouts nested inside definitions, results, and examples. A definition div holds the definition, its notation, and its display equation only. Commentary, contrasts, motivation, and history go in a <code>#rem-</code> div right after it, one div per subfile. This implements <a href="https://github.com/Morrison-Lab/gha/issues/1180">gha#1180</a>.</p>
 <p>The check reports a sentence inside a <code>::: {#def-...}</code> div that opens with “It is not”, “This is not”, “That is not”, “Note that”, “Notice that”, “Unlike”, “Do not confuse”, “Be careful”, “Beware”, “In contrast”, “By contrast”, “Intuitively”, “Informally”, “Historically”, “Extends”, “Generalizes” (these two also after “This” or “It”), “Just as”, “Similarly”, “Equivalently”, “In other words”, or a special case such as “For p = 1”. The finding sits on the line that holds the sentence.</p>
 <p>It also reports a <code>.callout-note</code>, <code>.callout-warning</code>, <code>.callout-caution</code>, or <code>.callout-important</code> nested inside a definition, theorem, lemma, corollary, proposition, conjecture, or example div (<a href="https://github.com/Morrison-Lab/ai-config/issues/7482">ai-config#7482</a>). Commentary on a result goes in a remark after it, where it has a title, a number, and a link target. The finding sits on the line that opens the callout. A callout in an exercise, a solution, a proof, or a remark is not reported, and neither is a <code>.callout-tip</code>. The callout titled “Source” that <a href="https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/visible-attributions.md#where-the-credit-goes">credits adapted material</a> passes too.</p>
+<p>It also warns about an aside between a definition’s first bold term and its verb (<a href="https://github.com/Morrison-Lab/gha/issues/3329">gha#3329</a>):</p>
+<blockquote class="blockquote">
+<p>The estimated accuracy of a classifier, an estimate of its accuracy, is the fraction that it classifies correctly.</p>
+</blockquote>
+<p>The reader holds the clause open until the aside ends, so <a href="https://morrison-lab.github.io/psw/chapters/conciseness.html#do-not-interrupt-a-clause-with-an-aside">the aside gets a sentence of its own</a>. An aside starts with “a”, “an”, “the”, “which”, “who”, or “whose” after a comma, and ends at a comma with “is”, “are”, “has”, or “have” after it. A phrase passes when it says that it gives another name or a symbol: it holds bold text, or a word such as “called”, “known”, or “written”. The check flags a second name with no such mark, as in “the true positive rate”, so write <code>also called the **true positive rate**</code>. The finding sits on the line where the aside starts. An aside is a warning even when <code>fail</code> is <code>true</code>.</p>
 <p>The check does not read:</p>
 <ul>
 <li>lines inside a code fence, display math (<code>$$</code>) or an HTML comment;</li>
 <li>inline code;</li>
 <li>the sentences of a div nested inside the definition (only the definition’s own lines);</li>
-<li>a line carrying <code>&lt;!-- check-def-commentary: allow --&gt;</code>, for a sentence that really is part of the definition;</li>
+<li>a line carrying <code>&lt;!-- check-def-commentary: allow --&gt;</code>, for a sentence that really is part of the definition (for an aside, any line from the term to the verb can carry it);</li>
 <li>a nested callout whose marker is on the line just above it. Pandoc does not read a div fence with a comment after it, so the marker cannot go on the callout’s own line.</li>
 </ul>
 <p>The heuristic is noisy by design, and the marker is its escape hatch.</p>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. A nested callout is compared with the base commit instead, because a diff can nest one without adding its line. It is reported unless the changed files already held that class of callout inside the div with that id, so moving a theorem together with its callout passes. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing definitions carry commentary. <code>fail</code> defaults to <code>true</code>, because a diff-scoped check reflags nothing already merged.</p>
+<p>Only an added line is reported. The whole file is parsed, since the div opens far above the changed line. An added line whose exact text was also deleted in the same diff counts as moved. A nested callout is compared with the base commit instead, because a diff can nest one without adding its line. It is reported unless the changed files already held that class of callout inside the div with that id, so moving a theorem together with its callout passes. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips with a warning instead of scanning the whole tree. Set <code>whole-tree: true</code> to scan every tracked file on purpose, which measures how many existing definitions carry commentary. <code>fail</code> defaults to <code>true</code>, because a diff-scoped check reflags nothing already merged. A repository whose annotation gate fails on warnings also stops at an aside.</p>
 </section>
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
