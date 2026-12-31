@@ -12,11 +12,13 @@ a filter that could hide a run on `main`, that excludes paths, or that names a
 path no file has.
 
 It finds a path with a `/` in it, from the root or from the folder of the file
-that names it, a directory named with `../`, and a pathlib join such as
-`ROOT / "preview" / "action.yml"`.
+that names it, a directory named with `../`, a directory that a job names with a
+final `/`, a pathlib join such as `ROOT / "preview" / "action.yml"` or
+`workflows / "preview.yml"`, and a module that a Python script imports.
+A job in which it finds nothing fails.
 It does not find a file named without a `/`, any other directory, a glob, a
-name built at run time, a Python import, or a local action that another action
-calls.  A reviewer reads a new job for those.
+name built at run time, or a local action that another action calls.
+A reviewer reads a new job for those.
 
 Usage:
     python3 audit_selftest_paths.py [--root DIR]
@@ -45,6 +47,9 @@ LABEL = "audit-selftest-paths"
 READ_SUFFIXES = {".sh", ".py", ".R", ".js", ".mjs"}
 TOKEN = re.compile(r"[\w./-]*/[\w./-]+")
 JOIN = re.compile(r"""["']\s*/\s*["']""")
+# `workflows / "preview.yml"`, where a variable holds the folder `.github/workflows`.
+WORKFLOW_NAME = re.compile(r"""\w\s*/\s*["']([\w-]+\.yml)["']""")
+IMPORT = re.compile(r"^[ \t]*(?:from|import)[ \t]+(\w+)", re.M)
 COMMENT_LINE = re.compile(r"^\s*#.*$", re.M)
 # `$here/a.sh`, `${here}/a.sh` and `${{ github.action_path }}/a.sh` all name a.sh beside the file.
 VARIABLE = re.compile(r"\$(?:\{\{[^}]*\}\}|\{\w+\}|\w+)")
@@ -56,11 +61,12 @@ def tracked_files(root: pathlib.Path) -> set[str]:
     return {name for name in out.stdout.split("\0") if name}
 
 
-def named_files(text: str, folder: str, files: set[str]) -> set[str]:
+def named_files(text: str, folder: str, files: set[str], from_job: bool = False) -> set[str]:
     """Return the tracked files that `text`, read from `folder`, names.
 
     A directory named with `../` stands for the files directly in it, since a
-    script that is handed the directory can call any of them.
+    script that is handed the directory can call any of them.  So does one that a
+    job names with a final `/`, as in `pytest preview/tests/`.
     """
     found = set()
     plain = VARIABLE.sub("", JOIN.sub("/", COMMENT_LINE.sub("", text)))
@@ -71,9 +77,16 @@ def named_files(text: str, folder: str, files: set[str]) -> set[str]:
             path = posixpath.normpath(posixpath.join(base, relative))
             if path in files:
                 found.add(path)
-            elif relative.startswith("../") and path not in (".", ".."):
+            elif relative.startswith("../") or (from_job and relative.endswith("/")):
                 found.update(name for name in files if posixpath.dirname(name) == path)
+    found.update(files & {f".github/workflows/{name}" for name in WORKFLOW_NAME.findall(text)})
     return found
+
+
+def imported_files(text: str, files: set[str]) -> set[str]:
+    """Return the tracked modules that a Python script imports, wherever they are."""
+    modules = {f"{name}.py" for name in IMPORT.findall(text)}
+    return {name for name in files if posixpath.basename(name) in modules}
 
 
 def action_files(uses: str, files: set[str]) -> set[str]:
@@ -100,7 +113,7 @@ def files_read(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str
     """Map each file the workflow's jobs read to the first job that reads it."""
     readers: dict[str, str] = {}
     for job, details in doc["jobs"].items():
-        for name in named_files("\n".join(strings(details)), "", files):
+        for name in named_files("\n".join(strings(details)), "", files, from_job=True):
             readers.setdefault(name, job)
     for job, _, step in iter_steps(path, doc):
         uses = str(step.get("uses", ""))
@@ -112,7 +125,10 @@ def files_read(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str
         if not is_read_further(name):
             continue
         text = (root / name).read_text(encoding="utf-8")
-        for more in named_files(text, posixpath.dirname(name), files) - set(readers):
+        named = named_files(text, posixpath.dirname(name), files)
+        if name.endswith(".py"):
+            named |= imported_files(text, files)
+        for more in named - set(readers):
             readers[more] = readers[name]
             waiting.append(more)
     return readers
@@ -144,6 +160,11 @@ def audit(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str]) ->
     readers.setdefault(where.as_posix(), "the workflow itself")
     filters = [diffscope.glob_to_regex(pattern) for pattern in paths]
     messages = shape_findings(triggers, paths, files)
+    messages += [
+        f"the audit finds no file that {job} reads, so it cannot check the filter for that job"
+        for job, details in doc["jobs"].items()
+        if not files_read(root, path, {**doc, "jobs": {job: details}}, files)
+    ]
     messages += [
         f"`paths:` does not cover {name}, which {readers[name]} reads, so a pull request that changes it skips these jobs"
         for name in sorted(readers)

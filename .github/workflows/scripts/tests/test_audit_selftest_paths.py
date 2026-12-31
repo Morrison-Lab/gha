@@ -85,6 +85,32 @@ def test_a_directory_named_from_the_action_stands_for_its_files(repo, capsys):
     assert "lib/deep/b.sh" not in out
 
 
+def test_a_directory_named_with_a_final_slash_stands_for_its_files(repo, capsys):
+    files = {"demo/tests/test_a.py": "X = 'lib/a.sh'\n", "lib/a.sh": "true\n"}
+    assert repo(files, "run: python3 -m pytest demo/tests/ -q", ["demo/**", OWN]) == 1
+    out = capsys.readouterr().out
+    assert "does not cover lib/a.sh, which demo reads" in out
+    assert out.count("::error") == 1
+
+
+def test_a_job_that_names_no_file_fails(repo, capsys):
+    assert repo({"demo/a.sh": "true\n"}, "run: cd demo && bash a.sh", ["demo/**", OWN]) == 1
+    assert "finds no file that demo reads" in capsys.readouterr().out
+
+
+def test_a_workflow_named_after_a_variable_is_read(repo, capsys):
+    files = {"t/run.py": 'text = (workflows / "demo.yml").read_text()\n', ".github/workflows/demo.yml": "jobs:\n  a:\n    steps: []\n"}
+    assert repo(files, "run: python3 t/run.py", ["t/**", OWN]) == 1
+    assert "does not cover .github/workflows/demo.yml," in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("line", ["import shared", "    from shared import x"])
+def test_a_module_that_a_script_imports_is_read(repo, capsys, line):
+    files = {"t/run.py": f"{line}\n", "lib/shared.py": "x = 1\n"}
+    assert repo(files, "run: python3 t/run.py", ["t/**", OWN]) == 1
+    assert "does not cover lib/shared.py, which demo reads" in capsys.readouterr().out
+
+
 def test_a_local_reusable_workflow_is_read(repo, capsys):
     files = {".github/workflows/demo.yml": "jobs:\n  a:\n    steps: []\n"}
     assert repo(files, "uses: ./.github/workflows/demo.yml", [OWN]) == 1
