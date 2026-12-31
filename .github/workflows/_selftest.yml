@@ -1045,6 +1045,31 @@ jobs:
             | diff - "$FX/quarto.log"
           grep -qx checked "$FX/check.out"
           rm "$FX/quarto.log" "$FX/check.out"
+      # student-qmd-sources (gha#2254): the student file is written and rendered by the steps that the job runs.
+      # The stub quarto has no Pandoc, so the check stays off here; student-qmd's own tests run it.
+      - name: Make a homework with an answer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$FX/Homework"
+          printf '%s\n' 'Question one.' '' '::: {.sol}' 'ANSWER-ONE' ':::' > "$FX/Homework/hw1.qmd"
+      - name: Run the composite with student files
+        uses: ./.github/actions/student-copy-render
+        with:
+          working-directory: ${{ env.FX }}
+          documents: docs.txt
+          student-qmd-sources: Homework/*.qmd
+          student-qmd-output-dir: _student
+          student-qmd-options: --check false --render-to pdf
+          check: grep -qx 'Question one.' _student/hw1.qmd && echo checked > check.out
+      - name: Check the student file
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qx checked "$FX/check.out"
+          if grep -q ANSWER-ONE "$FX/_student/hw1.qmd"; then echo "::error::the student file holds the answer"; exit 1; fi
+          grep -qE '^render /.*/hw1[.]qmd --to pdf$' "$FX/quarto.log"
+          rm "$FX/quarto.log" "$FX/check.out"
       # The two ways a caller's job has to go red: a refused input and a render that fails.
       - name: Run the composite on a bad input
         id: sc-refused

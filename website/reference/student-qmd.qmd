@@ -138,6 +138,23 @@ takes the same inputs except the last two,
 plus `install-quarto` (default `'true'`),
 and outputs `output-dir` (an absolute path) and `count`.
 
+A grading repository that already renders on the clusters
+through the `student-copy-render` action
+can write these files in the same job.
+Set that action's `student-qmd-sources`,
+and give any input from `hidden-classes` to `index-back-href` as an option:
+
+```yaml
+student-qmd-sources: Homework/**/hw*.qmd
+student-qmd-output-dir: _student-qmd
+student-qmd-options: --prune-macros true --drop-front-matter-keys canvas
+```
+
+The runner then needs no Quarto of its own,
+and the files come back in `student-qmd-output-dir`.
+The job uses the Quarto and Python (3.10 or later) of its image,
+or of the node when it runs in no image.
+
 ## Permissions
 
 Only `contents: read`, granted on the calling job as in the example:

@@ -62,7 +62,16 @@
   such as the CSCI 201 lab pages that csci201 publishes (gha#3276):
   a fixed address there breaks when the label moves to another page.
 
+`run_student_qmd.py` runs the write, check, and render in one command,
+for `student-copy-render`, whose cluster job runs one command per line (gha#2254).
+The action keeps them as separate steps, so its log names the one that failed.
+Both render through `render_alone.py`.
+Give a new option to `config_args` when both scripts take it, and it passes through.
+An option of one script alone also has to be added to `run_student_qmd.py`.
+
 ## Tests
+
+`test_run_student_qmd.py` covers which of the three steps run and what each one receives.
 
 `student-qmd/tests/test_student_qmd.py` is a pytest suite driving the writer
 and the checker against Quarto projects built in `tmp_path` per case

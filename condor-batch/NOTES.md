@@ -11,6 +11,11 @@
   The job first installs any `renv.lock` package the image lacks into its own user library (gha#3087),
   so a new package needs no image rebuild before its pull request can pass.
   Rebuild the image when convenient, to save that install on every run.
+  With `student-qmd-sources`, the same job writes, checks, and renders the student `.qmd` files (gha#2254),
+  so a runner that only submits jobs needs no Quarto.
+  The job receives nothing but the checkout,
+  so the action first copies the `student-qmd` and `check-common` scripts into `.gha-student-qmd/` there.
+  A new directory that those scripts import from has to join that copy.
 - `exclude-nodes` keeps a job off nodes that start jobs and then hang (gha#2312).
   A node like that has free slots, so it draws jobs, and each one waits there until `wait-minutes`, or until the caller's job timeout when that input is empty.
   A short name such as `c-0-0` is refused, because HTCondor would match it to no node and exclude nothing without a message.
