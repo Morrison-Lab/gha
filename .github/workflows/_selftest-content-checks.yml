@@ -1927,6 +1927,37 @@ jobs:
           fail: 'true'
           globs: 'website/reference/check-page-length.qmd'
           max-math: '2'
+      # The staged page has no words, so give it four for the word limit.
+      - name: Add four words to the staged page
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' '' 'Four words of prose.' >> _ci-page-length/page.qmd
+          git add -f _ci-page-length/page.qmd
+      - name: Check a limit of three words, expecting a failure
+        id: page-length-words
+        continue-on-error: true
+        uses: ./check-page-length
+        with:
+          whole-tree: 'true'
+          globs: '_ci-page-length/*.qmd'
+          max-words: '3'
+      - name: Assert the word limit failed the page
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.page-length-words.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-page-length to fail on four words, got outcome='$OUTCOME'"
+            exit 1
+          fi
+      - name: Check a limit of four words, which the page meets
+        uses: ./check-page-length
+        with:
+          whole-tree: 'true'
+          globs: '_ci-page-length/*.qmd'
+          max-words: '4'
       - name: Check again with no base, expecting a skip
         uses: ./check-page-length
         with:

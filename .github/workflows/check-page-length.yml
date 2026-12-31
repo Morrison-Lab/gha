@@ -39,6 +39,12 @@ on:
         description: Largest number of source lines a page may have, includes expanded.
         type: string
         default: '5000'
+      max-words:
+        description: >-
+          Largest number of words of prose a page may have, includes expanded.
+          '0' (the default) sets no limit.
+        type: string
+        default: '0'
       fail:
         description: >-
           Fail the workflow when a touched page is over a limit
@@ -68,6 +74,7 @@ jobs:
           paths-ignore: ${{ inputs.paths-ignore }}
           max-math: ${{ inputs.max-math }}
           max-lines: ${{ inputs.max-lines }}
+          max-words: ${{ inputs.max-words }}
           fail: ${{ inputs.fail }}
           # On PRs, check only lines added relative to the base; otherwise
           # (push) there is no base to diff against, so the check is skipped.
