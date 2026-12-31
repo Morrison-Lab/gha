@@ -1814,7 +1814,9 @@ cookieconsent.run({
 <li>a name in an upright or italic font, such as <code>\text{Var}(Y)</code>, <code>\mathrm{RSS}</code>, or <code>\mathit{log}(y)</code>;</li>
 <li>a blackboard-bold letter, with or without an argument, such as <code>\mathbb{E}[Y]</code> or <code>\mathbb{R}</code>.</li>
 </ul>
-<p>A lowercase name such as <code>log</code> or <code>rank</code> is a common word too, so it is flagged only when an argument follows it. When the file is in a submodule, set <code>submodules: 'true'</code> too. The <a href="../reference/content-checks.html"><code>content-checks</code></a> bundle checks submodules out by default. When the default file does not exist, the check flags only <code>\operatorname</code>. When a file you name does not exist, the check also warns.</p>
+<p>A lowercase name such as <code>log</code> or <code>rank</code> is a common word too, so it is flagged only when an argument follows it.</p>
+<p>The check also flags a transpose typed by hand, as <code>^\top</code> or <code>^{\top}</code>, when the file defines a macro that prints one, such as <code>\tp{\vx}</code>.</p>
+<p>When the file is in a submodule, set <code>submodules: 'true'</code> too. The <a href="../reference/content-checks.html"><code>content-checks</code></a> bundle checks submodules out by default. When the default file does not exist, the check flags only <code>\operatorname</code>. When a file you name does not exist, the check also warns.</p>
 </section>
 <section id="what-passes" class="level2">
 <h2 class="anchored" data-anchor-id="what-passes">What passes</h2>
@@ -1823,6 +1825,9 @@ cookieconsent.run({
 <li>a longer command that shares the prefix, such as <code>\operatornamewithlimits</code>;</li>
 <li>a name in a font that no macro in the macros file prints;</li>
 <li>a name that is a whole subscript or superscript, such as <code>x_{\text{SE}}</code>, which is a label;</li>
+<li><code>^T</code>, which can also be the last time step of a sum;</li>
+<li><code>^{-\top}</code>, an inverse transpose;</li>
+<li>a transpose with a spacing command before it, as in <code>^{\!\top}</code>;</li>
 <li><code>\mathbb{N}</code>, which <a href="../reference/check-number-sets.html"><code>check-number-sets</code></a> flags;</li>
 <li>a line that defines a macro, with <code>\def</code>, <code>\newcommand</code>, or <code>\providecommand</code>, so the macros library’s own definitions pass;</li>
 <li><code>\operatorname</code> outside math;</li>
@@ -1876,6 +1881,7 @@ cookieconsent.run({
 </table>
 <p>The existing hits are many, and each wants a library macro written first, so they convert when someone edits them. The check blocks lines a pull request adds, so no new raw operator name lands meanwhile.</p>
 <p>The names typed in a font were measured on 2026-12-25 in rme, in the same way: 108 hits, 69 of them <code>RSS</code>.</p>
+<p>Hand-typed transposes were counted on 2026-12-31 over the pages of nine notes sites: 100 in lds, 2 in acc, and none in the other seven.</p>
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
@@ -1919,7 +1925,7 @@ cookieconsent.run({
 <td><code>macros-file</code></td>
 <td>string</td>
 <td><code>'latex-macros/macros.qmd'</code></td>
-<td>Path of the macros file that names the operators, for the names typed in a font.</td>
+<td>Path of the macros file that names the operators, for the names typed in a font and for a hand-typed <code>^\top</code>.</td>
 </tr>
 <tr class="even">
 <td><code>submodules</code></td>
@@ -1963,7 +1969,7 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Copy to .github/workflows/check-raw-operatorname.yml in your repo.</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="co"># Diff-scoped check: flags a raw `\operatorname{...}` in math on lines a PR</span></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="co"># adds, and a name the macros file defines typed in a font (`\text{Var}`,</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># `\mathbb{E}`), and asks for the semantic macro from the macros library instead</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># `\mathbb{E}`) or a transpose typed as `^\top`, and asks for the semantic macro from the macros library instead</span></span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># (such as `\len` and `\lenf{x}`), so each operator name is written one way.</span></span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Blocks by default; existing pages never block, since only added lines count.</span></span>
 <span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># It needs only contents: read, granted on the job.</span></span>
@@ -1984,7 +1990,7 @@ cookieconsent.run({
 <span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # A manual run has no PR to diff against; make it report the whole tree.</span></span>
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # submodules: 'true'                     # check out latex-macros, for the names typed in a font</span></span>
+<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # submodules: 'true'                     # check out latex-macros, for the names typed in a font and `^\top`</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # macros-file: macros/macros.qmd         # where the macros file is, if not latex-macros/</span></span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn instead of block (defaults to true)</span></span>
 <span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
