@@ -40,6 +40,11 @@ MACROS = [
     r"\providecommand{\pt}[1]{{\paren{#1}}^\top}",
     r"\providecommand{\gram}[1]{{#1}^{\top}{#1}}",
     r"\def\vxt{\vx^{\top}}",
+    r"\def\erate{\est{\rate}}",
+    r"\def\eATE{{\Est{\ATE}}}",
+    r"\def\hrate{\hat{\rate}}",
+    r"\def\decfn{\hat{\logodds}}",
+    r"\providecommand{\eodds}[1]{\est{\odds}}",
 ]
 
 
@@ -91,6 +96,32 @@ def test_these_transpose_lookalikes_pass(operators, math):
 
 def test_a_transpose_passes_when_no_macro_prints_one():
     assert cro.font_hits(r"\vx^\top", cro.NO_OPERATORS) == []
+
+
+@pytest.mark.parametrize("math, text, name, macro", [
+    (r"\hat{\rate}_i", r"\hat{\rate}", r"\hat", r"\erate"),
+    (r"\hat\rate + 1", r"\hat\rate", r"\hat", r"\erate"),
+    (r"\hat { \rate }", r"\hat { \rate }", r"\hat", r"\erate"),
+    (r"\widehat{\ATE}", r"\widehat{\ATE}", r"\widehat", r"\eATE"),
+])
+def test_a_hat_on_a_symbol_with_an_estimate_macro_is_flagged(operators, math, text, name, macro):
+    assert cro.font_hits(math, operators) == [(text, name, (macro,))]
+
+
+@pytest.mark.parametrize("math", [
+    r"\erate",
+    r"\est{\rate}",             # already goes through the library's estimator mark
+    r"\hat{\logodds}",          # \decfn prints it, and means the decision function
+    r"\hat{\odds}",             # \eodds takes an argument
+    r"\widehat{\rate}",         # \erate prints the narrow hat
+    r"\hat{\ATE}",              # \eATE prints the wide one
+    r"\hat{\rate_1}",           # a hat over more than the symbol
+    r"\hat{\rate + 1}",
+    r"\hat\rateratio",          # another command
+    r"\hat{y}",                 # check-literal-math-letters flags the letter
+])
+def test_these_hats_pass(operators, math):
+    assert cro.font_hits(math, operators) == []
 
 
 @pytest.mark.parametrize("math", [
@@ -265,6 +296,18 @@ def test_a_transpose_on_an_added_line_blocks(repo):
     assert result.returncode == 1
     assert (r"line=2::'^\top' types '\top' by hand. Use a macro from Morrison-Lab/macros "
             r"that prints it: \tp{...}, \pt{...}.") in result.stdout
+
+
+def test_a_hat_on_an_added_line_blocks(repo):
+    (repo / "latex-macros").mkdir()
+    (repo / "latex-macros" / "macros.qmd").write_text("\n".join(MACROS) + "\n")
+    page = repo / "page.qmd"
+    page.write_text(page.read_text() + "New $\\hat{\\rate}$.\n")
+    git(repo, "commit", "-qam", "add")
+    result = run_main(repo, CRO_BASE_REF="main")
+    assert result.returncode == 1
+    assert (r"line=2::'\hat{\rate}' types '\hat' by hand. Use a macro from Morrison-Lab/macros "
+            r"that prints it: \erate.") in result.stdout
 
 
 def test_defaults_agree():

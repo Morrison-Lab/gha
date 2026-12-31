@@ -39,6 +39,13 @@ The check also flags a transpose typed by hand,
 as `^\top` or `^{\top}`,
 when the file defines a macro that prints one, such as `\tp{\vx}`.
 
+It also flags a hat typed on a symbol that has its own estimate macro.
+For `\hat{\rate}` it asks for `\erate`,
+which the library defines as the estimate of `\rate`.
+Only a macro named `\e` plus the symbol's name counts,
+and only when it prints the same hat (`\hat` or `\widehat`),
+so the page looks the same after the change.
+
 When the file is in a submodule, set `submodules: 'true'` too.
 The [`content-checks`](content-checks.qmd) bundle checks submodules out by default.
 When the default file does not exist,
@@ -57,6 +64,11 @@ The check does not flag:
 - `^T`, which can also be the last time step of a sum;
 - `^{-\top}`, an inverse transpose;
 - a transpose with a spacing command before it, as in `^{\!\top}`;
+- a hat on a symbol whose only macro has another name:
+  `\decfn` prints `\hat{\logodds}`, but it means the decision function;
+- a hat over more than one symbol, as in `\hat{\rate_1}`;
+- a hat on a letter, as in `\hat{y}`,
+  whose letter [`check-literal-math-letters`](check-literal-math-letters.qmd) flags;
 - `\mathbb{N}`, which [`check-number-sets`](check-number-sets.qmd) flags;
 - a line that defines a macro,
   with `\def`, `\newcommand`, or `\providecommand`,
@@ -92,6 +104,9 @@ The names typed in a font were measured on 2026-12-25 in rme, in the same way:
 Hand-typed transposes were counted on 2026-12-31 over the pages of nine notes sites:
 100 in lds, 2 in acc, and none in the other seven.
 
+Hand-typed hats were counted on 2026-12-31 over the pages of eleven notes sites:
+36 in sds, 18 in rme, and none in the other nine.
+
 ## Scope
 
 Only lines a pull request adds are reported,
@@ -122,7 +137,7 @@ Every run prints how many lines and files it examined.
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `macros-file`    | string  | `'latex-macros/macros.qmd'` | Path of the macros file that names the operators, for the names typed in a font and for a hand-typed `^\top`. |
+| `macros-file`    | string  | `'latex-macros/macros.qmd'` | Path of the macros file that names the operators, for the names typed in a font and for a hand-typed `^\top` or hat. |
 | `submodules`     | string  | `'false'` | Passed to `actions/checkout`, so a macros submodule is available for `macros-file`. |
 | `fail`           | boolean | `true`  | Fail the workflow when a raw operator name is found. Set `false` to warn only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
@@ -140,7 +155,8 @@ zizmor and CodeQL flag a caller with no `permissions:` block.
 # Copy to .github/workflows/check-raw-operatorname.yml in your repo.
 # Diff-scoped check: flags a raw `\operatorname{...}` in math on lines a PR
 # adds, and a name the macros file defines typed in a font (`\text{Var}`,
-# `\mathbb{E}`) or a transpose typed as `^\top`, and asks for the semantic macro from the macros library instead
+# `\mathbb{E}`), a transpose typed as `^\top`,
+# or a hat on a symbol with its own estimate macro, and asks for the semantic macro from the macros library instead
 # (such as `\len` and `\lenf{x}`), so each operator name is written one way.
 # Blocks by default; existing pages never block, since only added lines count.
 # It needs only contents: read, granted on the job.
@@ -161,7 +177,7 @@ jobs:
       # A manual run has no PR to diff against; make it report the whole tree.
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
-      # submodules: 'true'                     # check out latex-macros, for the names typed in a font and `^\top`
+      # submodules: 'true'                     # check out latex-macros, for the names typed in a font, `^\top`, and hats
       # macros-file: macros/macros.qmd         # where the macros file is, if not latex-macros/
       # fail: false                             # warn instead of block (defaults to true)
       # runs-on: private-runner                # self-hosted runner label (private repositories only)
