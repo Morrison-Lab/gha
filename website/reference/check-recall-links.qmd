@@ -41,6 +41,7 @@ does not count.
 A div is a recall div when its attribute block holds the class `.recall`,
 as in `::: {.recall title="Recall: variance"}`,
 or its fence names `recall` alone, as in `::: recall`.
+A longer class, such as `recall.x` or `recall:::`, is a different class.
 An unclosed recall div is reported too.
 Fences inside code blocks and HTML comments are not divs.
 

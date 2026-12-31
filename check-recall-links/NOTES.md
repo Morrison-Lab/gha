@@ -13,5 +13,6 @@
   It takes its git helpers from `check-common/diffscope.py` and its masking from `check-common/mdmask.py`, so keep `check-common` beside it.
   `mdmask.RECALL_DIV_RE` decides which divs are recall divs, here and in `check-term-links` and `check-informal-definitions` (gha#3342).
   Change that pattern, not one check.
-  Each check still finds div fences with its own pattern, so an odd fence can divide them.
+  `mdmask.DIV_OPEN_RE` and `mdmask.DIV_CLOSE_RE` find the div fences, here and in the main scan of `check-informal-definitions` (gha#3343).
+  `check-term-links` and `commentary_rules.py` read a fence followed by any text as an opening, so a line that Pandoc reads as prose, such as `::: recall x`, can still divide the checks.
   Its env vars use the `CRL_` prefix.

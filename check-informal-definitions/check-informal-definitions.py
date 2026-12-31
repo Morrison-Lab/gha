@@ -103,12 +103,6 @@ DEFINITIONS_HEADING_TITLE_RE = re.compile(
 )
 
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
-# Pandoc also accepts a bare class word after the fence ("::: proof"). The
-# attributes run to the line's last brace: a title may hold braces and quotes.
-DIV_FENCE_START = re.compile(
-    r"^(?P<fence>:{3,})\s*(?:\{(?P<attrs>.+)\}|(?P<bare>[A-Za-z][\w-]*))?\s*:*\s*$"
-)
-DIV_FENCE_END = re.compile(r"^(?P<fence>:{3,})\s*$")
 
 # Definition or theorem crossref prefixes: def, thm, lem, cor, prp, cnj, exr, exm, rem, sol, clm
 THEOREM_DIV_RE = re.compile(
@@ -254,15 +248,16 @@ def scan_file_lines(
 
         # 5. Div tracking (::: {#def-...} or :::: {#def-...})
         stripped = line.strip()
-        m_div_open = DIV_FENCE_START.match(stripped)
-        if m_div_open and (m_div_open.group("attrs") or m_div_open.group("bare")):
-            attrs = m_div_open.group("attrs") or "." + m_div_open.group("bare")
+        m_div_open = mdmask.DIV_OPEN_RE.match(stripped)
+        if m_div_open:
+            word = m_div_open.group("word")
+            attrs = f".{word}" if word else m_div_open.group("attrs")
             div_stack.append(bool(
                 THEOREM_DIV_RE.search(attrs) or mdmask.RECALL_DIV_RE.match(stripped)
             ))
             continue
 
-        if DIV_FENCE_END.match(stripped):
+        if mdmask.DIV_CLOSE_RE.match(stripped):
             # Pandoc closes the innermost div, whatever the length of the fence.
             if div_stack:
                 div_stack.pop()

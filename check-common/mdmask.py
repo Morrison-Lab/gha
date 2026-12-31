@@ -43,7 +43,21 @@ ATTR_ID_OPEN = r"(?<!\\href)\{[^{}]*?#"
 
 # The opening fence of a recall div, which restates a definition made elsewhere,
 # so a def div there would be a second definition of the term (gha#3338, gha#3339).
-RECALL_DIV_RE = re.compile(r"^:{3,}\s*(?:|\{(?:.*\s)?\.)recall(?![\w-])")
+# The class name must end there: ``recall.x`` and ``recall:::`` are other classes.
+RECALL_DIV_RE = re.compile(
+    r"^:{3,}\s*(?:recall(?!\S)|\{(?:.*\s)?\.recall(?=[\s}#]|$))")
+
+# A line that opens a div, as Pandoc 3.10 reads it (gha#3343): a colon run, then
+# an attribute block or any one word, which Pandoc takes whole as the class, so
+# ``::: wide:::`` has the class ``wide:::``.  The attributes run to the line's
+# last brace, since a title may hold braces and quotes; ``{.x`` with no closing
+# brace is a word, or attributes that go on to the next line.  Attributes that
+# go on after a space, as in ``{.x title="T"``, are not read (gha#3346).  Colons
+# may follow, but only after a space when the class is a word.
+DIV_OPEN_RE = re.compile(
+    r"^\s*:{3,}(?!:)\s*"
+    r"(?:\{(?P<attrs>.*)\}(?:\s*:+)?|(?P<word>\{[^\s}]*|[^\s{]\S*)(?:\s+:+)?)\s*$")
+DIV_CLOSE_RE = re.compile(r"^\s*:{3,}\s*$")
 
 
 def mask_code_spans(line: str, fill: str = " ") -> str:

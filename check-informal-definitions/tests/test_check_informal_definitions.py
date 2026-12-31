@@ -524,6 +524,13 @@ def test_only_the_recall_class_is_exempt(fence):
     assert [f.rule for f in scan_file_lines(Path("test.qmd"), content)] == ["eqdef-outside-div"]
 
 
+@pytest.mark.parametrize("inner", ["::: wide:::", "::: recall.x", "::: .wide", "::: {}"])
+def test_an_unusual_inner_opening_keeps_nesting_right(inner):
+    """The inner div's close must not end the recall div (gha#3343)."""
+    content = ["::: {.recall}", inner, "Text.", ":::", r"Here $m \eqdef 2$.", ":::"]
+    assert scan_file_lines(Path("test.qmd"), content) == []
+
+
 def test_a_shorter_fence_closes_the_innermost_div():
     content = [
         ":::: {.recall}", r"Here $m \eqdef 2$.", ":::", "",

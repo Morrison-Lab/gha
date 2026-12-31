@@ -62,13 +62,6 @@ _DEFAULT_FAIL = True
 
 ALLOW_RE = re.compile(r"<!--\s*check-recall-links:\s*allow:\s*\S.*?-->")
 
-# A div fence: a colon run, then an attribute block, a bare class word, or
-# nothing (a closing fence). The attributes run to the line's last brace: a
-# title may hold braces and quotes. Pandoc also allows colons after the
-# attributes, as in ``::: {.recall} :::``, but needs a space after a bare word.
-DIV_RE = re.compile(
-    r"^\s*(:{3,})\s*(?:(\{.*\}|[A-Za-z][\w-]*(?![\w:-]))(?:\s*:+)?)?\s*$")
-
 # ``@def-x`` or ``@site:def-x``, not part of an email address.
 CROSSREF_RE = re.compile(r"(?<![\w.])@(?:[A-Za-z][\w-]*:)?def-[\w-]")
 # A Markdown link (or image) target holding ``#def-`` or ``@...def-``.
@@ -107,13 +100,12 @@ def scan_file(lines: List[str]) -> Tuple[List[Tuple[Finding, int, int]], int]:
             continue
         was_in_comment = in_comment
         masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
-        div = None if was_in_comment else DIV_RE.match(masked)
-        if div and div.group(2):
+        if not was_in_comment and mdmask.DIV_OPEN_RE.match(masked):
             allowed = number > 1 and bool(ALLOW_RE.search(lines[number - 2]))
             is_recall = mdmask.RECALL_DIV_RE.match(masked.strip()) is not None
             stack.append([number, is_recall, False, allowed])
             continue
-        if div:
+        if not was_in_comment and mdmask.DIV_CLOSE_RE.match(masked):
             if stack:
                 start, recall, linked, allowed = stack.pop()
                 if recall and not linked and not allowed:
