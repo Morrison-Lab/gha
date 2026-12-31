@@ -103,10 +103,10 @@ DEFINITIONS_HEADING_TITLE_RE = re.compile(
 )
 
 FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
-# Pandoc also accepts a bare class word after the fence ("::: proof"), and a
-# quoted title may hold braces (title="Recall: $\mathbb{R}$").
+# Pandoc also accepts a bare class word after the fence ("::: proof"). The
+# attributes run to the line's last brace: a title may hold braces and quotes.
 DIV_FENCE_START = re.compile(
-    r'^(?P<fence>:{3,})\s*(?:\{(?P<attrs>(?:"(?:[^"\\]|\\.)*"|[^}"])+)\}|(?P<bare>[A-Za-z][\w-]*))?\s*:*\s*$'
+    r"^(?P<fence>:{3,})\s*(?:\{(?P<attrs>.+)\}|(?P<bare>[A-Za-z][\w-]*))?\s*:*\s*$"
 )
 DIV_FENCE_END = re.compile(r"^(?P<fence>:{3,})\s*$")
 

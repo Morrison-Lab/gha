@@ -20,9 +20,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import mdmask  # noqa: E402
 
-COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exm|rem)-(?!source-)")
-EXERCISE_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:exr|sol)-(?!source-)")
-RESULT_DIV_RE = re.compile(r"^:{3,}\s*\{[^}]*#(?:thm|lem|cor|prp)-")
+COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:exm|rem)-(?!source-)")
+EXERCISE_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:exr|sol)-(?!source-)")
+RESULT_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:thm|lem|cor|prp)-")
 # A recall div restates a definition made elsewhere, so a def div there would be
 # a second definition of the term (gha#3338).
 RECALL_DIV_RE = re.compile(r"^:{3,}\s*(?:|\{(?:.*\s)?\.)recall(?![\w-])")
@@ -108,11 +108,11 @@ def _paragraphs(lines: Sequence[str]) -> List[Tuple[str, List[Tuple[int, str]]]]
             stack.append(_div_kind(line))
             continue
         kind = next((k for k in reversed(stack) if k), "")
-        if kind in ("", "recall"):
+        if not kind:
             continue
         if OPT_OUT_RE.search(raw):
             opted_out.add(div)
-        if line and not line.startswith(("#", "|", "$$")):
+        if kind != "recall" and line and not line.startswith(("#", "|", "$$")):
             para.append((number, line))
     if para:
         found.append((div, kind, para))

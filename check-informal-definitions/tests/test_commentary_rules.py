@@ -163,3 +163,16 @@ def test_a_recall_div_may_name_its_term(outer):
     recall = [f":::: {{{outer}}}", "::: {.recall}", body, ":::", "::::"]
     assert find_commentary_rules(recall) == []
     assert len(find_commentary_rules([*recall[:-1], "", body, "::::"])) == 1
+
+
+def test_an_allow_comment_inside_a_nested_recall_div_exempts_the_example():
+    allow = "<!-- check-informal-definitions: allow: reason -->"
+    lines = [":::: {#exm-a}", "This is called *vacuously true*.", "", "::: {.recall}", allow, ":::", "::::"]
+    assert find_commentary_rules(lines) == []
+    assert len(find_commentary_rules([line for line in lines if line != allow])) == 1
+
+
+@pytest.mark.parametrize("div", ["#exm-a", "#sol-a", "#thm-a"])
+def test_a_title_with_braces_may_come_before_the_id(div):
+    lines = [f'::: {{title="$x_{{1}}$" {div}}}', "This is called *vacuously true*.", ":::"]
+    assert len(find_commentary_rules(lines)) == 1

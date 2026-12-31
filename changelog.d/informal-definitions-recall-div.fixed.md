@@ -7,5 +7,5 @@
   A closing fence of any length now closes the innermost div, as in Pandoc,
   so a `::::` div closed by `:::` no longer hides the rest of the page.
 - **`check-informal-definitions`, `check-recall-links`**:
-  recognize a div whose quoted title holds braces,
+  recognize a div whose title holds braces,
   such as `title="Recall: $\mathbb{R}$"`.

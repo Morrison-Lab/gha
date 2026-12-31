@@ -491,6 +491,7 @@ RESTATEMENTS = {
 @pytest.mark.parametrize("fence", [
     '::: {.recall title="Recall: noise"}', "::: recall", "::: {#noise .recall}", ":::{.recall}",
     r'::: {.recall title="Recall: $\mathbb{R}$"}', r'::: {title="Recall: $\mathbb{R}$" .recall}',
+    r"::: {.recall title='$\mathbb{R}$'}", """::: {.recall title='5" pipe'}""",
 ])
 def test_restatement_in_a_recall_div_passes(rule, fence):
     body = RESTATEMENTS[rule]
@@ -531,3 +532,12 @@ def test_a_shorter_fence_closes_the_innermost_div():
     ]
     findings = scan_file_lines(Path("test.qmd"), content)
     assert [(f.rule, f.line) for f in findings] == [("eqdef-outside-div", 9)]
+
+
+@pytest.mark.parametrize("title", ['"{x}"', "'{x}'", "'5\" pipe'"])
+def test_a_child_with_an_odd_title_does_not_close_its_parent(title):
+    content = [
+        "::::: {#def-a}", f"::: {{.callout-note title={title}}}", "Text.", ":::",
+        r"The **rate** is $r \eqdef 3$.", ":::::",
+    ]
+    assert scan_file_lines(Path("test.qmd"), content) == []

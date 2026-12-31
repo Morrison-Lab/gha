@@ -147,8 +147,9 @@ def test_whole_tree_finds_existing(repo):
     assert "line=1" in result.stdout
 
 
-def test_title_with_braces_is_a_recall_div(repo):
-    (repo / "a.qmd").write_text('::: {.recall title="Recall: $\\mathbb{R}$"}\nNew text.\n:::\n')
+@pytest.mark.parametrize("title", ['"$\\mathbb{R}$"', "'$\\mathbb{R}$'", "'5\" pipe'"])
+def test_title_with_braces_or_quotes_is_a_recall_div(repo, title):
+    (repo / "a.qmd").write_text(f"::: {{.recall title={title}}}\nNew text.\n:::\n")
     git(repo, "commit", "-qam", "edit")
     result = run(repo, {"CRL_BASE_REF": "main"})
     assert result.returncode == 1
