@@ -1794,3 +1794,26 @@ def test_what_is_not_an_attribute_block_stays(text):
 def test_an_escaped_quote_does_not_end_an_attribute():
     image = '![A](a.png){fig-alt="A \\" mark\nand {risk}."}'
     assert ctl.mask_attr_blocks(image).split() == ["![A](a.png)"]
+
+
+@pytest.mark.parametrize("fence", [
+    '::: {.recall title="Recall: noise term"}',
+    "::: recall",
+    '::: {#rcl-noise .callout-note .recall}',
+])
+def test_a_recall_div_asks_for_no_definition(fence):
+    text = f"{fence}\nA **noise term** is what a mean leaves out.\n:::\n"
+    assert rules(run_text(text)) == []
+
+
+def test_a_div_nested_in_a_recall_div_asks_for_no_definition():
+    text = ":::: {.recall}\n::: {.callout-note}\nA **noise term** is left over.\n:::\n::::\n"
+    assert rules(run_text(text)) == []
+
+
+@pytest.mark.parametrize("text", [
+    "::: {.recall}\nSee above.\n:::\n\nA **noise term** is left over.\n",
+    "::: {.recall-box}\nA **noise term** is left over.\n:::\n",
+])
+def test_outside_a_recall_div_a_definition_is_still_asked_for(text):
+    assert rules(run_text(text)) == [("no-definition", "noise term")]

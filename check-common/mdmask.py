@@ -41,6 +41,10 @@ PARAGRAPH_CODE_SPAN_RE = re.compile(CODE_SPAN_RE.pattern, re.S)
 # A LaTeX link target, `\href{page.html#def-a}{text}`, defines no id (gha#3301).
 ATTR_ID_OPEN = r"(?<!\\href)\{[^{}]*?#"
 
+# The opening fence of a recall div, which restates a definition made elsewhere,
+# so a def div there would be a second definition of the term (gha#3338, gha#3339).
+RECALL_DIV_RE = re.compile(r"^:{3,}\s*(?:|\{(?:.*\s)?\.)recall(?![\w-])")
+
 
 def mask_code_spans(line: str, fill: str = " ") -> str:
     """Blank every code span on one line with ``fill``, keeping the line's length."""

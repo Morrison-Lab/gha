@@ -258,7 +258,7 @@ def scan_file_lines(
         if m_div_open and (m_div_open.group("attrs") or m_div_open.group("bare")):
             attrs = m_div_open.group("attrs") or "." + m_div_open.group("bare")
             div_stack.append(bool(
-                THEOREM_DIV_RE.search(attrs) or commentary_rules.RECALL_DIV_RE.match(stripped)
+                THEOREM_DIV_RE.search(attrs) or mdmask.RECALL_DIV_RE.match(stripped)
             ))
             continue
 

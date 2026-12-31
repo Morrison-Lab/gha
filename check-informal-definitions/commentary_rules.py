@@ -23,9 +23,6 @@ import mdmask  # noqa: E402
 COMMENTARY_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:exm|rem)-(?!source-)")
 EXERCISE_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:exr|sol)-(?!source-)")
 RESULT_DIV_RE = re.compile(r"^:{3,}\s*\{.*#(?:thm|lem|cor|prp)-")
-# A recall div restates a definition made elsewhere, so a def div there would be
-# a second definition of the term (gha#3338).
-RECALL_DIV_RE = re.compile(r"^:{3,}\s*(?:|\{(?:.*\s)?\.)recall(?![\w-])")
 DIV_OPEN_RE = re.compile(r"^(:{3,})\s*[^:\s]")
 DIV_CLOSE_RE = re.compile(r"^:{3,}\s*$")
 CODE_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
@@ -64,7 +61,7 @@ RULE_RE = re.compile(
 
 def _div_kind(line: str) -> str:
     """"commentary", "exercise", "result", "recall", or "" for any other div."""
-    if RECALL_DIV_RE.match(line):
+    if mdmask.RECALL_DIV_RE.match(line):
         return "recall"
     if COMMENTARY_DIV_RE.match(line):
         return "commentary"
