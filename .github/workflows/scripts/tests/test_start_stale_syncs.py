@@ -1,7 +1,7 @@
 # check-one-function-per-file: allow-multiple
 """Tests for start_stale_syncs.py, against canned API answers."""
 
-import base64
+import runpy
 import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
@@ -12,10 +12,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import start_stale_syncs as sss  # noqa: E402
+from test_sync_overview import a_node, an_answer  # noqa: E402
 
 SITE = "Morrison-Lab/mds"
 BASE = f"{sss.sync_prs.API}/repos/{SITE}"
-DISPATCH = f"{BASE}/actions/workflows/{sss.WORKFLOW}/dispatches"
+DISPATCH = f"{BASE}/actions/workflows/{sss.sync_prs.WORKFLOW}/dispatches"
 CALLER = """
 on: {workflow_dispatch: }
 jobs:
@@ -66,7 +67,7 @@ def bundles(tmp_path):
 
 @pytest.fixture
 def run(monkeypatch, bundles, capsys):
-    """Run main() over one site with the sync, one repository without it, and an archived one.
+    """Run main() over one site with the sync, and one repository without it.
 
     The caller may change what GitHub answers through the attributes set at the end.
     Return the output and the workflows started.
@@ -75,29 +76,28 @@ def run(monkeypatch, bundles, capsys):
 
     def fake_request(url, token, method="GET", body=None):
         assert token == "secret"
+        if url.endswith("/graphql"):
+            assert body["variables"]["workflow"] == "HEAD:.github/workflows/sync-site-scaffolding.yml"
+            site = a_node(SITE, "trunk", go.caller, synced=bool(go.pulls))
+            return {"data": an_answer(site, a_node("Morrison-Lab/none", "trunk", go.other_caller))}
         if method == "POST":
             if go.start_code:
                 raise refusal(url, go.start_code)
             started.append((url, body))
             return None
         path = url.removeprefix(f"{sss.sync_prs.API}/")
-        if path.startswith("orgs/"):
-            names = [(SITE, False), ("Morrison-Lab/none", False), ("Morrison-Lab/old", True)]
-            return [{"full_name": name, "archived": old, "default_branch": "trunk"} for name, old in names]
-        assert "Morrison-Lab/old" not in path
-        if "/contents/" in path:
-            if not path.startswith(f"repos/{SITE}/"):
-                raise refusal(url, go.missing_code)
-            return {"content": base64.b64encode(go.caller.encode()).decode()}
         if "/pulls?" in path:
-            assert path.endswith(f"?state=open&head=Morrison-Lab:{sss.sync_prs.BRANCH}")
+            assert path == f"repos/{SITE}/pulls?state=open&head=Morrison-Lab:{sss.sync_prs.BRANCH}"
             return go.pulls
         if "/commits?" in path:
             return [{"sha": "c" * 40, "author": {"login": go.author}, "commit": {"message": "chore: sync vendored fragments from o/r"}}]
         if "/runs?" in path:
+            assert path.startswith(f"repos/{SITE}/actions/workflows/sync-site-scaffolding.yml/")
             made = datetime.now(timezone.utc) - timedelta(hours=go.last_run_hours)
             return {"workflow_runs": [{"created_at": made.strftime("%Y-%m-%dT%H:%M:%SZ")}] if go.last_run_hours else []}
         repo, ref = path.removeprefix("repos/").removesuffix("?recursive=1").split("/git/trees/")
+        if repo == "Morrison-Lab/none":
+            raise refusal(url, 401)
         if repo == SITE:
             return as_tree(go.trees[ref]) | {"truncated": go.truncated}
         return as_tree(SOURCES[repo, ref])
@@ -113,7 +113,7 @@ def run(monkeypatch, bundles, capsys):
         return capsys.readouterr().out, started
 
     go.trees, go.pulls, go.caller, go.author = {"trunk": CURRENT}, [], CALLER, sss.sync_prs.SYNC_AUTHOR
-    go.last_run_hours, go.start_code, go.missing_code, go.exit_code, go.truncated = 25, 0, 404, 0, False
+    go.last_run_hours, go.start_code, go.other_caller, go.exit_code, go.truncated = 25, 0, "", 0, False
     return go
 
 
@@ -217,7 +217,7 @@ def test_a_site_that_cannot_be_judged_fails_the_run(run, change, reason):
 
 
 def test_a_repository_that_cannot_be_read_does_not_stop_the_others(run):
-    run.trees["trunk"], run.missing_code, run.exit_code = without("theme.html"), 401, 1
+    run.trees["trunk"], run.other_caller, run.exit_code = without("theme.html"), CALLER, 1
     out, started = run()
     assert len(started) == 1 and "- Morrison-Lab/none: not started, because GitHub answered 401" in out
 
@@ -231,3 +231,48 @@ def test_no_token_is_an_error(monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
     assert sss.main() == 1 and "GITHUB_TOKEN is not set" in capsys.readouterr().out
+
+
+def test_a_used_up_limit_ends_the_run_at_once(run, monkeypatch, capsys):
+    answer, calls = sss.sync_prs.request, []
+
+    def limit(url, *args):
+        calls.append(url)
+        if url.endswith("/graphql"):
+            return answer(url, *args)
+        raise sss.sync_prs.LimitReached(datetime(2026, 12, 29, 4, tzinfo=timezone.utc))
+
+    monkeypatch.setattr(sss.sync_prs, "request", limit)
+    monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
+    assert sss.sync_prs.stop_at_limit(sss.main) == 0
+    out = capsys.readouterr().out
+    assert len(calls) == 2 and "until 04:00 UTC" in out and "::error::" not in out
+
+
+def test_an_error_before_the_limit_still_fails_the_run(run, monkeypatch, capsys):
+    answer, run.other_caller = sss.sync_prs.request, CALLER
+
+    def fail_then_limit(url, *args):
+        if f"/{SITE}/" in url:
+            raise refusal(url, 401)
+        if "/Morrison-Lab/none/" in url:
+            raise sss.sync_prs.LimitReached(datetime.now(timezone.utc))
+        return answer(url, *args)
+
+    monkeypatch.setattr(sss.sync_prs, "request", fail_then_limit)
+    monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
+    assert sss.sync_prs.stop_at_limit(sss.main) == 1
+    assert "::error::1 error(s) came before the limit." in capsys.readouterr().out
+
+
+def test_the_script_itself_stops_at_the_limit(monkeypatch, capsys):
+    def refuse(call, timeout):
+        raise urllib.error.HTTPError("u", 403, "no", {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1"}, BytesIO(b"{}"))
+
+    monkeypatch.setattr(sss.sync_prs.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    with pytest.raises(SystemExit) as ended:
+        runpy.run_path(sss.__file__, run_name="__main__")
+    assert ended.value.code == 0 and "Stopped early" in capsys.readouterr().out

@@ -3,6 +3,7 @@
 
 import base64
 import json
+import runpy
 import sys
 import urllib.error
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import merge_sync_prs as msp  # noqa: E402
+from test_sync_overview import a_node, an_answer  # noqa: E402
 
 NOW = datetime(2026, 12, 29, 4, 0, tzinfo=timezone.utc)
 REPO = "Morrison-Lab/mds"
@@ -118,8 +120,10 @@ def run(monkeypatch, tmp_path, capsys):
         if method == "PUT":
             merges.append((url, body))
             return {"merged": True}
-        if "/orgs/" in url:
-            return [{"full_name": REPO, "archived": False}, {"full_name": "Morrison-Lab/old", "archived": True}]
+        if url.endswith("/graphql"):
+            assert method == "POST" and body["variables"]["head"] == f"refs/heads/{msp.BRANCH}"
+            # The second one has no sync branch, so no list of it is read.
+            return {"data": an_answer(a_node(REPO, synced=True), a_node("Morrison-Lab/none"))}
         if "/pulls?" in url:
             assert url == f"{msp.API}/repos/{REPO}/pulls?state=open&head=Morrison-Lab:{msp.BRANCH}"
             return [one_of_three(n) for n in (7, 8, 9)]
@@ -199,7 +203,7 @@ def test_a_failure_on_one_pull_request_does_not_stop_the_others(run, monkeypatch
 def test_a_dry_run_merges_nothing_and_leaves_the_issue_alone(run, monkeypatch):
     monkeypatch.delenv("ISSUE_TOKEN")
     out, merges, issue_calls = run("--dry-run")
-    assert "3 open sync pull request(s) in 1 repositories." in out
+    assert "3 open sync pull request(s) in 2 repositories." in out
     assert not issue_calls and "1 pull request(s) held for over 24 hours." in out
     assert not merges and f"- {REPO}#7: would merge." in out
 
@@ -238,7 +242,8 @@ def test_a_refusal_names_the_address_and_the_reason(body, reason):
 def test_a_read_waits_out_a_passing_refusal(monkeypatch, codes, tries, passes):
     left, calls, waits = list(codes), [], []
 
-    def answer(url, token):
+    def answer(url, token, method, body):
+        assert (method, body) == ("GET", None)
         calls.append(url)
         if left:
             raise urllib.error.HTTPError(url, left.pop(0), "no", {}, BytesIO(b"{}"))
@@ -285,3 +290,117 @@ def test_a_label_added_after_the_list_was_read_keeps_it_out_of_the_issue(run, mo
 def test_a_request_may_get_an_empty_answer(monkeypatch, answer, value):
     monkeypatch.setattr(msp.urllib.request, "urlopen", lambda call, timeout: BytesIO(answer))
     assert msp.request("https://api.github.com/x", "t", "POST", {}) == value
+
+
+def refusal(code=403, remaining="0", reset="1798696625"):
+    headers = {"X-RateLimit-Remaining": remaining, "X-RateLimit-Reset": reset}
+    return urllib.error.HTTPError("u", code, "no", headers, BytesIO(b"{}"))
+
+
+@pytest.mark.parametrize("error, limited", [
+    (refusal(), True),
+    (refusal(code=429), True),
+    (refusal(remaining="12"), False),
+    (refusal(code=404), False),
+    (refusal(reset=None), False),
+])
+def test_only_a_used_up_limit_stops_the_run(monkeypatch, error, limited):
+    def refuse(call, timeout):
+        raise error
+
+    monkeypatch.setattr(msp.urllib.request, "urlopen", refuse)
+    with pytest.raises(msp.LimitReached if limited else urllib.error.HTTPError) as raised:
+        msp.request("https://api.github.com/x", "t")
+    assert not limited or str(raised.value) == "GitHub's hourly request limit is used up until 05:57 UTC"
+
+
+def test_a_used_up_limit_ends_the_run_at_once_and_leaves_the_issue_alone(run, monkeypatch, capsys, tmp_path):
+    answer, calls, waits = msp.request, [], []
+
+    def limit_at_the_second(url, *args):
+        calls.append(url)
+        if url.endswith("/pulls/8"):
+            raise msp.LimitReached(NOW)
+        return answer(url, *args)
+
+    monkeypatch.setattr(msp, "request", limit_at_the_second)
+    monkeypatch.setattr(msp.time, "sleep", waits.append)
+    monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    assert msp.stop_at_limit(msp.main) == 0
+    out = capsys.readouterr().out
+    assert f"- {REPO}#7: merged." in out and "Stopped early: GitHub's hourly request limit is used up until 04:00 UTC." in out
+    # Nothing after the refusal: no wait, no third pull request, and no rewrite of the issue from half a list.
+    assert calls[-1].endswith("/pulls/8") and not waits
+    assert (tmp_path / "output").read_text() == "limited=true\n"
+
+
+def test_an_error_before_the_limit_still_fails_the_run(run, monkeypatch, capsys):
+    answer = msp.request
+
+    def fail_then_limit(url, *args):
+        if url.endswith("/pulls/7"):
+            raise refusal(remaining="12")
+        if url.endswith("/pulls/8"):
+            raise msp.LimitReached(NOW)
+        return answer(url, *args)
+
+    monkeypatch.setattr(msp, "request", fail_then_limit)
+    monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
+    assert msp.stop_at_limit(msp.main) == 1
+    assert "::error::1 error(s) came before the limit." in capsys.readouterr().out
+
+
+def test_a_limit_on_the_built_in_token_leaves_the_rest_of_the_job_alone(run, monkeypatch):
+    answer = msp.request
+
+    def limit_the_issues(url, *args):
+        if "/issues" in url:
+            raise msp.LimitReached(NOW)
+        return answer(url, *args)
+
+    monkeypatch.setattr(msp, "request", limit_the_issues)
+    out, merges, _ = run()
+    assert len(merges) == 1 and "Left the issue about held pull requests as it is" in out
+
+
+def test_the_script_itself_stops_at_the_limit(monkeypatch, capsys):
+    def refuse(call, timeout):
+        raise refusal()
+
+    monkeypatch.setattr(msp.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    monkeypatch.setattr(sys, "argv", ["merge_sync_prs.py"])
+    monkeypatch.setenv("GITHUB_TOKEN", "t")
+    monkeypatch.setenv("ISSUE_TOKEN", "t")
+    with pytest.raises(SystemExit) as ended:
+        runpy.run_path(msp.__file__, run_name="__main__")
+    assert ended.value.code == 0 and "Stopped early" in capsys.readouterr().out
+
+
+def test_a_run_that_meets_no_limit_keeps_its_exit_code(monkeypatch, tmp_path):
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    assert [msp.stop_at_limit(lambda code=code: code) for code in (0, 1)] == [0, 1]
+    assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.parametrize("answer, error, text", [
+    ({"data": None, "errors": [{"type": "RATE_LIMITED"}]}, msp.LimitReached, "until 05:57 UTC"),
+    ({"errors": [{"type": "RATE_LIMIT", "code": "graphql_rate_limit"}]}, msp.LimitReached, "until 05:57 UTC"),
+    # Half an answer is an error, or a site missing from it would seem to need nothing.
+    ({"data": {"organization": {}}, "errors": [{"message": "Something went wrong"}]}, ValueError, "Something went wrong"),
+])
+def test_a_query_that_fails_is_an_error(monkeypatch, answer, error, text):
+    def request(url, token, method, body):
+        return {"resources": {"graphql": {"reset": 1798696625}}} if url.endswith("/rate_limit") else answer
+
+    monkeypatch.setattr(msp, "request", request)
+    with pytest.raises(error, match=text):
+        msp.ask("query", {}, "t", iter(()))
+
+
+def test_a_query_is_asked_again_after_a_passing_error(monkeypatch):
+    answers, slept = iter([{"data": None, "errors": [{"message": "Something went wrong"}]}, {"data": {"a": 1}}]), []
+    monkeypatch.setattr(msp, "request", lambda *args: next(answers))
+    monkeypatch.setattr(msp.time, "sleep", slept.append)
+    assert msp.ask("query", {}, "t", iter((20,))) == {"a": 1} and slept == [20]
