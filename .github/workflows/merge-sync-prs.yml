@@ -13,8 +13,9 @@
 # start_stale_syncs.py says when it does not.
 #
 # WORKFLOW_TOKEN shares one hourly request limit with every other user of its
-# account. A run that meets the limit stops there and stays green, since a later
-# run does the rest. The last step fails once that has gone on for hours (gha#3304).
+# account. A run that meets the limit stops there, and a later run does the rest.
+# The limit alone fails no run until it has stopped three or more in a row, over
+# three hours or longer. An error met before the limit still fails its run (gha#3304).
 name: Merge sync pull requests
 
 on:
