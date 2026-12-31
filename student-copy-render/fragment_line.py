@@ -25,15 +25,14 @@ RENDER_ONE = (
 # Starting Quarto costs about 3 s of processor time against about 0.5 s to render one question (gha#2826),
 # so `batch-size` above 1 gives each `quarto render` several questions.
 # Quarto stops at the first bad file, so a batch that fails renders its questions again one at a time,
-# and render_one names the one that failed. A batch has the time limit of one question, not one limit per question:
+# and render_one names one that fails alone too. A batch has the time limit of one question, not one limit per question:
 # with 10 questions at 20 minutes each, a stuck one would go unnamed for more than 200 minutes.
 RENDER_BATCH = (
     'render_batch() {{ if [ "$#" = 1 ]; then render_one "$1"; return; fi; local rc=0 group f bad=0; '
     'timeout -k 30 {minutes}m quarto render "$@" --to html & group=$!; '
     'wait "$group" || rc=$?; kill -KILL -- "-$group" 2>/dev/null || true; '
     '[ "$rc" = 0 ] && return 0; '
-    'if [ "$rc" = 124 ]; then echo "A batch of $# questions was stopped after {minutes} minutes, so each renders alone."; '
-    'else echo "A batch of $# questions failed (exit $rc), so each renders alone to name the one that failed."; fi; '
+    'echo "A batch of $# questions failed or ran out of time (exit $rc), so each renders alone."; '
     'for f in "$@"; do render_one "$f" || bad=1; done; [ "$bad" = 0 ]; }}; export -f render_batch; '
 )
 
@@ -50,7 +49,12 @@ def fragment_line(fragments: str, glob: str, parallel: int, minutes: int, batch:
         rest = f'xargs -r -d "\\n" -P {parallel} -I{{}} bash -c \'render_one "$1"\' _ {{}}'
     else:
         helpers += RENDER_BATCH.format(minutes=minutes)
-        rest = f'xargs -r -d "\\n" -n {batch} -P {parallel} bash -c \'render_batch "$@"\' _'
+        # No batch is larger than an even share, so a short list still fills all the parallel renders.
+        helpers += (
+            f'left=$(printf "%s" "$files" | tail -n +2 | grep -c .) || true; size=$(( (left + {parallel} - 1) / {parallel} )); '
+            f'[ "$size" -ge 1 ] || size=1; [ "$size" -le {batch} ] || size={batch}; '
+        )
+        rest = f'xargs -r -d "\\n" -n "$size" -P {parallel} bash -c \'render_batch "$@"\' _'
     return (
         read_names(listing, "question")
         + 'if [ -z "$files" ]; then echo "No questions to render on their own."; else '
