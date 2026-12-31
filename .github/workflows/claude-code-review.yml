@@ -1092,6 +1092,12 @@ jobs:
             `\eqdef` / `\triangleq` outside def divs, unboxed definitions under
             `### Definitions` headers, etc.) so they can be structured in formal
             divs with cross-reference anchors and worked examples.
+          - **The principle behind each new estimator.** For each estimator the
+            diff defines, check that the page says which principle it comes
+            from, such as maximum likelihood, least squares, the method of
+            moments, or replacing a population distribution by the sample's.
+            If the page does not say, ask for it, and name the principle if
+            you can derive the estimator from it.
           - [Code repositories](https://ucd-serg.github.io/lab-manual/code-repositories.html) —
             repository organization and version-control practices.
 
