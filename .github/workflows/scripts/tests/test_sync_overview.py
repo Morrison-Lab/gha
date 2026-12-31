@@ -10,17 +10,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import sync_overview  # noqa: E402
 
 
-def a_pull_node(number, fork=False, labels=(), opened="2026-12-29T03:00:00Z"):
-    return {"number": number, "isCrossRepository": fork, "createdAt": opened, "labels": {"nodes": [{"name": name} for name in labels]}}
-
-
-def a_node(name="Morrison-Lab/mds", branch="main", workflow="jobs: {}", pulls=()):
+def a_node(name="Morrison-Lab/mds", branch="main", workflow="jobs: {}", synced=False):
     """A repository's part of the answer."""
     return {
         "nameWithOwner": name,
         "defaultBranchRef": {"name": branch} if branch else None,
         "workflow": {"text": workflow} if workflow else None,
-        "head": {"associatedPullRequests": {"nodes": list(pulls)}} if pulls else None,
+        "syncBranch": {"name": "automated/sync-site-scaffolding"} if synced else None,
     }
 
 
@@ -41,28 +37,20 @@ def test_it_reads_every_page_and_names_the_branch_and_the_workflow():
 
 
 @pytest.mark.parametrize("part", [
-    "isArchived: false",
-    "after: $after",
-    "object(expression: $workflow)",
-    # The site's own branch: forks could otherwise fill the list and hide its pull request.
-    "ref(qualifiedName: $head)",
-    "associatedPullRequests(states: OPEN, first: 5, orderBy: {field: CREATED_AT, direction: DESC})",
-    "nodes { number isCrossRepository createdAt labels(first: 20) { nodes { name } } }",
+    "after: $after, isArchived: false",
+    "workflow: object(expression: $workflow)",
+    "syncBranch: ref(qualifiedName: $head)",
 ])
 def test_the_query_asks_for_each_part_that_decides_something(part):
     """No canned answer can show that a filter is gone from the query."""
     assert part in sync_overview.QUERY
 
 
-def test_a_pull_request_has_the_shape_that_rest_gives_it():
-    assert sync_overview.summary(a_node(pulls=[a_pull_node(7, labels=["hold-sync"])])) == {
-        "name": "Morrison-Lab/mds", "branch": "main", "workflow": "jobs: {}",
-        "pulls": [{"number": 7, "created_at": "2026-12-29T03:00:00Z", "labels": [{"name": "hold-sync"}]}],
+@pytest.mark.parametrize("synced", [True, False])
+def test_a_summary_says_whether_the_sync_branch_exists(synced):
+    assert sync_overview.summary(a_node(synced=synced)) == {
+        "name": "Morrison-Lab/mds", "branch": "main", "workflow": "jobs: {}", "has_sync_branch": synced,
     }
-
-
-def test_a_pull_request_in_another_repository_is_left_out():
-    assert [pull["number"] for pull in sync_overview.summary(a_node(pulls=[a_pull_node(7, fork=True), a_pull_node(8)]))["pulls"]] == [8]
 
 
 def test_a_repository_may_be_empty_or_have_no_sync():

@@ -15,7 +15,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import merge_sync_prs as msp  # noqa: E402
-from test_sync_overview import a_node, a_pull_node, an_answer  # noqa: E402
+from test_sync_overview import a_node, an_answer  # noqa: E402
 
 NOW = datetime(2026, 12, 29, 4, 0, tzinfo=timezone.utc)
 REPO = "Morrison-Lab/mds"
@@ -122,7 +122,11 @@ def run(monkeypatch, tmp_path, capsys):
             return {"merged": True}
         if url.endswith("/graphql"):
             assert method == "POST" and body["variables"]["head"] == f"refs/heads/{msp.BRANCH}"
-            return {"data": an_answer(a_node(REPO, pulls=[a_pull_node(n, opened="2026-12-01T03:00:00Z") for n in (7, 8, 9)]))}
+            # The second one has no sync branch, so no list of it is read.
+            return {"data": an_answer(a_node(REPO, synced=True), a_node("Morrison-Lab/none"))}
+        if "/pulls?" in url:
+            assert url == f"{msp.API}/repos/{REPO}/pulls?state=open&head=Morrison-Lab:{msp.BRANCH}"
+            return [one_of_three(n) for n in (7, 8, 9)]
         return one_of_three(int(url[-1]))
 
     monkeypatch.setattr(msp, "request", fake_request)
@@ -199,7 +203,7 @@ def test_a_failure_on_one_pull_request_does_not_stop_the_others(run, monkeypatch
 def test_a_dry_run_merges_nothing_and_leaves_the_issue_alone(run, monkeypatch):
     monkeypatch.delenv("ISSUE_TOKEN")
     out, merges, issue_calls = run("--dry-run")
-    assert "3 open sync pull request(s) in 1 repositories." in out
+    assert "3 open sync pull request(s) in 2 repositories." in out
     assert not issue_calls and "1 pull request(s) held for over 24 hours." in out
     assert not merges and f"- {REPO}#7: would merge." in out
 

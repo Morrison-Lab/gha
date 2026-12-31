@@ -22,16 +22,15 @@ jobs:
           token = os.environ["GITHUB_TOKEN"]
           repos = m.all_repositories(token, iter(()))
           print(len(repos), "repositories;", sum(bool(r["workflow"]) for r in repos), "with a sync workflow;", sum(not r["branch"] for r in repos), "empty")
-          print([(r["name"], p) for r in repos for p in r["pulls"]])
+          fetch = lambda u: m.read(u, token, iter(()))
+          print(sum(r["has_sync_branch"] for r in repos), "with the sync branch")
+          print([(r["name"], p["number"]) for r in repos for p in m.sync_pull_requests(r, fetch)])
+          m.sync_overview.QUERY = m.sync_overview.QUERY.replace("first: 100", "first: 30")
+          print("same in pages of 30:", m.all_repositories(token, iter(())) == repos)
           print(next(r["workflow"] for r in repos if r["workflow"])[:300])
           # The three ways a repository could be missed or misread, against REST.
           rest = {r["full_name"]: r["default_branch"] for r in m.all_pages(f"{m.API}/orgs/{m.ORG}/repos", lambda u: m.read(u, token, iter(()))) if not r["archived"]}
           print("only in REST:", set(rest) - {r["name"] for r in repos}, "only in GraphQL:", {r["name"] for r in repos} - set(rest))
           print("branch differs:", [r["name"] for r in repos if r["branch"] and rest.get(r["name"]) != r["branch"]])
           print(m.read(f"{m.API}/rate_limit", token, iter(()))["resources"]["graphql"])
-          # Do pull requests from forks stay out of a branch's own list? Tried where forks use a branch of the same name.
-          forks = """query { repository(owner: "cli", name: "cli") {
-            byName: pullRequests(headRefName: "trunk", first: 20) { totalCount nodes { isCrossRepository } }
-            head: ref(qualifiedName: "refs/heads/trunk") { associatedPullRequests(first: 20) { totalCount nodes { number isCrossRepository } } } } }"""
-          print(m.ask(forks, {}, token, iter(())))
           END

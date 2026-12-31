@@ -127,7 +127,7 @@ def settle(site: dict, inputs: dict[str, str], bundles: Path, now: datetime, tok
            fetch: sync_prs.Fetch, tree_of: ReadTree, dry_run: bool) -> str:
     """Start one site's sync if it needs it. Return what was done, or '' when every copy is current."""
     repo, branch = site["name"], site["branch"]
-    pull = fetch(f"{sync_prs.API}/repos/{repo}/pulls/{site['pulls'][0]['number']}") if site["pulls"] else None
+    pull = next(iter(sync_prs.sync_pull_requests(site, fetch)), None)
     old = old_copies(inputs, bundles, tree_of(repo, pull["head"]["sha"] if pull else branch), tree_of)
     if not old:
         return ""

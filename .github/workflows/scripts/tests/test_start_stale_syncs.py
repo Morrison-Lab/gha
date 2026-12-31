@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import start_stale_syncs as sss  # noqa: E402
-from test_sync_overview import a_node, a_pull_node, an_answer  # noqa: E402
+from test_sync_overview import a_node, an_answer  # noqa: E402
 
 SITE = "Morrison-Lab/mds"
 BASE = f"{sss.sync_prs.API}/repos/{SITE}"
@@ -78,7 +78,7 @@ def run(monkeypatch, bundles, capsys):
         assert token == "secret"
         if url.endswith("/graphql"):
             assert body["variables"]["workflow"] == "HEAD:.github/workflows/sync-site-scaffolding.yml"
-            site = a_node(SITE, "trunk", go.caller, [a_pull_node(pull["number"]) for pull in go.pulls])
+            site = a_node(SITE, "trunk", go.caller, synced=bool(go.pulls))
             return {"data": an_answer(site, a_node("Morrison-Lab/none", "trunk", go.other_caller))}
         if method == "POST":
             if go.start_code:
@@ -86,8 +86,9 @@ def run(monkeypatch, bundles, capsys):
             started.append((url, body))
             return None
         path = url.removeprefix(f"{sss.sync_prs.API}/")
-        if path == f"repos/{SITE}/pulls/7":
-            return go.pulls[0]
+        if "/pulls?" in path:
+            assert path == f"repos/{SITE}/pulls?state=open&head=Morrison-Lab:{sss.sync_prs.BRANCH}"
+            return go.pulls
         if "/commits?" in path:
             return [{"sha": "c" * 40, "author": {"login": go.author}, "commit": {"message": "chore: sync vendored fragments from o/r"}}]
         if "/runs?" in path:

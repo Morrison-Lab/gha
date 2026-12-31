@@ -3,8 +3,12 @@
 
 One REST request per repository, in each of two scripts, was about 300 requests a
 run, and several runs in an hour used up a good part of the account's limit
-(gha#3305). One of these queries costs about 6 of the points that GraphQL counts
-in a limit of its own.
+(gha#3305). GraphQL counts its queries in a limit of its own.
+
+The query says only whether a repository has the sync's branch, not which pull
+requests are open from it. GraphQL's lists of those also hold ones from or in
+other people's forks, and enough of them would hide the site's own. The REST list
+takes an exact owner and branch, so merge_sync_prs.py reads that one.
 """
 
 from __future__ import annotations
@@ -20,37 +24,25 @@ query($org: String!, $head: String!, $workflow: String!, $after: String) {
         nameWithOwner
         defaultBranchRef { name }
         workflow: object(expression: $workflow) { ... on Blob { text } }
-        head: ref(qualifiedName: $head) {
-          associatedPullRequests(states: OPEN, first: 5, orderBy: {field: CREATED_AT, direction: DESC}) {
-            nodes { number isCrossRepository createdAt labels(first: 20) { nodes { name } } }
-          }
-        }
+        syncBranch: ref(qualifiedName: $head) { name }
       }
     }
   }
 }
 """
-# It asks for the pull requests of the site's own branch. Anyone can open one from a
-# fork, on a branch with the same name, and enough of those would hide the site's own.
 
 # ask(query, variables) returns the answer's data
 Ask = Callable[[str, dict], dict]
 
 
 def summary(node: dict) -> dict:
-    """One repository, with its open sync pull requests, newest first, in the shape that REST gives them."""
-    # No sync branch, so no pull request from it.
-    pulls = node["head"]["associatedPullRequests"]["nodes"] if node["head"] else []
+    """What the sync jobs need to know of one repository."""
     return {
         "name": node["nameWithOwner"],
         # An empty repository has no default branch.
         "branch": (node["defaultBranchRef"] or {}).get("name", ""),
         "workflow": (node["workflow"] or {}).get("text") or "",
-        # A repository that is a fork could have opened one in the repository it came from.
-        "pulls": [
-            {"number": pull["number"], "created_at": pull["createdAt"], "labels": pull["labels"]["nodes"]}
-            for pull in pulls if not pull["isCrossRepository"]
-        ],
+        "has_sync_branch": node["syncBranch"] is not None,
     }
 
 

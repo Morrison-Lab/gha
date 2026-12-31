@@ -153,6 +153,13 @@ def all_repositories(token: str, waits: Iterator[int]) -> list[dict]:
     return sync_overview.repositories(ORG, BRANCH, WORKFLOW, lambda query, variables: ask(query, variables, token, waits))
 
 
+def sync_pull_requests(repo: dict, fetch: Fetch) -> list[dict]:
+    """The open pull requests from a repository's own sync branch, newest first."""
+    if not repo["has_sync_branch"]:
+        return []
+    return fetch(f"{API}/repos/{repo['name']}/pulls?state=open&head={ORG}:{BRANCH}")  # type: ignore[return-value]
+
+
 def all_pages(url: str, fetch: Fetch) -> list[dict]:
     items: list[dict] = []
     page = 1
@@ -344,7 +351,7 @@ def main() -> int:
         return read(url, token, waits)
 
     repos = all_repositories(token, waits)
-    pulls = [(repo["name"], pull) for repo in repos for pull in repo["pulls"]]
+    pulls = [(repo["name"], pull) for repo in repos for pull in sync_pull_requests(repo, fetch)]
     report(f"{len(pulls)} open sync pull request(s) in {len(repos)} repositories.\n")
     stuck, failed = {}, 0
     now = datetime.now(timezone.utc)
