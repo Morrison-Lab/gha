@@ -283,7 +283,7 @@ def git(repo, *args):
 def run_main(monkeypatch, capsys, repo, **env):
     monkeypatch.chdir(repo)
     for k in ("DE_BASE_REF", "DE_GLOBS", "DE_PATHS_IGNORE", "DE_FAIL", "DE_WHOLE_TREE",
-              "DE_PROSE_ONLY", "DE_CATEGORY"):
+              "DE_PROSE_ONLY", "DE_CATEGORY", "DE_PR_BODY", "PR_BODY_TOKEN"):
         monkeypatch.delenv(k, raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -527,3 +527,91 @@ def test_table_rule_reads_only_touched_rows():
 def test_two_formula_columns_do_not_name_each_other():
     text = "| Definition | Formula |\n|---|---|\n| $a - b$ | $c - d$ |\n"
     assert len(msgs(text)) == 2
+
+
+# -- an exemption that the description does not name (gha#3252) ------------------
+
+EXEMPT = "A **term** is a g.\n\n$$\ng(x)\n$$\n\n<!-- def-lhs-ok: an example -->"
+
+
+def test_an_unreported_exemption_fails(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div(EXEMPT))
+    git(repo, "add", ".")
+    for body, code in [("Adds a term.", 1), ("", 0), ("  \n", 0),
+                       ("def-lhs-ok on #def-a: the display is an example.", 0)]:
+        got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY=body)
+        assert got == code and ("::error file=b.qmd,line=11::" in out) == bool(code), (body, out)
+    got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD",
+                        DE_PR_BODY="Adds a term.", DE_FAIL="false")
+    assert got == 0 and "::warning file=b.qmd,line=11::" in out
+
+
+def test_only_an_added_exemption_needs_a_mention(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div(EXEMPT))
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "exempt")
+    (repo / "b.qmd").write_text(div(EXEMPT) + "\nMore.\n")
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="x")[0] == 0
+    (repo / "b.qmd").write_text("Filler.\n")
+    (repo / "c.qmd").write_text(div(EXEMPT))
+    git(repo, "add", ".")
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="x")[0] == 0
+    (repo / "d.qmd").write_text(div(EXEMPT))
+    git(repo, "add", ".")
+    got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="x")
+    assert got == 1 and "file=d.qmd" in out and "file=c.qmd" not in out
+
+
+def test_the_comment_itself_is_no_mention(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div(EXEMPT))
+    git(repo, "add", ".")
+    for body in ("Adds a term. <!-- def-lhs-ok: an example -->", "Adds `<!--def-lhs-ok: x -->`.",
+                 "<!-- adds\ndef-lhs-ok on #def-a -->", "Adds a term.\n<!-- def-lhs-ok: x",
+                 "Adds a term. <!-- note\ndef-lhs-ok on #def-a"):
+        got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY=body)
+        assert got == 1, body
+    for end in ("-->", "--!>"):
+        got, _ = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD",
+                          DE_PR_BODY=f"Adds `<!-- def-lhs-ok: x {end}`.\n`def-lhs-ok` on #def-a: x.")
+        assert got == 0, end
+
+
+def test_an_edit_beside_an_exemption_adds_none(repo, monkeypatch, capsys):
+    row = table(r"$a - b$").replace("text |", "text <!-- def-lhs-ok: x --> |")
+    (repo / "b.qmd").write_text(row)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "row")
+    for new, code in [(row.replace("a residual", "an error"), 0),
+                      (row.replace("def-lhs-ok: x", "def-lhs-ok: y"), 1)]:
+        assert new != row
+        (repo / "b.qmd").write_text(new)
+        got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="body")
+        assert got == code, (new, out)
+    (repo / "b.qmd").write_text(row + "\n" + row)
+    git(repo, "commit", "-qam", "two identical rows")
+    (repo / "b.qmd").write_text((row + "\n" + row).replace("a residual", "an error"))
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_PR_BODY="body")[0] == 0
+
+
+def test_a_comment_ends_at_either_closing_mark():
+    for end in ("-->", "--!>"):
+        assert de.lhs_comments(f"<!-- def-lhs-ok: x {end} | note |") == ["<!-- def-lhs-ok: x"]
+
+
+def test_the_mention_rule_reads_divs_and_table_rows_only():
+    comment = "<!-- def-lhs-ok: x -->"
+    row = table(r"$a - b$").replace("text |", f"text {comment} |")
+    for text, count in [(row, 1), (comment, 0), ("```\n" + row + "```\n", 0),
+                        (div(comment), 1), (div("```\n" + comment + "\n```"), 1), (div("x").replace("\n", comment + "\n", 1), 0)]:
+        lines = text.split("\n")
+        found = de.check_unreported("p.qmd", lines, set(range(1, len(lines) + 1)), "body", de.Counter())
+        assert len(found) == count, text
+
+
+def test_the_body_reaches_the_script():
+    root = Path(__file__).resolve().parents[2]
+    assert "DE_PR_BODY: ${{ inputs.pr-body }}" in (
+        root / "check-definition-equations/action.yml").read_text()
+    workflow = (root / ".github/workflows/check-definition-equations.yml").read_text()
+    assert "pr-body: ${{ github.event.pull_request.body }}" in workflow
+    assert "PR_BODY_TOKEN: ${{ github.token }}" in workflow

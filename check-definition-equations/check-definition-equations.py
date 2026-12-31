@@ -53,6 +53,12 @@ whether the category is the right one, so a reviewer still reads it. This is a w
 by default; ``<!-- def-category-ok: reason -->`` in the div exempts it, and needs the
 reason.
 
+A ``def-lhs-ok`` comment shows only in the source, so one that the pull request adds
+must be named in the pull request's description, where its requester reads it
+(gha#3252). The rule looks for the word ``def-lhs-ok`` there; whether the reason is
+good is for a reviewer. With no description to read, as on a local run, it reports
+nothing.
+
 It cannot tell which side of a single ``a = b`` is the defined symbol, so a
 definition that displays one equation between two expressions is not flagged.
 A display with cases (``\begin{cases}``), or several defining equations that each
@@ -79,12 +85,16 @@ Configuration (environment variables, set by the composite action):
                    "off" skips the rule.
   DE_CATEGORY      The same choices for a definition that says what its term does
                    and never names its category.
+  DE_PR_BODY       The pull request body from the event, searched for
+                   ``def-lhs-ok``. With PR_BODY_TOKEN set, the current body is
+                   read instead.
 """
 
 import importlib.util
 import os
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Container, Dict, Iterable, Iterator, List, NamedTuple, Optional, Set, Tuple
 
@@ -92,6 +102,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+import prbody  # noqa: E402
 
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
@@ -131,6 +142,8 @@ ID_RE = re.compile(r"#(def-[A-Za-z0-9_-]+)")
 QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
 ALLOW_RE = re.compile(r"<!--\s*def-equiv-ok\b", re.IGNORECASE)
 LHS_ALLOW_RE = re.compile(r"<!--\s*def-lhs-ok\b", re.IGNORECASE)
+# The whole comment, or its first line when it runs on.
+LHS_COMMENT_RE = re.compile(r"<!--\s*def-lhs-ok\b(?:(?!--!?>).)*", re.IGNORECASE)
 PROSE_ALLOW_RE = re.compile(r"<!--\s*def-prose-ok:\s*(?!-->)\S", re.IGNORECASE)
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s")
 # Pandoc's rule: no space inside the dollars, and no digit after the closing one.
@@ -595,6 +608,59 @@ def check_category(path: str, lines: List[str],
     return findings
 
 
+def lhs_comments(text: str) -> List[str]:
+    """The ``def-lhs-ok`` comments that open on a line, each with its reason there."""
+    return [found.strip() for found in LHS_COMMENT_RE.findall(text)]
+
+
+def removed_comments(diff: str) -> Counter[str]:
+    """The ``def-lhs-ok`` comments on the lines that the diff deletes, counted."""
+    return Counter(comment for _old, _new, texts in diffscope.deleted_by_file(diff)
+                   for text in texts for comment in lhs_comments(text))
+
+
+def mentions_exemption(body: str) -> bool:
+    """True when ``body`` names ``def-lhs-ok`` outside every HTML comment.
+
+    GitHub hides a comment, so none counts, quoted or not, and one that nothing
+    closes runs to the end. That needs no reading of the body's Markdown, and it
+    can only miss a mention, never count a hidden one.
+    """
+    shown = re.sub(r"<!--.*?(?:--!?>|\Z)", "", body, flags=re.DOTALL)
+    return "def-lhs-ok" in shown.lower()
+
+
+def check_unreported(path: str, lines: List[str], touched: Set[int], body: str,
+                     removed: Counter[str]) -> List[Finding]:
+    """New ``def-lhs-ok`` comments, when ``body`` does not name one.
+
+    A comment that opens on a touched line is new unless ``removed``, the comments
+    that the diff takes off other lines, still holds one like it, since an edit
+    beside one, or a move, adds no exemption. Each match uses one up, so a copy is
+    new. A quoted or fenced comment inside a div counts, because
+    ``reasons`` reads the raw body and honors it.
+    """
+    if not body.strip() or mentions_exemption(body):
+        return []
+    in_div = {n for d in find_divs(lines) for n in range(d.start + 1, d.start + 1 + len(d.body))}
+    in_row = {n for n, text in enumerate(visible_lines(lines)) if "|" in text}
+    added = set()
+    for n in sorted(in_div | in_row):
+        for comment in lhs_comments(lines[n]) if n + 1 in touched else []:
+            if removed[comment]:
+                removed[comment] -= 1
+            else:
+                added.add(n)
+    return [Finding(
+        path, n + 1,
+        "This pull request adds a def-lhs-ok exemption that its description does not "
+        "mention, so only a reader of the source sees that a definition has no symbol. "
+        "Write the symbol, or name the exemption and its reason in the description, "
+        "without the comment marks, as in \"def-lhs-ok on #def-term: the display is "
+        "an example\".")
+        for n in sorted(added)]
+
+
 # -- Git plumbing ------------------------------------------------------------
 
 def parse_diff(diff: str) -> Dict[str, Set[int]]:
@@ -637,7 +703,7 @@ class Report(NamedTuple):
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool, prose_only: str = "off",
-              category: str = "off") -> Report:
+              category: str = "off", pr_body: str = "") -> Report:
     paths = diffscope.git_paths(["ls-files", "--", *globs])
     if paths is None:
         return Report([], True)
@@ -645,6 +711,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
     touched: Optional[Dict[str, Set[int]]] = None
     carried: Container[str] = ()
     reworded: Dict[str, Set[int]] = {}
+    removed: Counter[str] = Counter()
     if not whole_tree:
         if not base_ref:
             return Report([], True)
@@ -657,6 +724,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         touched = parse_diff(diff)
         carried = carried_over(base.strip(), globs, ignores, faults)
         reworded = reworded_lines(diff)
+        removed = removed_comments(diff)
     findings: List[Finding] = []
     for rel in names:
         if touched is not None and not touched.get(rel):
@@ -672,6 +740,8 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if category != "off":
             findings.extend(check_category(
                 rel, content, None if touched is None else reworded[rel]))
+        if touched is not None:
+            findings.extend(check_unreported(rel, content, touched[rel], pr_body, removed))
     return Report(sorted(findings), False)
 
 
@@ -690,7 +760,8 @@ def main() -> int:
             print(f"::error::{name} must be one of {', '.join(_LEVELS)}, got {level!r}")
             return 2
     report = run_check(base_ref, globs, ignores, whole_tree,
-                       levels["prose-only"], levels["category"])
+                       levels["prose-only"], levels["category"],
+                       prbody.current_body(os.environ.get("DE_PR_BODY", "")))
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         print(f"{'::warning::' if base_ref else ''}Skipping the definition-equations "
@@ -709,8 +780,8 @@ def main() -> int:
     doing = sum(f.rule == "category" for f in report.findings)
     more = len(report.findings) - bare - doing
     if more:
-        print(f"\n{more} definition(s) with more than the defining equation, "
-              "or with no left-hand side.")
+        print(f"\n{more} definition(s) with more than the defining equation, with no "
+              "left-hand side, or with an exemption that the description does not name.")
     if bare:
         print(f"\n{bare} definition(s) with no display equation.")
     if doing:
