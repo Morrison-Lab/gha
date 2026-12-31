@@ -1,8 +1,11 @@
 import datetime
+import http.client
+import io
 import json
 import os
 import re
 import sys
+import urllib.error
 
 import pytest
 
@@ -1019,3 +1022,54 @@ def test_long_list_drops_whole_rows_and_keeps_the_ids_line():
     assert text.endswith("Check-run ids: 1,2")
     assert "more row(s) omitted" in text
     assert all(line.endswith("|") for line in text.splitlines() if line.startswith("| row"))
+
+
+def answer_in_turn(monkeypatch, answers):
+    """Make urlopen raise or return each answer in turn; return the recorded calls and waits."""
+    calls, waits = [], []
+
+    def urlopen(req, timeout):
+        calls.append(req.full_url)
+        answer = answers[len(calls) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer)
+
+    monkeypatch.setattr(g.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(g.time, "sleep", waits.append)
+    return calls, waits
+
+
+def http_error(code):
+    return urllib.error.HTTPError("https://api.example", code, "reason", {}, None)
+
+
+@pytest.mark.parametrize("dropped", [
+    http.client.RemoteDisconnected("Remote end closed connection without response"),
+    urllib.error.URLError("timed out"),
+    http.client.IncompleteRead(b"{"),
+    http_error(502),
+])
+def test_a_dropped_read_is_tried_again(monkeypatch, dropped):
+    calls, waits = answer_in_turn(monkeypatch, [dropped, b'{"jobs": []}'])
+    assert g.api("https://api.example", "t") == {"jobs": []}
+    assert len(calls) == 2
+    assert waits == [g.RETRY_WAITS[0]]
+
+
+@pytest.mark.parametrize("code", [403, 404])
+def test_a_refused_read_is_not_tried_again(monkeypatch, code):
+    calls, waits = answer_in_turn(monkeypatch, [http_error(code), b"{}"])
+    with pytest.raises(urllib.error.HTTPError):
+        g.api("https://api.example", "t")
+    assert len(calls) == 1
+    assert waits == []
+
+
+def test_a_read_that_keeps_failing_raises_after_the_last_try(monkeypatch):
+    tries = len(g.RETRY_WAITS) + 1
+    calls, waits = answer_in_turn(monkeypatch, [http_error(503)] * tries)
+    with pytest.raises(urllib.error.HTTPError):
+        g.api("https://api.example", "t")
+    assert len(calls) == tries
+    assert waits == list(g.RETRY_WAITS)
