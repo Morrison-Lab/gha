@@ -164,6 +164,10 @@ whose defining equation has only another symbol on its right side
 This equation makes the new term a second name for the other quantity.
 
 Writers: write out the quantity's own expression on the right side.
+For an estimator, that expression is what its strategy says,
+such as plug-in or maximum likelihood, not its closed form.
+[psw's section on introducing an estimator](https://morrison-lab.github.io/psw/chapters/statistical-terms.html#introduce-an-estimator)
+says why, and where the closed form goes.
 State that it equals the other quantity as a result after the definition.
 If the two terms are synonyms, give both names in one definition.
 For shorthand notation,
@@ -171,7 +175,7 @@ add `<!-- def-second-name-ok: reason -->` inside the div.
 The comment needs a reason.
 Reviewers: read the reason,
 and check that the definition of a new estimator
-is followed by the principle that the estimator comes from,
+names the strategy that the estimator comes from,
 such as maximum likelihood or the method of moments.
 The check cannot tell.
 

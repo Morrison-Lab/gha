@@ -520,6 +520,13 @@ def test_the_second_name_exemption_needs_a_reason():
     assert second(r"a \eqdef b", "<!-- def-second-name-ok: -->") == "b"
 
 
+def test_the_second_name_message_says_what_to_write_for_an_estimator():
+    lines = div("A\n\n$$\n\\Est{a} \\eqdef \\Est{b}\n$$").split("\n")
+    found, = de.check_second_name("p.qmd", lines, None)
+    assert "For an estimator, write what its strategy says" in found.message
+    assert de.ESTIMATOR_RULE_URL in found.message
+
+
 def test_the_second_name_rule_reads_only_touched_definitions():
     lines = div("A\n\n$$\na \\eqdef b\n$$").split("\n")
     assert de.check_second_name("p.qmd", lines, set()) == []
