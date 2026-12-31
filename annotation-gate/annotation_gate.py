@@ -28,10 +28,12 @@ message matches an allow pattern. Environment:
   GATE_DEFAULT_ALLOW  newline list of regexes allowed for every caller
 """
 import datetime
+import http.client
 import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -76,14 +78,33 @@ def find_violations(annotations, levels, allow_patterns):
     return out
 
 
+# Seconds to wait before each new try of a read that GitHub dropped.
+RETRY_WAITS = (2, 5, 10)
+
+
+def is_transient(err):
+    """Whether a failed read can succeed when tried again: a 5xx, or no answer at all."""
+    if isinstance(err, urllib.error.HTTPError):
+        return err.code >= 500
+    return True
+
+
 def api(url, token):
+    """Read one API address, trying again when GitHub drops the connection or answers 5xx."""
     req = urllib.request.Request(url, headers={
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     })
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.load(resp)
+    for wait in (*RETRY_WAITS, None):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return json.load(resp)
+        except (OSError, http.client.HTTPException) as err:
+            if wait is None or not is_transient(err):
+                raise
+            print(f"annotation-gate: {err}; trying again in {wait} s.")
+            time.sleep(wait)
 
 
 GATED_AT_RE = re.compile(r"\AGated at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\.")
@@ -522,7 +543,7 @@ def repair(settings, exclude=""):
         print(f"annotation-gate: repair, {len(stale)} of {len(heads)} recently finished commit(s) have an out-of-date check.")
         for sha in stale:
             gate_commit({**settings, "defer": True}, sha)
-    except (urllib.error.URLError, OSError) as err:
+    except (OSError, http.client.HTTPException) as err:
         print(f"annotation-gate: repair skipped: {err}")
     return 0
 
