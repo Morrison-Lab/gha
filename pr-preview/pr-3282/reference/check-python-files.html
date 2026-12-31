@@ -1829,7 +1829,7 @@ cookieconsent.run({
 </section>
 <section id="scope" class="level2">
 <h2 class="anchored" data-anchor-id="scope">Scope</h2>
-<p>Only findings on lines a pull request adds are reported, so an older script never blocks. Ruff reports unsorted imports at the first import, so that finding is reported when the pull request added any import of the block. An added line whose exact text, indent included, was also deleted in the same diff counts as moved rather than new. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips. Set <code>whole-tree: true</code> to lint every tracked file in full on purpose. The check does not run the formatter.</p>
+<p>Only findings on lines a pull request adds are reported, so the lines of an older script that a change leaves alone never block. A change to an old <code>def</code> or <code>class</code> line, or to the first line of a file, does bring up a docstring that is missing there. Ruff reports unsorted imports at the first import, so that finding is reported when the pull request added any import of the block. An added line whose exact text, indent included, was also deleted in the same diff counts as moved rather than new. With no <code>base-ref</code>, or when the diff cannot be computed, the check skips. Set <code>whole-tree: true</code> to lint every tracked file in full on purpose. The check does not run the formatter.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
