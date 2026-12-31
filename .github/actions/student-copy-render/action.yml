@@ -120,3 +120,11 @@ runs:
         wait-minutes: ${{ inputs.wait-minutes }}
         working-directory: ${{ inputs.working-directory }}
         allow-local-fallback: 'false'
+
+    # A later check of the whole checkout in the caller's job must not read them.
+    - name: Remove the student-qmd scripts from the checkout
+      if: always() && inputs.student-qmd-sources != ''
+      shell: bash
+      env:
+        WORKDIR: ${{ inputs.working-directory }}
+      run: rm -rf "$WORKDIR/.gha-student-qmd"

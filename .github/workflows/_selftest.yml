@@ -1069,6 +1069,7 @@ jobs:
           grep -qx checked "$FX/check.out"
           if grep -q ANSWER-ONE "$FX/_student/hw1.qmd"; then echo "::error::the student file holds the answer"; exit 1; fi
           grep -qE '^render /.*/hw1[.]qmd --to pdf$' "$FX/quarto.log"
+          if [ -e "$FX/.gha-student-qmd" ]; then echo "::error::the copied scripts are still there"; exit 1; fi
           rm "$FX/quarto.log" "$FX/check.out"
       # The two ways a caller's job has to go red: a refused input and a render that fails.
       - name: Run the composite on a bad input
