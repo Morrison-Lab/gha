@@ -1,4 +1,5 @@
 # check-one-function-per-file: allow-multiple
+# These small functions read one formula together, and no other script needs one alone.
 r"""
 Tell whether the right side of a defining equation is only another symbol.
 
