@@ -8,6 +8,8 @@ The lab's rule (Ezra, 2026-10-31) is that a page should load
 and finish rendering its math in under 5 seconds,
 and that its scroll bar should not shrink to its smallest length.
 A page that fails either goal is split into several pages.
+A caller can also set a limit on words,
+because a long page of plain text loads quickly but is hard to search and to read.
 
 ## What it measures
 
@@ -30,6 +32,14 @@ replaced by the file it names:
   A line that defines a TeX macro (`\newcommand`, `\def`, and so on)
   does not count, because it shows nothing on the page.
 
+A third measure, off by default, counts what a person reads:
+
+- **Words.**
+  The limit is `max-words`, default `0`, which sets no limit.
+  The count leaves out front matter, code, math, HTML comments, HTML tags,
+  attribute blocks, shortcodes, link addresses, and citations.
+  Words in headings, tables, and collapsed callouts count.
+
 ## Decision record
 
 These limits are estimates, chosen on 2026-10-31 from the lds corpus:
@@ -48,9 +58,30 @@ The shared macros file then had about 2,000 of them,
 so every page that includes it lost two fifths of its 5,000 lines,
 and pages passed the limit whenever the file grew.
 
+The word limit is off by default,
+because a check that blocks should not become stricter
+for a caller that did not ask for it.
+For a site that wants one, `max-words: '10000'` is a good start.
+On 2026-12-31, 745 pages of 20 notes and guide sites were counted
+(acc, cie, csci201, dds, dsc, ifp, itds, lads, lds, mcs,
+mds, pds, pdv, psc, psw, qwt, rme, sds, vcods, and win):
+
+| Limit in words | Pages over it | Pages over it that pass the other two limits |
+| -------------: | ------------: | -------------------------------------------: |
+|          5,000 |            70 |                                           61 |
+|          8,000 |            27 |                                           18 |
+|         10,000 |             9 |                                            5 |
+|         12,000 |             5 |                                            2 |
+
+One of the five pages in the 10,000 row is psc's "Coding Practices" page,
+with 13,433 words, 4 math expressions, and 3,660 source lines,
+which prompted this limit ([gha#3356](https://github.com/Morrison-Lab/gha/issues/3356)).
+Another is psw's Summary, a checklist that is long on purpose;
+such a page takes the allow comment described under [What it flags](#what-it-flags).
+
 ## What it flags
 
-A page (a `.qmd` file with a `title:`) over either limit,
+A page (a `.qmd` file with a `title:`) over a limit,
 when the pull request adds a non-blank line to the page or to a file it includes.
 The finding sits on the first added line in the page itself,
 or on line 1 when only an included file changed.
@@ -81,6 +112,7 @@ Set `whole-tree: true` to measure every tracked page in full.
 | `paths-ignore` | string  | `''`       | Comma- or newline-separated glob patterns (relative paths) to skip. |
 | `max-math`     | string  | `'600'`    | Largest number of math expressions a page may have. |
 | `max-lines`    | string  | `'5000'`   | Largest number of source lines a page may have, includes expanded. |
+| `max-words`    | string  | `'0'`      | Largest number of words of prose a page may have, includes expanded. `'0'` sets no limit. |
 | `fail`         | boolean | `true`     | Fail the workflow when a touched page is over a limit. Set `false` for warning annotations only. |
 | `whole-tree`   | boolean | `false`    | Measure every tracked page in full instead of only touched pages. |
 

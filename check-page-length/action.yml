@@ -3,7 +3,8 @@ description: >-
   Diff-scoped check that flags a Quarto page a pull request adds to when the
   page, with its includes expanded, has more than 600 math expressions or 5000
   source lines: proxies for taking over 5 seconds to finish rendering math and
-  for a scroll bar at its smallest length. Fails by default.
+  for a scroll bar at its smallest length. A caller can also set a limit on
+  words. Fails by default.
 inputs:
   python-version:
     description: Python version to set up.
@@ -31,6 +32,11 @@ inputs:
   max-lines:
     description: Largest number of source lines a page may have, includes expanded.
     default: '5000'
+  max-words:
+    description: >-
+      Largest number of words of prose a page may have, includes expanded.
+      '0' (the default) sets no limit.
+    default: '0'
   fail:
     description: >-
       Fail the action when a touched page is over a limit (else non-blocking).
@@ -53,5 +59,6 @@ runs:
         CPL_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CPL_MAX_MATH: ${{ inputs.max-math }}
         CPL_MAX_LINES: ${{ inputs.max-lines }}
+        CPL_MAX_WORDS: ${{ inputs.max-words }}
         CPL_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-page-length.py"

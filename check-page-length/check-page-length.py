@@ -24,11 +24,17 @@ file it names:
   nothing on the page, so it does not count: the shared macros file alone has
   about 2,000 of them, and every page of a notes site includes it.
 
-Both are estimates to be tuned against measured render times; the decision and
+A third limit is about reading rather than loading, and is off until a caller
+sets it:
+
+- ``CPL_MAX_WORDS`` (default 0, no limit): words of prose. A long page of plain
+  text renders quickly, yet it is hard to search and to read (gha#3356).
+
+The first two are estimates to be tuned against measured render times; the decision and
 its calibration are recorded in ``website/reference/check-page-length.qmd``.
 
 What is flagged: a page (a ``.qmd`` file with a ``title:``) whose expanded text
-passes either limit, when the diff adds a line to the page or to a file it
+passes a limit, when the diff adds a line to the page or to a file it
 includes. The finding sits on the first added line. A moved line, and a line
 whose only change is to its spelling or its inline links, does not count as
 added (``diffscope.DeletedTexts``), so repointing links on a long page is not
@@ -59,6 +65,7 @@ Configuration (environment variables, set by the composite action):
   CPL_WHOLE_TREE    "true" => scan every tracked matching page in full.
   CPL_MAX_MATH      Math-expression limit (default 600).
   CPL_MAX_LINES     Source-line limit (default 5000).
+  CPL_MAX_WORDS     Word limit (default 0, which sets no limit).
 """
 
 import os
@@ -82,6 +89,7 @@ for _stream in (sys.stdout, sys.stderr):
 DEFAULT_GLOBS = "*.qmd"
 DEFAULT_MAX_MATH = 600
 DEFAULT_MAX_LINES = 5000
+DEFAULT_MAX_WORDS = 0
 ALLOW_MARKER = "check-page-length: allow"
 
 INCLUDE_RE = re.compile(r"\{\{<\s*include\s+(\S+?)\s*>\}\}")
@@ -95,6 +103,18 @@ TITLE_RE = re.compile(r"^title:", re.MULTILINE)
 MACRO_DEF_RE = re.compile(
     r"\s*\\(?:(?:new|renew|provide)command|DeclareMathOperator|g?def|let)(?![A-Za-z])")
 
+# What a page's text holds that a reader does not read as words: the front
+# matter, link targets, attribute blocks and shortcodes, tags, addresses, and
+# citations.
+FRONT_MATTER_RE = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
+NOT_PROSE_RES = (
+    re.compile(r"(?<=\])\([^)\s]*\)"),
+    re.compile(r"\{[^{}\n]*\}"),
+    re.compile(r"</?[A-Za-z][^>\n]*>|https?://\S+"),
+    re.compile(r"-?@[\w:.-]+"),
+)
+WORD_RE = re.compile(r"[^\W\d_][\w'\u2019-]*")
+
 
 class Finding(NamedTuple):
     line: int
@@ -103,6 +123,7 @@ class Finding(NamedTuple):
     limit: int
     math: int
     lines: int
+    words: int = 0
 
 
 def read_text(path: str) -> Optional[str]:
@@ -248,30 +269,52 @@ def count_lines(text: str) -> int:
     return count
 
 
+def count_words(text: str) -> int:
+    """Words a reader reads as prose: no code, math, markup, or comments."""
+    shown = "\n".join(line for line in FRONT_MATTER_RE.sub("", text).split("\n")
+                      if not MACRO_DEF_RE.match(line))
+    prose = mdmask.CODE_SPAN_RE.sub(" ", strip_code(shown))
+    for pattern in (DISPLAY_RE, INLINE_RE, *NOT_PROSE_RES):
+        prose = pattern.sub(" ", prose)
+    return len(WORD_RE.findall(prose))
+
+
 def measure(text: str) -> Tuple[int, int]:
     """(math expressions, source lines) of an expanded page."""
     return count_math(text), count_lines(text)
 
 
-def over_limit(math: int, lines: int, max_math: int, max_lines: int
+def over_limit(math: int, lines: int, max_math: int, max_lines: int,
+               words: int = 0, max_words: int = DEFAULT_MAX_WORDS
                ) -> Optional[Tuple[str, int, int]]:
-    """The first limit passed, as (kind, count, limit), or None."""
+    """The first limit passed, as (kind, count, limit), or None.
+
+    A ``max_words`` of 0 sets no word limit.
+    """
     if math > max_math:
         return "math", math, max_math
     if lines > max_lines:
         return "lines", lines, max_lines
+    if 0 < max_words < words:
+        return "words", words, max_words
     return None
 
 
+SPLIT_FIX = ("Fix: split the page into several pages, each a coherent topic; "
+             "keep the old section ids as stubs that link to the new pages")
+
+
 def format_message(f: Finding) -> str:
+    if f.kind == "words":
+        return (f"This page now has {f.words} words of prose once its includes "
+                f"are expanded, over the limit of {f.limit}, so it is hard to "
+                f"search and to read. {SPLIT_FIX}")
     what = ("math expressions" if f.kind == "math" else "source lines")
     return (f"This page now has {f.math} math expressions and {f.lines} "
             f"source lines once its includes are expanded, over the limit of "
             f"{f.limit} {what}, so it may take longer than 5 seconds to finish "
             f"rendering its math or shrink the scroll bar to its smallest "
-            f"length. Fix: split the page into several pages, each a "
-            f"coherent topic; keep the old section ids as stubs that link to "
-            f"the new pages")
+            f"length. {SPLIT_FIX}")
 
 
 def include_names(text: str) -> str:
@@ -405,10 +448,15 @@ def parse_diff(diff: str, root: str = ".", gone: Collection[str] = (),
 
 
 def _env_int(name: str, default: int) -> int:
+    """A limit from the environment; stop on text that is not a whole number.
+
+    Falling back to the default would turn a mistyped word limit off unseen.
+    """
+    raw = os.environ.get(name, "").strip()
     try:
-        return int(os.environ.get(name, "").strip() or default)
+        return int(raw or default)
     except ValueError:
-        return default
+        sys.exit(f"::error::{name} must be a whole number, not {raw!r}.")
 
 
 class Report(NamedTuple):
@@ -427,7 +475,8 @@ def _repo_path(path: str, root: str) -> str:
 
 
 def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
-              max_math: int, max_lines: int) -> Optional[Finding]:
+              max_math: int, max_lines: int,
+              max_words: int = DEFAULT_MAX_WORDS) -> Optional[Finding]:
     """A finding for ``path`` if it is over a limit and the diff touched it.
 
     ``touched`` maps a file to its added lines; None means scan regardless
@@ -437,7 +486,8 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
     if not text or ALLOW_MARKER in (read_text(path) or ""):
         return None
     math, lines = measure(text)
-    hit = over_limit(math, lines, max_math, max_lines)
+    words = count_words(text)
+    hit = over_limit(math, lines, max_math, max_lines, words, max_words)
     if hit is None:
         return None
     line = 1
@@ -448,11 +498,12 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
         elif not any(touched.get(os.path.relpath(f, root))
                      or touched.get(_repo_path(f, root)) for f in files):
             return None
-    return Finding(line, hit[0], hit[1], hit[2], math, lines)
+    return Finding(line, hit[0], hit[1], hit[2], math, lines, words)
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool, max_math: int, max_lines: int) -> Report:
+              whole_tree: bool, max_math: int, max_lines: int,
+              max_words: int = DEFAULT_MAX_WORDS) -> Report:
     root = os.getcwd()
     touched: Optional[Dict[str, List[int]]] = None
     if whole_tree:
@@ -485,7 +536,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if text is None or not is_page(text):
             continue
         pages += 1
-        found = scan_page(rel, root, touched, max_math, max_lines)
+        found = scan_page(rel, root, touched, max_math, max_lines, max_words)
         if found:
             findings.append((rel, found))
     return Report(findings, pages, False)
@@ -500,8 +551,10 @@ def main() -> int:
     whole_tree = diffscope.env_flag("CPL_WHOLE_TREE", False)
     max_math = _env_int("CPL_MAX_MATH", DEFAULT_MAX_MATH)
     max_lines = _env_int("CPL_MAX_LINES", DEFAULT_MAX_LINES)
+    max_words = _env_int("CPL_MAX_WORDS", DEFAULT_MAX_WORDS)
 
-    report = run_check(base_ref, globs, ignores, whole_tree, max_math, max_lines)
+    report = run_check(base_ref, globs, ignores, whole_tree, max_math, max_lines,
+                       max_words)
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         level = "::warning::" if base_ref else ""
@@ -511,7 +564,8 @@ def main() -> int:
         return 0
     scope = "whole tree" if whole_tree else f"pages touched since {base_ref}"
     print(f"Measured {report.pages} page(s) (scope: {scope}; limits: "
-          f"{max_math} math expressions, {max_lines} source lines).")
+          f"{max_math} math expressions, {max_lines} source lines, "
+          f"{max_words if max_words > 0 else 'any number of'} words).")
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")

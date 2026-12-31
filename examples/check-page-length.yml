@@ -23,4 +23,5 @@ jobs:
       # paths-ignore: 'chapters/outtakes/**'   # skip known-noisy paths
       # max-math: '600'                        # math expressions per page
       # max-lines: '5000'                      # source lines per page
+      # max-words: '10000'                     # words of prose per page (no limit by default)
       # fail: false                            # warn instead of block (defaults to true)

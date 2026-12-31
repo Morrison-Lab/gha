@@ -61,6 +61,76 @@ def test_over_limit_reports_math_first():
     assert cpl.over_limit(600, 5000, 600, 5000) is None
 
 
+def test_word_limit_is_off_until_a_caller_sets_it():
+    assert cpl.over_limit(1, 1, 600, 5000, 99999) is None
+    assert cpl.over_limit(1, 1, 600, 5000, 99999, 0) is None
+    assert cpl.over_limit(1, 1, 600, 5000, 11, 10) == ("words", 11, 10)
+    assert cpl.over_limit(1, 1, 600, 5000, 10, 10) is None
+    assert cpl.over_limit(601, 1, 600, 5000, 11, 10) == ("math", 601, 600)
+
+
+@pytest.mark.parametrize("text, words", [
+    ("One two, three.\n", 3),
+    ("Don't split well-known or student\u2019s words.\n", 6),
+    ("Na\u00efve \u0394x counts 2 numbers as none.\n", 6),
+    ('---\ntitle: "A long title"\n---\n\nBody text.\n', 2),
+    ("Before\n```r\nmean(x) # a comment\n```\nafter.\n", 2),
+    ("Call `mean(x)` first.\n", 2),
+    ("If $x$ then\n\n$$\ny = \\text{some words}\n$$\n", 2),
+    ("Text <!-- hidden words --> shown.\n", 2),
+    ("See [the page](other-page.qmd#sec-id) now.\n", 4),
+    ("::: {.callout-note title='x'}\nBody.\n:::\n", 1),
+    ("{{< slidebreak >}}\n\nBody.\n", 1),
+    ("A <span class='big'>word</span> at https://example.org/a/b now.\n", 4),
+    ("If a < b and c > d, stop.\n", 7),
+    ("As shown [@smith2020; -@doe-1999] and @fig-one.\n", 3),
+    ("\\newcommand{\\E}{\\mathbb{E}}\nBody.\n", 1),
+])
+def test_count_words_counts_only_prose(text, words):
+    assert cpl.count_words(text) == words
+
+
+def test_word_limit_counts_included_files(repo):
+    page, _ = make_page(repo, 20)
+    git(repo, "add", "."); git(repo, "commit", "-qm", "base")
+    rep = cpl.run_check("", ["*.qmd"], [], True, 600, 5000, 39)
+    assert [(rel, f.kind, f.count, f.limit) for rel, f in rep.findings] == [
+        ("page.qmd", "words", 40, 39)]
+    assert cpl.run_check("", ["*.qmd"], [], True, 600, 5000, 40).findings == []
+
+
+def test_untouched_wordy_page_is_not_flagged(repo):
+    make_page(repo, 20)
+    git(repo, "add", "."); git(repo, "commit", "-qm", "base")
+    (repo / "other.md").write_text("x")
+    git(repo, "add", "."); git(repo, "commit", "-qm", "unrelated")
+    assert cpl.run_check("HEAD~1", ["*.qmd"], [], False, 600, 5000, 10).findings == []
+
+
+def test_message_for_words_does_not_speak_of_rendering():
+    text = cpl.format_message(cpl.Finding(1, "words", 11, 10, 3, 4, 11))
+    assert "11 words" in text and "limit of 10" in text
+    assert "render" not in text and "split the page" in text
+
+
+def test_main_reads_the_word_limit(repo, monkeypatch, capsys):
+    make_page(repo, 20)
+    git(repo, "add", "."); git(repo, "commit", "-qm", "base")
+    monkeypatch.setenv("CPL_WHOLE_TREE", "true")
+    assert cpl.main() == 0
+    assert "any number of words" in capsys.readouterr().out
+    monkeypatch.setenv("CPL_MAX_WORDS", "39")
+    assert cpl.main() == 1
+    assert "40 words of prose" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["CPL_MAX_MATH", "CPL_MAX_LINES", "CPL_MAX_WORDS"])
+def test_a_limit_that_is_not_a_number_stops_the_check(repo, monkeypatch, name):
+    monkeypatch.setenv(name, "10k")
+    with pytest.raises(SystemExit, match=f"{name} must be a whole number, not '10k'"):
+        cpl.main()
+
+
 def make_page(tmp_path, n_math, marker=""):
     sub = tmp_path / "_sub.qmd"
     sub.write_text("\n".join(f"Line ${i}$ here." for i in range(n_math)) + "\n")
@@ -465,4 +535,5 @@ def test_action_defaults_match_script():
 
     assert default("max-math") == str(cpl.DEFAULT_MAX_MATH)
     assert default("max-lines") == str(cpl.DEFAULT_MAX_LINES)
+    assert default("max-words") == str(cpl.DEFAULT_MAX_WORDS) == "0"
     assert default("fail") == "true"
