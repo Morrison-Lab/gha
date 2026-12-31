@@ -49,8 +49,8 @@ such as an old import that nothing uses any more.
 
 The check passes over:
 
-- a line with a `# noqa: E711` comment that names the rule;
-  give the reason after the code;
+- a line with a `# noqa` comment that names the rule and gives the reason,
+  such as `# noqa: E711 -- compares an array`;
 - a file that a sync workflow copied in,
   while it still matches the hash in the sync's manifest,
   because it is changed in the repository that owns it;
