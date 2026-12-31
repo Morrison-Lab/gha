@@ -31,6 +31,23 @@ The callout titled "Source" that
 [credits adapted material](https://github.com/Morrison-Lab/ai-config/blob/main/shared/writing/visible-attributions.md#where-the-credit-goes)
 passes too.
 
+It also warns about an aside between a definition's first bold term and its verb
+([gha#3329](https://github.com/Morrison-Lab/gha/issues/3329)):
+
+> The estimated accuracy of a classifier, an estimate of its accuracy,
+> is the fraction that it classifies correctly.
+
+The reader holds the clause open until the aside ends,
+so [the aside gets a sentence of its own](https://morrison-lab.github.io/psw/chapters/conciseness.html#do-not-interrupt-a-clause-with-an-aside).
+An aside starts with "a", "an", "the", "which", "who", or "whose" after a comma,
+and ends at a comma with "is", "are", "has", or "have" after it.
+A phrase passes when it says that it gives another name or a symbol:
+it holds bold text, or a word such as "called", "known", or "written".
+The check flags a second name with no such mark, as in "the true positive rate",
+so write `also called the **true positive rate**`.
+The finding sits on the line where the aside starts.
+An aside is a warning even when `fail` is `true`.
+
 The check does not read:
 
 - lines inside a code fence, display math (`$$`) or an HTML comment;
@@ -38,7 +55,8 @@ The check does not read:
 - the sentences of a div nested inside the definition
   (only the definition's own lines);
 - a line carrying `<!-- check-def-commentary: allow -->`,
-  for a sentence that really is part of the definition;
+  for a sentence that really is part of the definition
+  (for an aside, any line from the term to the verb can carry it);
 - a nested callout whose marker is on the line just above it.
   Pandoc does not read a div fence with a comment after it,
   so the marker cannot go on the callout's own line.
@@ -60,6 +78,8 @@ the check skips with a warning instead of scanning the whole tree.
 Set `whole-tree: true` to scan every tracked file on purpose,
 which measures how many existing definitions carry commentary.
 `fail` defaults to `true`, because a diff-scoped check reflags nothing already merged.
+A repository whose annotation gate fails on warnings
+also stops at an aside.
 
 ## Usage
 
