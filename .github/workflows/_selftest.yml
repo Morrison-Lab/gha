@@ -1026,22 +1026,25 @@ jobs:
             | diff - "$FX/quarto.log"
           grep -qx checked "$FX/check.out"
           rm "$FX/quarto.log" "$FX/check.out"
-          touch "$FX/exercises/logic/_exr-c.qmd"
-      # batch-size (gha#2826): the first question alone, then one render for the other two.
+          touch "$FX/exercises/logic/_exr-c.qmd" "$FX/exercises/logic/_exr-d.qmd"
+      # batch-size (gha#2826): the first question alone, then two and one. The default would give one
+      # render of three. One render at a time, since a short list is otherwise split over the parallel renders.
       - name: Run the composite with batches of two
         uses: ./.github/actions/student-copy-render
         with:
           working-directory: ${{ env.FX }}
           documents: docs.txt
           batch-size: '2'
+          parallel: '1'
           check: echo checked > check.out
-      - name: Check that the batch rendered in one call
+      - name: Check that each batch rendered in one call
         shell: bash
         run: |
           set -euo pipefail
           printf 'render %s\n' Homework/hw1.qmd 'Homework/hw1.qmd --profile solution' \
             'exercises/logic/_exr-a.qmd --to html' \
             'exercises/logic/_exr-b.qmd exercises/logic/_exr-c.qmd --to html' \
+            'exercises/logic/_exr-d.qmd --to html' \
             | diff - "$FX/quarto.log"
           grep -qx checked "$FX/check.out"
           rm "$FX/quarto.log" "$FX/check.out"

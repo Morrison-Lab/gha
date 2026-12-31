@@ -20,14 +20,18 @@ inputs:
     description: Questions rendered at once after the first, from 1 to 9999.
     default: '4'
   fragment-minutes:
-    description: Minutes one question may take to render alone, from 1 to 9999, before it is stopped and fails by name.
+    description: >-
+      Minutes one `quarto render` of a batch, or of one question alone, may take, from 1 to 9999.
+      A question stopped alone fails by name.
     default: '20'
   batch-size:
     description: >-
-      Questions each `quarto render` gets after the first, from 1 to 9999. Above 1, starting Quarto once
-      per batch saves about 3 s of processor time per question, a batch may take `fragment-minutes` per
-      question, and a batch that fails renders its questions again one at a time to name the one that failed.
-    default: '1'
+      The most questions each `quarto render` gets after the first, from 1 to 9999. A short list is split
+      evenly over the `parallel` renders instead, so that one batch does not take all of it. Starting Quarto once per batch saves about 3 s of processor time
+      per question. A batch that fails, or that takes longer than `fragment-minutes` in all, renders its questions
+      again one at a time, and only a question that fails alone fails the job.
+      Use a smaller batch for questions that take minutes each. 1 gives each question its own `quarto render`.
+    default: '10'
   head:
     description: Passed to condor-batch.
     default: csci-lab-head.cs.wwu.edu:922

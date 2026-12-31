@@ -28,7 +28,7 @@ def build(env: dict[str, str]) -> list[str]:
         fail("check must be one line; condor-batch runs each line in its own shell")
     parallel = whole_number("parallel", env.get("SC_PARALLEL", "4"), "4")
     minutes = whole_number("fragment-minutes", env.get("SC_FRAGMENT_MINUTES", "20"), "20")
-    batch = whole_number("batch-size", env.get("SC_BATCH_SIZE", "1"), "1")
+    batch = whole_number("batch-size", env.get("SC_BATCH_SIZE", "10"), "10")
     documents = env.get("SC_DOCUMENTS", "all").strip()
     if documents == "all":
         renders = ["quarto render", "quarto render --profile solution"]
