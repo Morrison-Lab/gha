@@ -39,6 +39,10 @@ A third measure, off by default, counts what a person reads:
   The count leaves out front matter, code, math, HTML comments, HTML tags,
   attribute blocks, shortcodes, link addresses, and citations.
   Words in headings, tables, and collapsed callouts count.
+  The count is an estimate, within 3% of Pandoc's own reading
+  on the six longest pages that a separate review compared.
+  Rarer forms still count, such as indented code,
+  a math environment without dollar signs, or a tag that spans two lines.
 
 ## Decision record
 
@@ -62,7 +66,7 @@ The word limit is off by default,
 because a check that blocks should not become stricter
 for a caller that did not ask for it.
 For a site that wants one, `max-words: '10000'` is a good start.
-On 2026-12-31, 745 pages of 20 notes and guide sites were counted
+On 2026-12-31, about 745 pages of 20 notes and guide sites were counted
 (acc, cie, csci201, dds, dsc, ifp, itds, lads, lds, mcs,
 mds, pds, pdv, psc, psw, qwt, rme, sds, vcods, and win):
 
