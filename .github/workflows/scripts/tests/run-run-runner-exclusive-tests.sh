@@ -2,7 +2,8 @@
 # Offline tests for scripts/run-runner-exclusive.sh (gha#1370): it starts
 # run.sh when nothing else runs the runner, refuses while another start holds
 # the lock, refuses while a listener started some other way is running from the
-# same directory, ignores a listener from a different directory, passes
+# same directory, ignores a listener from a different directory, sets the
+# runner's missing job hooks before run.sh starts (gha#1205), passes
 # run.sh's exit status through, and forwards SIGTERM to run.sh.
 #
 # Usage: bash .github/workflows/scripts/tests/run-run-runner-exclusive-tests.sh
@@ -125,6 +126,37 @@ echo "$gone" | tee "$work/h/job.log" > "$work/h/_diag/Runner_old.log"
 sleep 0.05
 RUNNER_DIR="$work/h" bash "$script" > /dev/null 2>&1 ||
   fail "an earlier run's error should not stop a runner that is registered again"
+
+# A runner with no job hooks gets both in .env before run.sh starts (gha#1205).
+# run.sh copies .env, since the listener reads the file only when it starts.
+make_runner "$work/i" 'cp .env seen'
+printf 'LANG=C.UTF-8' > "$work/i/.env"
+RUNNER_DIR="$work/i" bash "$script" > /dev/null 2>&1 || fail "a runner with no hooks should start"
+grep -qx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$repo_root/scripts/check-runner-disk.sh" "$work/i/seen" ||
+  fail "the job-started hook should be in .env before run.sh starts"
+grep -qx "ACTIONS_RUNNER_HOOK_JOB_COMPLETED=$repo_root/scripts/prune-runner-workdir.sh" "$work/i/seen" ||
+  fail "the job-completed hook should be in .env before run.sh starts"
+grep -qx 'LANG=C.UTF-8' "$work/i/seen" || fail "what .env held should be kept"
+
+# A second start adds nothing, and a hook set by hand is kept.
+printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/my/hook.sh\n' > "$work/i/.env"
+for _ in 1 2; do RUNNER_DIR="$work/i" bash "$script" > /dev/null 2>&1; done
+[ "$(grep -c '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' "$work/i/seen")" = 1 ] || fail "a hook set by hand should not get a second line"
+grep -qx 'ACTIONS_RUNNER_HOOK_JOB_STARTED=/my/hook.sh' "$work/i/seen" || fail "a hook set by hand should be kept"
+[ "$(grep -c '^ACTIONS_RUNNER_HOOK_JOB_COMPLETED=' "$work/i/seen")" = 1 ] || fail "a second start should not add the hook again"
+
+# A relative RUNNER_DIR and script path still name this runner's .env and this checkout's hooks.
+make_runner "$work/j" 'cp .env seen'
+(cd "$repo_root" && RUNNER_DIR=$(realpath --relative-to=. "$work/j") bash scripts/run-runner-exclusive.sh) > /dev/null 2>&1 || fail "a relative RUNNER_DIR should start"
+grep -qx "ACTIONS_RUNNER_HOOK_JOB_STARTED=$repo_root/scripts/check-runner-disk.sh" "$work/j/seen" ||
+  fail "a relative RUNNER_DIR should get the hook in its own .env"
+
+# When .env cannot be written, the runner still starts, with a warning.
+make_runner "$work/k" 'echo started > ran'
+mkdir "$work/k/.env"
+out=$(RUNNER_DIR="$work/k" bash "$script" 2>&1) || fail "a failed hook setup should not stop the start"
+[ -f "$work/k/ran" ] || fail "a failed hook setup should not stop run.sh"
+case "$out" in *"job hooks were not set in $(cd "$work/k" && pwd -P)/.env"*) ;; *) fail "a failed hook setup should warn: $out" ;; esac
 
 # The unit passes the instance and keeps exit 78 from restarting.
 unit="$repo_root/scripts/gha-runner@.service"
