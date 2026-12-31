@@ -212,6 +212,22 @@ def source_lines(path):
     return lines
 
 
+def next_fence(line, fence):
+    """The fence of the code block still open after `line`, or "" outside a block.
+
+    `fence` is the run of backticks or tildes that opened the block before `line`, or "".
+    Only a bare run of the same character, at least as long, closes a block.
+    """
+    mark = FENCE.match(line)
+    if not mark:
+        return fence
+    run, rest = mark.groups()
+    if fence:
+        return "" if run.startswith(fence) and not rest.strip() else fence
+    # A backtick later on the line makes it inline code, not a fence.
+    return "" if run[0] == "`" and "`" in rest else run
+
+
 def expand_traced(path, seen=(), via=()):
     """Like `expand_numbered`, with a fourth item: the include lines the line came through.
 
@@ -220,13 +236,9 @@ def expand_traced(path, seen=(), via=()):
     adds or moves an include line can be traced to every line it brings in.
     """
     seen = seen or (path,)
-    fence = ""  # the run of backticks or tildes that opened the current code block
+    fence = ""
     for number, line in enumerate(source_lines(path), start=1):
-        mark = FENCE.match(line)
-        if mark and not fence and not (mark[1][0] == "`" and "`" in mark[2]):
-            fence = mark[1]
-        elif mark and fence and mark[1].startswith(fence) and not mark[2].strip():
-            fence = ""
+        fence = next_fence(line, fence)
         m = None if fence else INCLUDE.search(line)
         if m and not line.lstrip().startswith("<!--"):
             # Quarto resolves a leading `/` against the project root, and a
@@ -251,11 +263,10 @@ def parse_page(qmd, site):
     page = qmd.stem
     divs, stack, cur = [], [], None
     closed = None  # (stack index, div record) of a definition div that just closed, for its proof
-    in_code = False
+    code = ""  # the fence of the code block the line is in
     for line, src in expand(qmd, (qmd.resolve(),)):
-        if line.lstrip().startswith("```"):
-            in_code = not in_code
-        if in_code:  # example syntax in a code block is not a reference
+        code = next_fence(line, code)
+        if code:  # example syntax in a code block is not a reference
             continue
         m = DIV_OPEN.match(line)
         if m:

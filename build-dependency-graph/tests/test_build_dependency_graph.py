@@ -37,6 +37,25 @@ See @exm-skipped.
 Example syntax: @def-late and {{< include _subfiles/a/_missing.qmd >}}
 ```
 
+~~~markdown
+A tilde block: @def-late and {{< include _subfiles/a/_missing.qmd >}}
+~~~
+
+````markdown
+```r
+# A block shown inside a longer fence: @def-late
+```
+Still in the outer block: @def-late
+````
+
+~~~~ {.markdown}
+~~~
+A shorter run does not close the block, and backticks do not either: @def-late
+```
+~~~~
+
+```inline code``` that starts a line opens no block, so this counts: @def-early.
+
 ::: {.callout-note}
 A nested non-definition div.
 :::
@@ -268,7 +287,8 @@ def main() -> int:
           not any(a == "t/c#thm-f" for a, _ in edge_set))
     check("a brace-form .proof div is a proof", ("t/c#thm-g", "t/a#def-one") in edge_set)
     check("example reference adds no edge", not any("exm" in b for _, b in edge_set))
-    check("syntax shown in a code block is not a reference", ("t/a#def-two", "t/a#def-late") not in edge_set)
+    check("syntax shown in a code block of any fence is not a reference", ("t/a#def-two", "t/a#def-late") not in edge_set)
+    check("inline code that starts a line opens no code block", ("t/a#def-two", "t/a#def-early") in edge_set)
     check("forward reference", ("t/a#def-early", "t/a#def-late") in forward)
     check("cycle", cycles == [["t/a#def-early", "t/a#def-late"]])
     check("pages at the root with --pages .", set(root_nodes) == set(nodes))
