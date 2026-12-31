@@ -174,7 +174,7 @@ on:
           job. List html first: its job also renders docx, and runs the
           banner, highlight and tracked-changes steps. Labels and `skip-docx`
           choose formats as they do in one job. Cannot be combined with
-          `incremental`.
+          `incremental`, `skip-formats`, or `post-render-command`.
         type: boolean
         default: false
       per-file-sample-pages:

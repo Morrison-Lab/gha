@@ -272,6 +272,10 @@ def test_the_post_render_command_edits_what_the_upload_holds(steps):
     """After the pruning, which would take a banner on every page for a change (gha#1030)."""
     order = [index_of(steps, name) for name in (STAGE_STEP, PRUNE_STEP, POST_RENDER_STEP, UPLOAD_STEP)]
     assert order == sorted(order)
+    # A command that renders writes `_freeze` and `.quarto` in the project too.
+    saves = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("actions/cache/save@")]
+    assert len(saves) == 2
+    assert max(saves) < index_of(steps, POST_RENDER_STEP)
     assert step_named(steps, UPLOAD_STEP)["with"]["path"] == "_preview_upload/"
 
 

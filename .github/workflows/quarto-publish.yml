@@ -132,7 +132,8 @@ on:
           must come first (the plan job refuses otherwise). With
           `freeze-cache`, every job restores the cache and the merge job saves
           the union of their `_freeze` directories, so a failed job means no
-          save. Cannot be combined with `incremental-cache`.
+          save. Cannot be combined with `incremental`, `incremental-cache`, or
+          `post-render-command`.
         type: boolean
         default: false
       per-file-shards:
