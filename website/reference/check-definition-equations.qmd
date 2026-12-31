@@ -182,7 +182,7 @@ A fraction, a power, or a number is an expression, so it passes.
 So does a symbol that the definition itself introduces:
 one that is on the left side too,
 or that another formula in the div relates to something,
-as in "the integer $r \in \{0, 1\}$".
+as `$r \in \set{0, 1}$` does for `r`.
 
 The check misses a renamed function, such as `f(x) \eqdef g(x)`,
 because it cannot tell one from an operation, such as `\Var{X}`.
