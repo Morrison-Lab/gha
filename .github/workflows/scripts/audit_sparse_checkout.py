@@ -3,12 +3,13 @@
 
 Some reusable workflows check out a few folders of this repository and run an
 action from there, as in ``uses: ./_gha/check-slide-overflow``.  The action can
-read a sibling folder through ``$GITHUB_ACTION_PATH/../<folder>``.  When the
+read a sibling folder: ``$GITHUB_ACTION_PATH/../<folder>`` in ``action.yml``,
+``../<folder>/`` in an import, ``os.pardir, "<folder>"`` in Python.  When the
 ``sparse-checkout`` list lacks that folder, the action stops in every caller,
 while this repository's selftests pass, because they run from a full checkout.
 
-Reads each ``action.yml`` that such a workflow runs.  It does not read the
-scripts that the action calls, so check by hand which folders they load.
+Reads the ``action.yml``, ``.mjs``, and ``.py`` files at the top of the action's
+folder.  Check a path spelled in another way by hand.
 
 Usage::
 
@@ -34,10 +35,14 @@ from workflow_discovery import (  # noqa: E402
 )
 
 LABEL = "audit-sparse-checkout"
-SIBLING = re.compile(
-    r"(?:\$\{?GITHUB_ACTION_PATH\}?|\$\{\{\s*github\.action_path\s*\}\})"
-    r"/\.\./([\w.-]+)"
-)
+SIBLING = {
+    ".yml": re.compile(
+        r"(?:\$\{?GITHUB_ACTION_PATH\}?|\$\{\{\s*github\.action_path\s*\}\})"
+        r"/\.\./([\w.-]+)"
+    ),
+    ".mjs": re.compile(r"""\b(?:from|import)\s*\(?\s*["']\.\./([\w.-]+)/"""),
+    ".py": re.compile(r"""\bpardir,\s*["']([\w.-]+)["']"""),
+}
 
 
 def sparse_folders(step) -> tuple[str, set[str]] | None:
@@ -48,14 +53,22 @@ def sparse_folders(step) -> tuple[str, set[str]] | None:
     if not (inputs.get("sparse-checkout") and inputs.get("path")):
         return None
     folders = str(inputs["sparse-checkout"]).split()
-    return str(inputs["path"]).strip("/"), {f.strip("/") for f in folders}
+    path = pathlib.PurePosixPath(inputs["path"]).as_posix()
+    return path, {f.strip("/") for f in folders}
 
 
-def sibling_folders(action_file: pathlib.Path) -> set[str]:
-    """Return the folders beside the action that its ``action.yml`` reads."""
-    lines = action_file.read_text(encoding="utf-8").splitlines()
-    code = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
-    return set(SIBLING.findall(code))
+def sibling_folders(action_dir: pathlib.Path) -> set[str]:
+    """Return the folders beside the action that its files read."""
+    found = set()
+    for path in sorted(action_dir.iterdir()):
+        if path.suffix not in SIBLING:
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        code = "\n".join(
+            line for line in lines if not line.lstrip().startswith(("#", "//"))
+        )
+        found.update(SIBLING[path.suffix].findall(code))
+    return found
 
 
 def local_actions(path: pathlib.Path, doc):
@@ -80,11 +93,10 @@ def workflow_problems(path: pathlib.Path, doc, root: pathlib.Path) -> tuple[list
     examined = 0
     for job_id, action, folders in local_actions(path, doc):
         examined += 1
-        action_file = root / action / "action.yml"
-        if not action_file.is_file():
+        if not (root / action / "action.yml").is_file():
             found.append(f"{path}: job '{job_id}' runs {action}, which has no action.yml")
             continue
-        needed = sibling_folders(action_file) | {action}
+        needed = sibling_folders(root / action) | {action}
         found.extend(
             f"{path}: job '{job_id}' runs {action}, "
             f"but its sparse-checkout lacks {folder}"
@@ -109,6 +121,8 @@ def main(argv: list[str] | None = None) -> int:
             problems, count = workflow_problems(path, load_workflow(path), args.root)
             found.extend(problems)
             examined += count
+        if not examined:
+            raise Discovery("no workflow runs an action from a partial checkout")
     except (Discovery, Unparsable) as exc:
         print(f"::error::{LABEL}: {exc}", file=sys.stderr)
         return 2

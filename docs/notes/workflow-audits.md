@@ -50,10 +50,11 @@ It installs R through the `setup-r` action, which also runs the mirror check.
 Reviewers: the audit does not compare the two steps' `if:` conditions, so check that the mirror check runs whenever the install does.
 
 `audit_sparse_checkout.py` (gha#3332) runs in the same job.
-Three workflows check out a few folders of this repository into `_gha` and run a check from there.
-The audit fails when the `sparse-checkout` list lacks a folder that the check's `action.yml` reads through `$GITHUB_ACTION_PATH/../`.
+Some workflows check out a few folders of this repository into `_gha` and run a check from there.
+The audit fails when the `sparse-checkout` list lacks the check's own folder,
+or a sibling folder that the check's `action.yml`, `.mjs`, or `.py` files read.
 The selftests cannot show that, because they run each check from a full checkout.
-Reviewers: the audit does not read the scripts that an action calls, so check by hand which folders they load.
+Reviewers: the audit knows one spelling of the path for each file type, which its header lists, so check any other spelling by hand.
 
 **Parsing replaced grepping because a line anchor cannot see either thing that
 matters here.**
