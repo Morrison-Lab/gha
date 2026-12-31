@@ -59,7 +59,7 @@ FRONT_MATTER = re.compile(r"---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", re.S)
 
 def page_title(qmd):
     """The page's front-matter title, without its quotes, or its file stem."""
-    front = FRONT_MATTER.match(qmd.read_text(encoding="utf-8"))
+    front = FRONT_MATTER.match(qmd.read_text(encoding="utf-8", errors="replace"))
     m = TITLE.search(front.group(1)) if front else None
     return m.group(1).strip("\"'") if m else qmd.stem
 
@@ -124,7 +124,7 @@ def read_config(config, loses):
 
     Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
     try:
-        config_data = yaml.load(config.read_text(encoding="utf-8"), Loader=Loader) or {}
+        config_data = yaml.load(config.read_text(encoding="utf-8", errors="replace"), Loader=Loader) or {}
     except yaml.YAMLError as e:
         print(f"warning: cannot parse {config}, so {loses}: {e}", file=sys.stderr)
         return {}

@@ -202,6 +202,8 @@ def main() -> int:
         mods = bdg.modules(root, "chapters")
         (root / "chapters" / "ruled.qmd").write_text("Text.\n\n---\n\ntitle: Not a title\n\n---\n")
         ruled_title = bdg.page_title(root / "chapters" / "ruled.qmd")
+        (root / "chapters" / "ruled.qmd").write_bytes(b"---\ntitle: Page \xe9\n---\n")
+        bad_byte_title = bdg.page_title(root / "chapters" / "ruled.qmd")
         (root / "chapters" / "ruled.qmd").unlink()
         tagged = SIDEBAR.replace("website:", "execute:\n  freeze: !expr 'auto'\nwebsite:", 1)
         (root / "_quarto-website.yml").write_text(tagged)
@@ -210,6 +212,8 @@ def main() -> int:
         bad_mods = bdg.modules(root, "chapters")
         (root / "_quarto-website.yml").write_text(SOLO_SIDEBAR)
         solo_mods = bdg.modules(root, "chapters")
+        (root / "_quarto-website.yml").write_bytes(SOLO_SIDEBAR.encode() + b"# \xe9\n")
+        bad_byte_mods = bdg.modules(root, "chapters")
         (root / "_quarto-website.yml").write_text(OWN_PAGE_SIDEBAR)
         own_mods = bdg.modules(root, "chapters")
         (root / "_quarto-website.yml").write_text(OWN_PAGE_NESTED_SIDEBAR)
@@ -264,6 +268,8 @@ def main() -> int:
           own_nested_mods == [{"title": "Part", "pages": [{"page": "a", "title": "A"}]},
                               {"title": "M1", "pages": [{"page": "b", "title": "b"}, {"page": "c", "title": "c"}]}])
     check("a horizontal rule is not front matter", ruled_title == "ruled")
+    check("a byte that is not UTF-8 stops neither a page title nor the modules",
+          bad_byte_title == "Page \ufffd" and bad_byte_mods == solo_mods)
     check("a comment that starts on the heading line and ends later is not in the title",
           nodes["t/a#def-early"]["title"] == "Early")
     check("subfile div found with its title, without the comment on its heading line", nodes["t/a#def-one"]["title"] == "One")
