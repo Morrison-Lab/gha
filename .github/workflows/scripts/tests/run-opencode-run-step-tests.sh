@@ -58,6 +58,14 @@ if [[ "$(jq -r '.permission.doom_loop' <<< "$config")" != allow ]]; then
   echo "FAIL [permissions]: doom_loop is not allowed in OPENCODE_CONFIG_CONTENT: '$config'" >&2
   exit 1
 fi
+# gha#3318: without this, each start installs the CLI's plugin package in the
+# CLI's own process, which doubled its memory in a local test. The setting
+# must be in the `env:` of the step that runs the CLI.
+run_env=$(sed -n '/^      - name: Run OpenCode review$/,/^        run: |$/p' "$workflow")
+if ! grep -qx "          npm_config_offline: 'true'" <<< "$run_env"; then
+  echo "FAIL [npm]: npm_config_offline is not 'true' in the review step's env" >&2
+  exit 1
+fi
 # gha#2836: with the catalog's `reasoning_details`, the free model's provider
 # rejects every request after the first tool call.
 if [[ "$(jq -r '.provider["opencode-go"].models["iceman-contributor-free"].interleaved' <<< "$config")" \
