@@ -17,6 +17,7 @@ on:
       - check-common/*.mjs
       - check-common/anchor_index.py
       - check-common/mdmask.py
+      - scripts/pick-apt-mirror.sh
       - .github/workflows/_selftest-page-checks.yml
   workflow_dispatch:
 

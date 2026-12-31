@@ -291,20 +291,26 @@ def check_workflow(path: pathlib.Path) -> list[str]:
                     f"inputs.setup-julia and inputs.julia-project (got {inst_if!r})"
                 )
 
-        apt_step = find_run_step(job, "apt-get install")
+        apt_step = find_step(job, "/actions/install-packages@")
         if apt_step is None:
-            errors.append(f"{path}: {job_name} has no apt-get install step")
+            errors.append(f"{path}: {job_name} has no install-packages step")
         else:
+            apt_packages = (apt_step.get("with") or {}).get("apt-packages")
+            if apt_packages != "${{ inputs.apt-packages }}":
+                errors.append(
+                    f"{path}: {job_name} install-packages step must pass "
+                    f"inputs.apt-packages (got {apt_packages!r})"
+                )
             apt_if = str(apt_step.get("if") or "")
             if "inputs.apt-packages" not in apt_if:
                 errors.append(
-                    f"{path}: {job_name} apt-get install step must check "
+                    f"{path}: {job_name} install-packages step must check "
                     f"inputs.apt-packages (got {apt_if!r})"
                 )
             if job_name == "R-CMD-check":
                 if "runner.os == 'Linux'" not in apt_if or "inputs.linux-container == ''" not in apt_if:
                     errors.append(
-                        f"{path}: {job_name} apt-get install step must check "
+                        f"{path}: {job_name} install-packages step must check "
                         f"runner.os == 'Linux' and inputs.linux-container == '' (got {apt_if!r})"
                     )
 
@@ -887,7 +893,7 @@ def run_self_test(workflow: pathlib.Path, example: pathlib.Path) -> int:
         )
         wf.write_text(mutated)
 
-        # 14. Dropping apt-get install step must fail.
+        # 14. Dropping the install-packages step must fail.
         apt_marker = "      - name: Install apt packages\n"
         if apt_marker not in mutated:
             print(
@@ -896,17 +902,17 @@ def run_self_test(workflow: pathlib.Path, example: pathlib.Path) -> int:
                 file=sys.stderr,
             )
             return 1
-        apt_step_end = "sudo apt-get install -y $APT_PACKAGES\n"
+        apt_step_end = "apt-packages: ${{ inputs.apt-packages }}\n"
         idx_start = mutated.find(apt_marker)
         idx_end = mutated.find(apt_step_end, idx_start) + len(apt_step_end)
         wf.write_text(mutated[:idx_start] + mutated[idx_end:])
         errors = check_workflow(wf)
         failures += expect(
-            "job without apt-get install fails",
+            "job without install-packages fails",
             1 if errors else 0,
             False,
             "\n".join(errors),
-            "apt-get install step",
+            "install-packages step",
         )
         wf.write_text(mutated)
 

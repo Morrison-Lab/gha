@@ -68,6 +68,7 @@ runs:
         # only where it can work; the runner must then carry the libraries.
         deps=()
         if [ "$(id -u)" -eq 0 ] || sudo -n true 2>/dev/null; then
+          bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
           deps=(--with-deps)
         else
           echo "No root or passwordless sudo: installing Chromium without system dependencies."

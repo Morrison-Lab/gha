@@ -41,6 +41,14 @@ So a job that uses one of those actions sets an empty `credential.helper` throug
 and a git command that takes a token in a URL is written `git -c credential.helper= push ...`.
 Reviewers: the audit does not read `.sh` files, so check a script that builds such a URL by hand.
 
+`audit_apt_mirror.py` (gha#3322) runs in the same job, over the workflows and every `action.yml`.
+apt leaves a mirror only when it fails, not when it is slow,
+so `scripts/pick-apt-mirror.sh` runs before `apt-get install`, `playwright install --with-deps`, and `r-lib/actions/setup-r`,
+in the same script or an earlier step.
+A reusable workflow has no copy of the script, so it calls the `install-packages` action for a caller's `apt-packages`, or a composite action that runs the mirror check first.
+It installs R through the `setup-r` action, which also runs the mirror check.
+Reviewers: the audit does not compare the two steps' `if:` conditions, so check that the mirror check runs whenever the install does.
+
 **Parsing replaced grepping because a line anchor cannot see either thing that
 matters here.**
 `^\s*uses:` matches the continuation form and not `- uses: ...`, and this repo
