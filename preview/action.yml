@@ -666,7 +666,7 @@ runs:
         R_PACKAGES: ${{ steps.r-packages.outputs.packages }}
       run: |
         set -euo pipefail
-        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript -e 'pkgs <- Sys.getenv("R_PACKAGES"); pkgs <- trimws(strsplit(pkgs, "[[:space:],]+")[[1]]); pkgs <- pkgs[nzchar(pkgs)]; pak::pkg_install(pkgs)'
+        bash "$GITHUB_ACTION_PATH/../scripts/with-r-install-lock.sh" Rscript "$GITHUB_ACTION_PATH/../scripts/install-with-pak.R"
 
     # knitr 1.53 stops the render on a Python chunk that shows nothing
     # (gha#2733). This tries such a chunk, and installs knitr 1.52 only when it
