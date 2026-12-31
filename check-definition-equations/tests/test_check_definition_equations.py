@@ -410,7 +410,7 @@ def test_the_category_rule_reads_only_the_defining_sentence():
 
 
 def test_category_levels(repo, monkeypatch, capsys):
-    (repo / "b.qmd").write_text(div("A **table** has rows:\n\n$$\nT \\eqdef r\n$$"))
+    (repo / "b.qmd").write_text(div("A **table** has rows:\n\n$$\nT \\eqdef r + 1\n$$"))
     git(repo, "add", ".")
     for env, code, level in [({}, 0, "warning"), ({"DE_CATEGORY": "fail"}, 1, "error"),
                              ({"DE_CATEGORY": "fail", "DE_FAIL": "false"}, 0, "warning")]:
@@ -429,6 +429,106 @@ def test_category_default_agrees_in_script_action_and_workflow():
                  ".github/workflows/check-definition-equations.yml"):
         block = (root / path).read_text().split("  category:")[1]
         assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_CATEGORY}'"), path
+
+
+# -- the second-name rule (gha#3348) -------------------------------------------
+
+def second(math: str, extra: str = ""):
+    """The symbol that the second-name rule reports for this display, or None."""
+    text = div(f"The **term** is\n\n$$\n{math}\n$$\n{extra}")
+    found = de.check_second_name("p.qmd", text.split("\n"), None)
+    return found[0].message.split("$")[1] if found else None
+
+
+# The first is from lds#4431; the next four stood on lds or sds on 2026-12-31.
+@pytest.mark.parametrize("math, symbol", [
+    (r"\Est{\balacc} \eqdef \Est{\TPR}_{\mathrm{macro}}.", r"\Est{\TPR}_{\mathrm{macro}}"),
+    (r"\predvalf{\predvar} \eqdef \emuf{\predvar}.", r"\emuf{\predvar}"),
+    (r"\ePr{\rvset} \eqdef \relfreq{\rvset}.", r"\relfreq{\rvset}"),
+    (r"\est{\truemean}(x_0) \eqdef \est{a},", r"\est{a}"),
+    (r"\condE{Y}{x_k} \eqdef \mean_k", r"\mean_k"),
+    (r"\E{X} \eqdef m(X)", "m(X)"),
+    (r"a \eqdef b", "b"),
+    (r"a := {b}'_{ij}", "{b}'_{ij}"),
+    (r"a \eqdef \hat b^{*}", r"\hat b^{*}"),
+    (r"a \eqdef \param^{\text{adj}}", r"\param^{\text{adj}}"),
+    (r"a \eqdef \param^{(j)}", r"\param^{(j)}"),
+    (r"\text{FDR} \eqdef \text{FDP}", r"\text{FDP}"),
+    (r"f\paren{x} \eqdef \, g\left(x\right)", "g(x)"),
+    (r"f(x) \eqdef g\paren{x}", r"g\paren{x}"),
+    (r"\ba a &\eqdef b \tag{1} \ea", "b"),
+    (r"a \eqdef b, \qquad c \eqdef \frac{1}{2}", "b"),
+])
+def test_a_right_side_that_is_one_symbol_is_flagged(math, symbol):
+    assert second(math) == symbol
+
+
+@pytest.mark.parametrize("math", [
+    r"\fitted_i \eqdef \predvalf{x_i}",          # says where to evaluate a function
+    r"\hat{Y} \eqdef g(X)",
+    r"\bar{x} \eqdef m(x)",
+    r"q(x) \eqdef c_{\clusterassignf{x}}",       # picks a value by a function
+    r"P\paren{u + v} \eqdef u",                 # a value, already on the left
+    r"\remf{\matr{A}}{\vx} \eqdef \vx",
+    r"\SE{\hparam} \eqdef \SD{\hparam}",       # an operator at the same argument
+    r"f(x) \eqdef \Varf{x}",
+    r"\bformf{A}{x} \eqdef \bform{A}{x}",
+    r"a \eqdef \frac{b}{c}",
+    r"a \eqdef \sqrt{b}",
+    r"a \eqdef \sumin b_i",
+    r"a \eqdef b + c",
+    r"a \eqdef -b",
+    r"a \eqdef {b + c}",
+    r"a \eqdef \begin{cases} b, \quad & x \\ c, \quad & y \end{cases}",
+    r"a \eqdef b^2",
+    r"a \eqdef \matr{A}^\top",
+    r"a \eqdef \overline{b}",
+    r"a \eqdef 0",
+    r"a \eqdef \vec{0}",
+    r"a \eqdef \emptyset",
+    r"a \eqdef \text{the larger of } b \text{ and } c",
+    r"a \eqdef \text{the first one}",
+    r"a \eqdef \begin{cases} b & x \\ c & y \end{cases}",
+    r"a = b",                                    # does not say which side is defined
+    r"a \eqdef g(",
+    r"a \eqdef \hat",
+    r"a \eqdef",
+])
+def test_a_right_side_that_is_an_expression_passes(math):
+    assert second(math) is None
+
+
+def test_the_second_name_exemption_needs_a_reason():
+    assert second(r"a \eqdef b", "<!-- def-second-name-ok: shorthand -->") is None
+    assert second(r"a \eqdef b", "<!-- def-second-name-ok: -->") == "b"
+
+
+def test_the_second_name_rule_reads_only_touched_definitions():
+    lines = div("A\n\n$$\na \\eqdef b\n$$").split("\n")
+    assert de.check_second_name("p.qmd", lines, set()) == []
+    assert [f.line for f in de.check_second_name("p.qmd", lines, {5})] == [1]
+
+
+def test_second_name_levels(repo, monkeypatch, capsys):
+    (repo / "b.qmd").write_text(div("A **count** is a number:\n\n$$\nT \\eqdef r\n$$"))
+    git(repo, "add", ".")
+    for env, code, level in [({}, 0, "warning"), ({"DE_SECOND_NAME": "fail"}, 1, "error"),
+                             ({"DE_SECOND_NAME": "fail", "DE_FAIL": "false"}, 0, "warning")]:
+        got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", **env)
+        assert got == code and f"::{level} file=b.qmd,line=1::" in out, env
+        assert "1 defining equation(s) with only another symbol on the right." in out
+        assert "more than the defining" not in out
+    got, out = run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_SECOND_NAME="off")
+    assert got == 0 and "::" not in out
+    assert run_main(monkeypatch, capsys, repo, DE_BASE_REF="HEAD", DE_SECOND_NAME="yes")[0] == 2
+
+
+def test_second_name_default_agrees_in_script_action_and_workflow():
+    root = Path(__file__).resolve().parents[2]
+    for path in ("check-definition-equations/action.yml",
+                 ".github/workflows/check-definition-equations.yml"):
+        block = (root / path).read_text().split("  second-name:")[1]
+        assert block.split("default: ")[1].startswith(f"'{de._DEFAULT_SECOND_NAME}'"), path
 
 
 def test_def_id_in_a_quoted_attribute_is_not_a_definition():

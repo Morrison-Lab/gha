@@ -53,6 +53,13 @@ whether the category is the right one, so a reviewer still reads it. This is a w
 by default; ``<!-- def-category-ok: reason -->`` in the div exempts it, and needs the
 reason.
 
+It also points out a definition whose right side is only another symbol, as in
+``\Est{\balacc} \eqdef \Est{\TPR}_{\mathrm{macro}}`` (gha#3348). That makes the term a
+second name for the other quantity: two synonyms belong in one definition, and any
+other equality is a result. ``second_name.py`` says what counts as one symbol. This is
+a warning by default; ``<!-- def-second-name-ok: reason -->`` in the div exempts it,
+and needs the reason, such as shorthand notation.
+
 A ``def-lhs-ok`` comment shows only in the source, so one that the pull request adds
 must be named in the pull request's description, where its requester reads it
 (gha#3252). The rule looks for the word ``def-lhs-ok`` there; whether the reason is
@@ -85,6 +92,8 @@ Configuration (environment variables, set by the composite action):
                    "off" skips the rule.
   DE_CATEGORY      The same choices for a definition that says what its term does
                    and never names its category.
+  DE_SECOND_NAME   The same choices for a definition whose right side is only
+                   another symbol.
   DE_PR_BODY       The pull request body from the event, searched for
                    ``def-lhs-ok``. With PR_BODY_TOKEN set, the current body is
                    read instead.
@@ -104,6 +113,10 @@ import diffscope  # noqa: E402
 import mdmask  # noqa: E402
 import prbody  # noqa: E402
 
+# Other checks load this script by its path, which does not put its directory here.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import second_name  # noqa: E402
+
 _ENGINE_PATH = Path(__file__).resolve().parent.parent / "check-write-idiom" / "check-write-idiom.py"
 _spec = importlib.util.spec_from_file_location("check_write_idiom_engine", _ENGINE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -121,6 +134,7 @@ DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
 _DEFAULT_PROSE_ONLY = "warn"
 _DEFAULT_CATEGORY = "warn"
+_DEFAULT_SECOND_NAME = "warn"
 _LEVELS = ("off", "warn", "fail")
 
 ADVICE = (
@@ -225,6 +239,10 @@ HEADING_RE = re.compile(r"^\s*#.*$", re.MULTILINE)
 NOT_PROSE_RE = re.compile(r"\]\([^)]*\)|\[[^\]]*@[^\]]*\]|(?<!\w)@[\w:.-]+|\{[#.][^}]*\}")
 
 
+SECOND_NAME_ALLOW_RE = re.compile(
+    r"<!--\s*def-second-name-ok:\s*(?!-->)\S", re.IGNORECASE)
+
+
 class Div(NamedTuple):
     ident: str
     start: int  # index into the file's lines
@@ -236,7 +254,7 @@ class Finding(NamedTuple):
     path: str
     line: int
     message: str
-    rule: str = ""  # "prose-only" or "category" for the rules with a level of their own
+    rule: str = ""  # "prose-only", "category" or "second-name", for the rules with a level of their own
 
 
 def next_fence(fence: Optional[Tuple[str, int]],
@@ -608,6 +626,37 @@ def check_category(path: str, lines: List[str],
     return findings
 
 
+def second_names(div: Div) -> List[str]:
+    """The right side of each defining equation that is only another symbol."""
+    if any(SECOND_NAME_ALLOW_RE.search(line) for line in div.body):
+        return []
+    equations = [part for math in displays(strip_fences(div.body))
+                 if not CASES_RE.search(math) for part in QQUAD_RE.split(math)]
+    found: List[str] = []
+    for equation in equations:
+        definer = DEFINER_RE.search(equation)
+        if definer and second_name.renames(equation[:definer.start()],
+                                           equation[definer.end():]):
+            found.append(second_name.compact(equation[definer.end():]))
+    return found
+
+
+def check_second_name(path: str, lines: List[str],
+                      touched: Optional[Set[int]]) -> List[Finding]:
+    """Definitions, among those with a touched line, that only rename a quantity."""
+    return [Finding(
+        path, d.start + 1,
+        f"#{d.ident}: the right side is only another symbol, ${symbol}$, so the term is "
+        f"a second name for it (heuristic). Write out the quantity's own expression, "
+        f"and state that it equals ${symbol}$ as a #thm-, #lem-, #cor- or #prp- div "
+        f"after the definition. If the two are synonyms, give both names in one "
+        f"definition. For shorthand notation, add "
+        f"<!-- def-second-name-ok: reason --> to the definition.", "second-name")
+        for d in find_divs(lines)
+        if touched is None or not touched.isdisjoint(range(d.start + 1, d.end + 2))
+        for symbol in second_names(d)]
+
+
 def lhs_comments(text: str) -> List[str]:
     """The ``def-lhs-ok`` comments that open on a line, each with its reason there."""
     return [found.strip() for found in LHS_COMMENT_RE.findall(text)]
@@ -703,7 +752,8 @@ class Report(NamedTuple):
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               whole_tree: bool, prose_only: str = "off",
-              category: str = "off", pr_body: str = "") -> Report:
+              category: str = "off", pr_body: str = "",
+              second_name_level: str = "off") -> Report:
     paths = diffscope.git_paths(["ls-files", "--", *globs])
     if paths is None:
         return Report([], True)
@@ -740,6 +790,9 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if category != "off":
             findings.extend(check_category(
                 rel, content, None if touched is None else reworded[rel]))
+        if second_name_level != "off":
+            findings.extend(check_second_name(
+                rel, content, None if touched is None else reworded[rel]))
         if touched is not None:
             findings.extend(check_unreported(rel, content, touched[rel], pr_body, removed))
     return Report(sorted(findings), False)
@@ -754,6 +807,8 @@ def main() -> int:
     levels = {
         "prose-only": os.environ.get("DE_PROSE_ONLY", "").strip().lower() or _DEFAULT_PROSE_ONLY,
         "category": os.environ.get("DE_CATEGORY", "").strip().lower() or _DEFAULT_CATEGORY,
+        "second-name": (os.environ.get("DE_SECOND_NAME", "").strip().lower()
+                        or _DEFAULT_SECOND_NAME),
     }
     for name, level in levels.items():
         if level not in _LEVELS:
@@ -761,7 +816,8 @@ def main() -> int:
             return 2
     report = run_check(base_ref, globs, ignores, whole_tree,
                        levels["prose-only"], levels["category"],
-                       prbody.current_body(os.environ.get("DE_PR_BODY", "")))
+                       prbody.current_body(os.environ.get("DE_PR_BODY", "")),
+                       levels["second-name"])
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
         print(f"{'::warning::' if base_ref else ''}Skipping the definition-equations "
@@ -774,11 +830,13 @@ def main() -> int:
         print(f"::{'error' if blocks else 'warning'} file={diffscope.escape_property(f.path)},line={f.line}::{f.message}")
     if not report.findings:
         print("Every touched definition holds only its defining equation, "
-              "with its symbol on the left, and names its term's category.")
+              "with its symbol on the left and an expression on the right, and names "
+              "its term's category.")
         return 0
     bare = sum(f.rule == "prose-only" for f in report.findings)
     doing = sum(f.rule == "category" for f in report.findings)
-    more = len(report.findings) - bare - doing
+    renamed = sum(f.rule == "second-name" for f in report.findings)
+    more = len(report.findings) - bare - doing - renamed
     if more:
         print(f"\n{more} definition(s) with more than the defining equation, with no "
               "left-hand side, or with an exemption that the description does not name.")
@@ -786,6 +844,8 @@ def main() -> int:
         print(f"\n{bare} definition(s) with no display equation.")
     if doing:
         print(f"\n{doing} definition(s) with no category for the term.")
+    if renamed:
+        print(f"\n{renamed} defining equation(s) with only another symbol on the right.")
     return 1 if blocking else 0
 
 

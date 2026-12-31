@@ -7,6 +7,8 @@
 # <!-- def-prose-ok: reason --> exempts a term with no mathematical form.
 # It warns too about a definition that says what its term does and never
 # names the category of the term; <!-- def-category-ok: reason --> exempts one.
+# It warns as well about a definition whose right side is only another symbol;
+# <!-- def-second-name-ok: reason --> exempts one, such as shorthand notation.
 # It needs only contents: read, granted on the job.
 name: Check definition equations
 
@@ -29,3 +31,4 @@ jobs:
       # fail: false                            # warn instead of block (defaults to true)
       # prose-only: fail                       # block a definition with no display equation, or off
       # category: fail                         # block a definition that names no category, or off
+      # second-name: fail                      # block a definition that only renames a quantity, or off
