@@ -262,6 +262,16 @@ inputs:
       stays. List a page whose HTML stays the same while a data file it
       fetches changes, such as `chapters/dependency-tree.html` (gha#2475).
     default: ''
+  post-render-command:
+    description: >-
+      Shell command that edits the rendered site before it is uploaded
+      (gha#1030), run on the runner with the working directory set to `path`.
+      It may change, add or remove files under the absolute path in
+      `$SITE_DIR`, the copy of the site that is uploaded, so nothing it writes
+      reaches the render caches. `$CHANGED_CHAPTERS` and `$DETECTION_STATUS`
+      hold the `changed-chapters` and `detection-status` outputs. A failing
+      command fails the build. Empty runs nothing.
+    default: ''
   docx-tracked-changes:
     description: >-
       Generate Word DOCX documents with tracked changes against the published
@@ -1219,6 +1229,21 @@ runs:
         KEEP: index.html ${{ inputs.prune-keep-pages }}
         DROPPED_LIST: _preview_upload/meta/dropped-pages.txt
       run: python3 "$GITHUB_ACTION_PATH/prune-unchanged-pages.py"
+
+    # After the pruning, which would otherwise see the command's edits (a banner
+    # on every page) as differences from the published site and drop nothing.
+    - name: Run the post-render command
+      if: github.event.action != 'closed' && inputs.post-render-command != ''
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        POST_RENDER_COMMAND: ${{ inputs.post-render-command }}
+        CHANGED_CHAPTERS: ${{ steps.changed-chapters.outputs.changed-chapters }}
+        DETECTION_STATUS: ${{ steps.changed-chapters.outputs.detection-status }}
+      run: |
+        set -euo pipefail
+        export SITE_DIR="$GITHUB_WORKSPACE/_preview_upload/site"
+        bash -euo pipefail -c "$POST_RENDER_COMMAND"
 
     - name: Upload preview artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

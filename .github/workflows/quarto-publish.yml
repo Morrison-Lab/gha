@@ -132,7 +132,8 @@ on:
           must come first (the plan job refuses otherwise). With
           `freeze-cache`, every job restores the cache and the merge job saves
           the union of their `_freeze` directories, so a failed job means no
-          save. Cannot be combined with `incremental-cache`.
+          save. Cannot be combined with `incremental`, `incremental-cache`, or
+          `post-render-command`.
         type: boolean
         default: false
       per-file-shards:
@@ -201,6 +202,16 @@ on:
         default: ''
       forbid-log-patterns:
         description: Newline-separated fixed string patterns that will fail the build if found in the Quarto render log.
+        type: string
+        default: ''
+      post-render-command:
+        description: >-
+          Shell command that edits the rendered site before it is staged for
+          the deploy (gha#1030), run on the runner with the working directory
+          set to `path`. It may change, add or remove files under the absolute
+          path in `$SITE_DIR`. The render's caches are saved before it runs. A
+          failing command fails the build, so nothing is deployed. Cannot be
+          combined with `parallel-formats`. Empty runs nothing.
         type: string
         default: ''
       timezone:
@@ -319,6 +330,7 @@ jobs:
           PER_FILE_FORMATS: ${{ inputs.per-file-formats }}
           SHARDS: ${{ inputs.per-file-shards }}
           INCREMENTAL: ${{ inputs.incremental-cache || inputs.incremental }}
+          POST_RENDER_COMMAND: ${{ inputs.post-render-command }}
         run: |
           set -euo pipefail
           case "$SHARDS" in
@@ -331,6 +343,11 @@ jobs:
           # parallel publish is one format's part of the site.
           if [ "$INCREMENTAL" = "true" ]; then
             echo "::error::parallel-formats cannot be combined with incremental or incremental-cache."
+            exit 1
+          fi
+          # The command would run once per job, on that job's part of the site.
+          if [ -n "$POST_RENDER_COMMAND" ]; then
+            echo "::error::parallel-formats cannot be combined with post-render-command."
             exit 1
           fi
           per_file=$(tr -s '[:space:]' ' ' <<< "$PER_FILE_FORMATS" | sed 's/^ //; s/ $//')
@@ -472,6 +489,21 @@ jobs:
           cluster-head: ${{ inputs.cluster-head }}
           cluster-image: ${{ inputs.cluster-image || vars.CI_CLUSTER_IMAGE }}
           cluster-image-file: ${{ inputs.cluster-image-file || vars.CI_CLUSTER_IMAGE_FILE }}
+
+      # After the composite has saved its caches, so a later incremental
+      # publish starts from the unedited site and never edits a page twice.
+      - name: Run the post-render command
+        if: inputs.post-render-command != ''
+        shell: bash
+        working-directory: ${{ inputs.path }}
+        env:
+          POST_RENDER_COMMAND: ${{ inputs.post-render-command }}
+          OUTPUT_DIR: ${{ inputs.output-dir }}
+        run: |
+          set -euo pipefail
+          SITE_DIR=$(cd "$OUTPUT_DIR" && pwd)
+          export SITE_DIR
+          bash -euo pipefail -c "$POST_RENDER_COMMAND"
 
       - name: Stage rendered site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

@@ -22,13 +22,14 @@ code never holds write permissions. The deploy stub's
 ## Partial adoption and artifact contract
 
 Repositories with custom build sequences
-(e.g. bespoke multi-stage rendering,
-custom post-render highlighting, or multi-step assets)
+(e.g. bespoke multi-stage rendering or multi-step assets)
 do not need to use `preview.yml` or `preview/action.yml`
 to benefit from the deploy and cleanup machinery.
 They can run a custom build workflow
 that uploads the standard three-file `pr-preview-site` artifact,
 and hand off directly to `preview-deploy.yml` and `cleanup-pr-previews.yml`.
+A site that only edits its rendered pages can keep `preview.yml`
+and use [`post-render-command`](preview.qmd#editing-the-site-before-the-upload).
 
 The artifact named `pr-preview-site` must contain:
 

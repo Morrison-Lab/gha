@@ -63,6 +63,7 @@ EXPECTED_COMPOSITE_INPUTS = (
     "banner-index",
     "prune-unchanged-pages",
     "prune-keep-pages",
+    "post-render-command",
 )
 
 EXPECTED_WORKFLOW_INPUTS = EXPECTED_COMPOSITE_INPUTS + (
@@ -77,6 +78,7 @@ BUILD_ONLY_INPUTS = {
     "changed-chapters-glob", "max-elements-for-pairwise", "banner-index",
     "docx-tracked-changes", "docx-tracked-changes-glob", "skip-formats",
     "incremental", "incremental-xref-index-command", "incremental-xref-index",
+    "post-render-command",
 }
 # The inputs whose value differs between the build job and a part.
 SPLIT_INPUTS = {"tinytex", "formats", "per-file-formats"}
@@ -96,7 +98,7 @@ def run_plan(plan_run: str, formats: str, per_file: str = "", **env: str) -> tup
             **os.environ, "PATH": f"{tmpdir}{os.pathsep}{os.environ['PATH']}",
             "GITHUB_REPOSITORY": "o/r", "PR_NUMBER": "", "FORMATS": formats, "PER_FILE_FORMATS": per_file,
             "WITHOUT_LABEL": "false", "SKIP_DOCX": "true", "SKIP_FORMATS": "",
-            "INCREMENTAL": "false", "DOCX_TRACKED_CHANGES": "false",
+            "INCREMENTAL": "false", "DOCX_TRACKED_CHANGES": "false", "POST_RENDER_COMMAND": "",
             "HAS_LABEL_PDF": "false", "HAS_LABEL_DOCX": "false",
             "HAS_LABEL_REVEALJS": "false", "GITHUB_OUTPUT": str(out), **env,
         }
@@ -138,6 +140,7 @@ def check_plan(plan_run: str) -> list[str]:
         ("html revealjs revealjs", "", {}), ("html", "html", {}),
         ("html revealjs", "", {"INCREMENTAL": "true"}), ("html revealjs", "", {"SKIP_FORMATS": "pdf"}),
         ("html", "docx", {"DOCX_TRACKED_CHANGES": "true"}),
+        ("html revealjs", "", {"POST_RENDER_COMMAND": "true"}),
     ]
     for formats, per_file, env in refused:
         if run_plan(plan_run, formats, per_file, **env)[0] == 0:
@@ -234,7 +237,10 @@ def check_parallel(jobs: dict) -> list[str]:
     upload = merge["steps"][-1]["with"]
     if upload.get("name") != "pr-preview-site" or upload.get("overwrite") is not True:
         errors.append("the merge job must replace the pr-preview-site artifact")
-    plan_run = next(s["run"] for s in plan["steps"] if s.get("id") == "plan")
+    plan_step = next(s for s in plan["steps"] if s.get("id") == "plan")
+    if plan_step["env"].get("POST_RENDER_COMMAND") != "${{ inputs.post-render-command }}":
+        errors.append("the plan job must read post-render-command, which it refuses")
+    plan_run = plan_step["run"]
     merge_run = next(s["run"] for s in merge["steps"] if "run" in s)
     return errors + check_plan(plan_run) + check_merge(merge_run)
 
@@ -721,6 +727,27 @@ def run_self_test() -> int:
             baseline_composite,
             DEFAULT_WORKFLOW,
             replaced(baseline_workflow, '[ "$INCREMENTAL" = "true" ]', 'false'),
+        ),
+        (
+            'accept parallel-formats with post-render-command',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '[ -n "$POST_RENDER_COMMAND" ]', 'false'),
+        ),
+        (
+            'give the plan job no post-render-command',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '          POST_RENDER_COMMAND: ${{ inputs.post-render-command }}\n', ''),
+        ),
+        (
+            'keep post-render-command from the composite',
+            DEFAULT_COMPOSITE,
+            baseline_composite,
+            DEFAULT_WORKFLOW,
+            replaced(baseline_workflow, '          post-render-command: ${{ inputs.post-render-command }}\n', ''),
         ),
         (
             'accept a repeated format',

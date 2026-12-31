@@ -605,7 +605,8 @@ the cache, so a re-run resumes from the pages that already executed;
 pass `false` to skip that.
 A publish with `freeze-cache: true` also seeds new PRs' previews, which fall
 back to the default branch's latest cache.
-Repos with bespoke build pipelines or custom post-render steps can maintain
+A repo with its own post-render steps can run them through `post-render-command`.
+Repos with bespoke build pipelines can maintain
 a local build workflow and still use `preview-deploy.yml` and
 `cleanup-pr-previews.yml` by producing the three-file `pr-preview-site` artifact
 (`site/`, `meta/pr-number.txt`, and `meta/action.txt`).

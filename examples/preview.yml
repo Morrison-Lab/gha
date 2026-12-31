@@ -52,6 +52,7 @@ jobs:
       #   downlit and xml2 packages
       # forbid-log-patterns: |             # fail on specific forbidden substrings in render log
       #   doesn't match any files or folders
+      # post-render-command: HTML_DIR="$SITE_DIR" python3 .github/scripts/add-page-banners.py  # edit the site before its upload
       # timezone: America/Los_Angeles     # export TZ for the render (e.g. for date: last-modified)
       # detect-changed-chapters: true      # expose which chapters differ from the deployed render
       # changed-chapters-banner: true      # and list them on the preview home page
