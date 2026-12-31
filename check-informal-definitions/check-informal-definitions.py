@@ -47,6 +47,10 @@ Opt-out directives:
 Sections titled "Notation", "Typographic Conventions", or "Symbols" are
 recognized as notation guides and exempt from definition requirements.
 
+A recall div (`::: {.recall}`) restates a definition that another page makes, so
+rules 1 to 4 skip it (gha#3338). `check-recall-links` fails one with no link to
+the original.
+
 Scope:
 - Whole tree by default (`INFORMAL_DEFS_DIFF_SCOPED` unset or false).
 - Diff-scoped on request (`INFORMAL_DEFS_DIFF_SCOPED=true`), evaluating only
@@ -109,6 +113,10 @@ DIV_FENCE_END = re.compile(r"^(?P<fence>:{3,})\s*$")
 THEOREM_DIV_RE = re.compile(
     r"(?:^|\s)(?:#(?:def|thm|lem|cor|prp|cnj|exr|exm|rem|sol|clm|prf)-|\.(?:definition|theorem|lemma|corollary|proposition|proof|sol|solution))\b"
 )
+# A recall div restates a definition made elsewhere, so a def div there would be
+# a second definition of the term (gha#3338). check-recall-links fails one that
+# does not link the original.
+RECALL_DIV_RE = re.compile(r"(?:^|\s)\.recall(?![\w-])")
 
 # Directives
 FILE_OPT_OUT_RE = re.compile(
@@ -187,7 +195,7 @@ def scan_file_lines(
     code_fence_len = 0
     in_html_comment = False
 
-    div_stack: List[Tuple[str, bool]] = []  # (fence, is_def_or_theorem)
+    div_stack: List[Tuple[str, bool]] = []  # (fence, may hold a definition)
     exempt_section_level: Optional[int] = None
     definitions_section_level: Optional[int] = None
 
@@ -253,7 +261,7 @@ def scan_file_lines(
         if m_div_open and (m_div_open.group("attrs") or m_div_open.group("bare")):
             fence = m_div_open.group("fence")
             attrs = m_div_open.group("attrs") or "." + m_div_open.group("bare")
-            is_def = bool(THEOREM_DIV_RE.search(attrs))
+            is_def = bool(THEOREM_DIV_RE.search(attrs) or RECALL_DIV_RE.search(attrs))
             div_stack.append((fence, is_def))
             continue
 
@@ -278,7 +286,7 @@ def scan_file_lines(
         if LINE_OPT_OUT_RE.search(line):
             continue
 
-        # If inside a formal definition or theorem div, skip
+        # If inside a formal definition, theorem, or recall div, skip
         if any(is_def for _, is_def in div_stack):
             continue
 

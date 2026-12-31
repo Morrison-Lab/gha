@@ -100,6 +100,13 @@ and escape cross-repository consistency audits.
 Sections titled "Notation", "Typographic Conventions", or "Symbols" are
 recognized as notation guides and exempt from definition requirements.
 
+A recall div (`::: {.recall}`) restates a definition from another page,
+so the four rules for running prose skip it
+([gha#3338](https://github.com/Morrison-Lab/gha/issues/3338)).
+This check does not test whether the div links to the original definition.
+Call [`check-recall-links.yml`](check-recall-links.qmd) too,
+which fails a recall div with no such link.
+
 Individual lines or files can opt out using directive comments:
 
 - Line or block level:

@@ -28,6 +28,12 @@
   The rules recognize these wordings only, so a rule phrased another way still depends on the reviewer.
   Measured 2026-12-28 over whole trees: 5 findings in mcs, 4 in dsc (one in a theorem), 3 in acc, and none in ifp, csci201, or psw.
 
+- A recall div (`::: {.recall}`) is skipped as a def div is (gha#3338).
+  It restates another page's definition,
+  so moving its `\eqdef` into a def div would create the second definition that the div exists to avoid.
+  The exemption covers all four rules for running prose, since a restatement may bold the term as well.
+  It does not test for a link: `check-recall-links` owns that rule, and a second report would repeat it.
+
 ## Tests
 
 `check-informal-definitions/tests/test_check_informal_definitions.py` is a pytest
