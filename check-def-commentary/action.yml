@@ -5,9 +5,10 @@ description: >-
   confuse" and similar phrases. A definition div holds the definition, its
   notation and its display equation only; commentary goes in a `#rem-` div
   right after it. Also flags a note, warning, caution or important callout
-  nested inside a definition, result or example div.
-  Reports only the commentary a diff adds and the callouts it nests.
-  Blocking by default.
+  nested inside a definition, result or example div,
+  and warns about an aside between a definition's term and its verb.
+  Reports only the commentary and asides a diff adds and the callouts it nests.
+  Blocking by default, except for an aside, which is always a warning.
   Escape hatch: `<!-- check-def-commentary: allow -->` on the line, or on the
   line above a callout.
 inputs:
@@ -38,7 +39,8 @@ inputs:
   fail:
     description: >-
       Fail the action when commentary is found in a definition div or a callout
-      is nested in a definition, result or example div (else non-blocking). Defaults to 'true'.
+      is nested in a definition, result or example div (else non-blocking).
+      An aside before a definition's verb never fails it. Defaults to 'true'.
     default: 'true'
 runs:
   using: composite

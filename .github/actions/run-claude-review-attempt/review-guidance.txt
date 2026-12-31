@@ -239,6 +239,18 @@ takes a picture of it when webshot2 is installed. Do not flag a
 file that carries `<!-- static-version: reason -->` with a reason
 that holds, such as a figure whose content is the interaction
 itself.
+(18) No aside comes between a subject and its verb (gha#3329;
+psw's "Do not interrupt a clause with an aside"). For each
+sentence that the diff adds or edits, in a definition or in other
+prose, report as a suggestion a phrase between commas or in
+parentheses that comments on the subject before its verb, as in
+"The estimated accuracy of a classifier, an estimate of its
+accuracy, is the fraction it classifies correctly". Suggest a
+sentence of its own for the aside. Do not flag another name
+("also called ..."), a symbol ("written $f$"), a condition
+("given data $x$"), or a short pointer such as "(Figure 2)". The
+`check-def-commentary` check warns about the plainest form in a
+`#def-` div, so do not repeat a warning it gave.
 
 **Watch for AI hallucinations.** This diff may be partly
 machine-authored, so scrutinize it for confident-but-fabricated
