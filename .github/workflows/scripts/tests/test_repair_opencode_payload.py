@@ -90,6 +90,61 @@ def test_otherwise_nothing_changes(text):
     assert rop.repair(text) == text
 
 
+def with_verdict(words):
+    """A repairable review whose text gives `words` as its verdict."""
+    return review().replace("APPROVE", words, 1)
+
+
+@pytest.mark.parametrize("words", ["APPROVE", "**Approved.**", "COMMENT", "Clean"])
+def test_an_approving_text_is_repaired(words):
+    assert rop.repair(with_verdict(words)) == with_verdict(words).replace(BAD, GOOD)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Rejected",
+        "Not ready",
+        "Do not merge",
+        "REQUEST CHANGES",
+        "Needs more work",
+        "APPROVE after the loop is fixed",
+        "",
+    ],
+)
+def test_a_text_that_does_not_approve_is_left_alone(words):
+    text = with_verdict(words)
+    assert rop.use_visible_copies(text) != text  # only the verdict stops it
+    assert rop.repair(text) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "### Verdict\n\nRejected\n\n" + review(),
+        review() + "\n### Verdict\n\nRejected\n",
+        review().replace("### Verdict\n\nAPPROVE\n\n", ""),
+        review(hidden=GOOD.replace('"CLEAN"', '"NOT_CLEAN"')) + review(),
+        review(hidden="{oops,") + review(),
+        review(
+            hidden=BAD.replace('"CLEAN"', '"NOT_CLEAN"'),
+            visible=GOOD.replace('"CLEAN"', '"NOT_CLEAN"'),
+        ),
+    ],
+    ids=[
+        "refusal-first",
+        "refusal-last",
+        "no-verdict-in-the-text",
+        "another-block-asks-for-changes",
+        "another-block-stays-unreadable",
+        "the-block-asks-for-changes",
+    ],
+)
+def test_one_verdict_that_does_not_approve_stops_every_repair(text):
+    assert rop.use_visible_copies(text) != text
+    assert rop.repair(text) == text
+
+
 def test_main_rewrites_the_file(tmp_path):
     path = tmp_path / "review.md"
     path.write_text(review(), encoding="utf-8")
