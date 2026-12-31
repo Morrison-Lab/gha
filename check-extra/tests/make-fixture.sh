@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Materialize a minimal R package used to exercise the check-extra composite
-# in CI (see the `check-extra` job in .github/workflows/_selftest.yml).
+# in CI (see the `check-extra` job in .github/workflows/_selftest-r-packages.yml).
 #
 # Generated at run time rather than committed so its DESCRIPTION/R sources
 # are not discovered by the repo-wide R dependency scanning that other

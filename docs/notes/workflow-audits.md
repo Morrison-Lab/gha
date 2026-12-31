@@ -437,3 +437,23 @@ which paired a stray run of three backticks in a `NOTES.md` with a later one and
 `test_stray_backticks_hide_no_later_link` covers that case, so keep it.
 Reviewers: the audit does not check that a link's `#anchor` exists,
 so check a new anchor by hand.
+
+## Selftests with a paths filter
+
+`_selftest-site-renders.yml` and `_selftest-r-packages.yml` hold the slow jobs that render a site or install R packages.
+On a pull request they run only when it changes a file that their `paths:` names (gha#1863).
+On `main` they always run, so the tag slide still waits for them.
+
+`.github/workflows/scripts/audit_selftest_paths.py` fails when a filter misses a file that one of the jobs reads.
+The `lint-checkout-tokens` job in `_selftest.yml` runs its unit tests, then the audit.
+It follows each local action and each file that a step names, then the files that those name in turn.
+
+- **What it cannot see:** a file name built at run time, and a Python import from another directory.
+  Reviewers: when a job in one of these files gains a script, check that script for both.
+- **What does not belong in `paths:`:** an action that a composite calls at `@v3`, such as `setup-r`.
+  The job runs the tagged copy, so a pull request's own change to it is not tested there.
+- **What must stay in `_selftest.yml`:** a check that branch protection requires.
+  GitHub leaves the required check of a filtered-out workflow pending, and the pull request cannot merge
+  ([GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#handling-skipped-but-required-checks)).
+- `test_every_pattern_in_a_real_filter_is_needed` removes each pattern in turn and expects a finding.
+  It proves that the audit reaches each of those directories, and that no pattern is spare.

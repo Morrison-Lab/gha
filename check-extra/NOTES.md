@@ -16,7 +16,7 @@ missing `README.Rmd` or `tests/testthat` on the dedicated README /
 random-order jobs is a failure, a dirty or untracked `README.md` fails
 freshness, `parse_flag` is fail-closed, and a `warning()` in a test file
 fails the warnings sweep (when pkgload and testthat are installed).
-CI runs it as a step in the `check-extra` job in `_selftest.yml`, after
+CI runs it as a step in the `check-extra` job in `_selftest-r-packages.yml`, after
 three real `uses: ./check-extra` calls against a generated fixture (one
 per check) and before a fourth call against a warning-in-example fixture
 that must fail.

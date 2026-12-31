@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Materialize a minimal R package used to exercise the test-coverage composite
-# in CI (see the `coverage` job in .github/workflows/_selftest.yml).
+# in CI (see the `coverage` job in .github/workflows/_selftest-r-packages.yml).
 #
 # The package is generated at run time rather than committed so its R sources
 # and DESCRIPTION are not discovered by the repo-wide R dependency scanning that

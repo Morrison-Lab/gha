@@ -1,0 +1,434 @@
+# The selftest jobs that install R packages to check a small package,
+# split out of _selftest.yml (gha#1863).
+# A pull request runs them only when it changes a file that `paths:` names.
+# Every push to `main` runs them all, so a tag slide still sees each one.
+# audit_selftest_paths.py fails when `paths:` misses a file that a job reads.
+# Never move a check that branch protection requires here:
+# a filtered-out workflow reports no status, so the pull request would wait forever.
+name: selftest-r-packages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - check-extra/**
+      - pkgdown/**
+      - spellcheck/**
+      - test-coverage/**
+      - scripts/**
+      - .github/workflows/_selftest-r-packages.yml
+      - .github/workflows/check-extra.yml
+      - .github/workflows/pkgdown.yml
+      - .github/workflows/scripts/tests/r-test-helpers.R
+      - .github/workflows/scripts/tests/run-install-sudo-env-shim-tests.sh
+      - .github/workflows/scripts/tests/run-pkgdown-workflow-tests.py
+  workflow_dispatch:
+
+jobs:
+  # test-coverage is brand new, so (like check-phi/quarto-publish above) it isn't
+  # at the released tag the reusable workflow pins yet. Exercise the local
+  # composite against a minimal R-package fixture. The first call leaves
+  # upload-coverage at its default (true) with fail-ci-if-error: false so the
+  # Codecov step actually runs; a tokenless PR upload is a no-op that must
+  # not redden the job. Later calls turn upload off. The fixture is generated
+  # at run time (not committed) so its DESCRIPTION/R sources aren't discovered
+  # by the other jobs' repo-wide R dependency scanning (which can't resolve
+  # `covfixture`).
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Generate the R package fixture
+        shell: bash
+        run: bash test-coverage/tests/make-fixture.sh _ci-rpkg
+      # Default min-coverage is empty (off). The fixture has two functions
+      # covered only by Rd examples, so this call also proves a partial
+      # coverage report does not fail the job unless a threshold is set.
+      - name: Measure coverage on the fixture package
+        uses: ./test-coverage
+        with:
+          path: _ci-rpkg
+          fail-ci-if-error: 'false'
+      - name: Assert the Cobertura report was produced
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -s cobertura.xml ]; then
+            echo "::error::test-coverage did not produce cobertura.xml"
+            exit 1
+          fi
+          echo "cobertura.xml produced ($(wc -l < cobertura.xml) lines):"
+          head -n 20 cobertura.xml
+      - name: Assert the JUnit test-results report was produced
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -s "${RUNNER_TEMP}/junit.xml" ]; then
+            echo "::error::test-coverage did not produce junit.xml (upload-test-results, gha#234)"
+            exit 1
+          fi
+          echo "junit.xml produced ($(wc -l < "${RUNNER_TEMP}/junit.xml") lines):"
+          head -n 20 "${RUNNER_TEMP}/junit.xml"
+      # setup-r from the composite call above put Rscript on PATH. These are
+      # parser tests (no covr): empty min-coverage disables the bar, invalid
+      # values error, comma-separated types split. Confirmed by mutation
+      # rather than assumed -- dropping parse_min_coverage("") -> NULL turns
+      # the empty-is-disabled case red.
+      - name: Test coverage helper parsers
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          Rscript test-coverage/tests/test-coverage-helpers.R
+          bash test-coverage/tests/test-warn-refused-upload.sh
+      # The fixture's from_donttest/from_dontrun are uncovered by the unit
+      # suite, so a 100% bar on type=tests must fail. A step that cannot fail
+      # cannot prove the threshold is wired (gha#334).
+      - name: Measure coverage with min-coverage=100 (expect failure)
+        id: coverage-min-fail
+        continue-on-error: true
+        uses: ./test-coverage
+        with:
+          path: _ci-rpkg
+          upload-test-results: 'false'
+          upload-coverage: 'false'
+          failure-artifact-name: ''
+          min-coverage: '100'
+      - name: Assert min-coverage=100 failed on uncovered unit-suite lines
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.coverage-min-fail.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected test-coverage to fail with min-coverage=100 on functions uncovered by the unit suite, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          failure_file="${RUNNER_TEMP}/min-coverage-failure.txt"
+          if [ ! -s "$failure_file" ]; then
+            echo "::error::min-coverage failure produced no ${failure_file}; the step failed for some other reason"
+            exit 1
+          fi
+          if ! grep -q 'below the required' "$failure_file"; then
+            echo "::error::min-coverage failure file did not name the threshold:"
+            cat "$failure_file"
+            exit 1
+          fi
+          echo "min-coverage=100 failed on functions uncovered by the unit suite, as expected:"
+          cat "$failure_file"
+      # The same 100% bar on type=examples,vignettes with both comment*
+      # flags false must pass: that is the only combination that actually
+      # runs \donttest{} and \dontrun{}. If either flag stays at covr's
+      # default TRUE, those functions stay uncovered and this step fails.
+      - name: Measure examples/vignettes coverage with min-coverage=100
+        uses: ./test-coverage
+        with:
+          path: _ci-rpkg
+          upload-test-results: 'false'
+          upload-coverage: 'false'
+          coverage-type: 'examples,vignettes'
+          comment-donttest: 'false'
+          comment-dontrun: 'false'
+          min-coverage: '100'
+
+  # Exercises the spellcheck composite through a real `uses: ./spellcheck` call
+  # against a generated R package fixture, not the @v2-pinned reusable-workflow
+  # chain -- a brand-new capability is not at the tag yet, and a `@v2` reference
+  # would fail the whole job at preparation time. Same "local composite, not the
+  # full reusable-workflow chain" precedent `coverage` above uses.
+  #
+  # The two fixtures differ in exactly one thing: whether inst/WORDLIST exists.
+  # Asserting that the first passes and the second fails therefore pins both
+  # halves of what this capability is for -- unknown words are detected, and the
+  # package's own wordlist is what accepts the ones it lists. Verified locally
+  # before it was written (spell_check_package reports 0 words for the fixture
+  # with the wordlist and 1, `seroincidence`, for the one without), so a red
+  # assertion here means a regression rather than a fixture that never worked.
+  #
+  # The term sits in both the DESCRIPTION and a root README.md, so the pair also
+  # pins that spell_check_package() reads root readme/news/changes/index
+  # Markdown. That surface was documented wrong in this PR's first draft and
+  # only a fixture caught it, which is why it is asserted rather than described.
+  spellcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Test the sudo-rs environment shim (gha#2357)
+        shell: bash
+        run: bash .github/workflows/scripts/tests/run-install-sudo-env-shim-tests.sh
+      - name: Generate the R package fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash spellcheck/tests/make-fixture.sh _ci-spellcheck-listed
+          bash spellcheck/tests/make-fixture.sh _ci-spellcheck-unlisted --no-wordlist
+          bash spellcheck/tests/make-fixture.sh _ci-spellcheck-renv --renv
+      - name: Spellcheck the fixture whose inst/WORDLIST lists the term
+        uses: ./spellcheck
+        with:
+          path: _ci-spellcheck-listed
+      - name: Spellcheck the renv project fixture (inst/WORDLIST present)
+        uses: ./spellcheck
+        with:
+          path: _ci-spellcheck-renv
+      - name: Spellcheck the fixture with no inst/WORDLIST
+        id: unlisted
+        continue-on-error: true
+        uses: ./spellcheck
+        with:
+          path: _ci-spellcheck-unlisted
+      - name: Assert the unlisted term fails the check
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.unlisted.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$OUTCOME" != "failure" ]]; then
+            echo "::error::expected the fixture with no inst/WORDLIST to fail the spellcheck, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "The fixture with no inst/WORDLIST failed the spellcheck, as expected."
+
+      # A self-hosted runner names its library in ~/.Renviron, which --vanilla
+      # skips. With R_LIBS_USER emptied, only that file leads to {spelling}, so
+      # this call passes only if the action hands the library on (gha#1247).
+      - name: Name the R library in ~/.Renviron only
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "R_LIBS_USER=${R_LIBS_USER:?setup-r sets it}" > "$HOME/.Renviron"
+          if R_LIBS_USER='' Rscript --vanilla -e 'library(spelling)'; then
+            echo "::error::--vanilla finds {spelling} without help, so the next step would prove nothing"
+            exit 1
+          fi
+      - name: Spellcheck with a preinstalled R whose library is in ~/.Renviron
+        uses: ./spellcheck
+        env:
+          R_LIBS_USER: ''
+        with:
+          path: _ci-spellcheck-listed
+          preinstalled-toolchain: 'true'
+      - name: Remove ~/.Renviron
+        if: always()
+        shell: bash
+        run: rm -f "$HOME/.Renviron"
+
+      # The `exclude` pair (gha#555 review). Two vignettes each carry a
+      # different unlisted term, and the composite is called twice over
+      # identical copies -- once without `exclude`, once with a lone glob.
+      #
+      # The first call proves the vignettes are genuinely checked, without
+      # which the second would pass vacuously. The second is the regression
+      # guard for the normalize step: upstream expands `exclude` unquoted and
+      # then reads only its first argument, so before that step a lone glob
+      # excluded only `first.Rmd` and `serostatus` in `second.Rmd` was still
+      # reported. Measured against upstream's own spellcheck.R -- no exclude
+      # exits 2, the un-normalized glob exits 1, the normalized value exits 0
+      # -- so removing the step turns this step red rather than quiet.
+      #
+      # Each call gets its own copy because the upstream action DELETES the
+      # files it excludes and never restores them.
+      - name: Generate the exclude fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash spellcheck/tests/make-fixture.sh _ci-spellcheck-vign-checked --vignette-typos
+          bash spellcheck/tests/make-fixture.sh _ci-spellcheck-vign-excluded --vignette-typos
+      - name: Spellcheck the vignette fixture with no exclude
+        id: vignettes-checked
+        continue-on-error: true
+        uses: ./spellcheck
+        with:
+          path: _ci-spellcheck-vign-checked
+      - name: Spellcheck the vignette fixture, excluding both vignettes by glob
+        uses: ./spellcheck
+        with:
+          path: _ci-spellcheck-vign-excluded
+          exclude: 'vignettes/*.Rmd'
+      - name: Assert excluded files were restored after spellcheck
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f _ci-spellcheck-vign-excluded/vignettes/first.Rmd ] || [ ! -f _ci-spellcheck-vign-excluded/vignettes/second.Rmd ]; then
+            echo "::error::excluded vignette files were not restored after spellcheck"
+            exit 1
+          fi
+          echo "Excluded vignette files were correctly restored after spellcheck."
+      - name: Assert the vignettes are checked when not excluded
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.vignettes-checked.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$OUTCOME" != "failure" ]]; then
+            echo "::error::expected the vignette fixture to fail without 'exclude', got outcome='$OUTCOME'; the exclude assertion above would then be vacuous"
+            exit 1
+          fi
+          echo "The vignette fixture failed without 'exclude', so the exclude assertion is not vacuous."
+      # GitHub would run the commands in these names if the spellcheck printed them
+      # as they are (gha#2930). The .Rd file has an unknown macro, so R warns with its name.
+      - name: Test names that hold a workflow command
+        shell: bash
+        run: bash spellcheck/tests/test-command-names.sh
+      - name: Test that excluded files are skipped and put back (gha#2941)
+        shell: bash
+        run: bash spellcheck/tests/test-exclude.sh
+
+  # check-extra is brand new, so (like test-coverage/spellcheck above) it
+  # isn't at the released `@v2` tag its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-extra@v3` step resolves against yet.
+  # Exercise the local composite against a generated R-package fixture.
+  # Three sequential `uses: ./check-extra` calls (one per check) prove most of the
+  # `check` input's wiring; a fourth call against a warning-in-example
+  # fixture proves the warnings-as-errors path actually fails. The
+  # freshness gate and skip-if-missing surfaces are covered by the offline
+  # suite, because a generated untracked README.md would fail freshness
+  # vacuously relative to this repo's checkout.
+  check-extra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Generate the R package fixture
+        shell: bash
+        run: bash check-extra/tests/make-fixture.sh _ci-extra
+      - name: Warnings as errors on the fixture
+        uses: ./check-extra
+        with:
+          check: warnings
+          path: _ci-extra
+      - name: Random test order on the fixture
+        uses: ./check-extra
+        with:
+          check: random-order
+          path: _ci-extra
+      - name: README render on the fixture
+        uses: ./check-extra
+        with:
+          check: readme
+          path: _ci-extra
+          check-readme-freshness: false
+      - name: Run check-extra offline tests
+        shell: bash
+        run: bash check-extra/tests/test-check-extra.sh
+      - name: Generate a fixture whose examples warn
+        shell: bash
+        run: bash check-extra/tests/make-fixture.sh _ci-extra-warn --warn-example
+      - name: Warnings as errors must fail on a warning in an example
+        id: extra-warn
+        continue-on-error: true
+        uses: ./check-extra
+        with:
+          check: warnings
+          path: _ci-extra-warn
+      - name: Assert the warning-in-example fixture failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.extra-warn.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$OUTCOME" != "failure" ]]; then
+            echo "::error::expected check-extra warnings to fail on a warning() in an example, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          echo "check-extra failed on a warning in an example, as expected."
+      # The fixture is its own git repository, since the docs check compares
+      # with committed files. It starts with no help page, so the first call
+      # must fail. That call writes the page, and with it committed the second
+      # call must pass.
+      - name: Generate a fixture whose help page is not committed
+        shell: bash
+        run: bash check-extra/tests/make-fixture.sh _ci-extra-docs --roxygen
+      - name: Documentation check must fail on a missing help page
+        id: extra-docs
+        continue-on-error: true
+        uses: ./check-extra
+        with:
+          check: docs
+          path: _ci-extra-docs
+      - name: Assert the missing help page failed, and commit it
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.extra-docs.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$OUTCOME" != "failure" || ! -f _ci-extra-docs/man/add.Rd ]]; then
+            echo "::error::expected the docs check to write man/add.Rd and fail, got outcome='$OUTCOME'"
+            exit 1
+          fi
+          git -C _ci-extra-docs add --all
+          git -C _ci-extra-docs -c user.name=fixture -c user.email=fixture@example.com commit -q -m "Add the help page"  # phi-allow
+      - name: Documentation check passes once the help page is committed
+        uses: ./check-extra
+        with:
+          check: docs
+          path: _ci-extra-docs
+
+  # The reusable workflow calls the composite at @v3, so build a fixture site
+  # with the local composite. The cluster build and the deploy cannot run here;
+  # the contract tests read their YAML (gha#2018).
+  pkgdown:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run pkgdown workflow contract tests
+        shell: bash
+        run: |
+          python3 .github/workflows/scripts/tests/run-pkgdown-workflow-tests.py --self-test
+          bash pkgdown/tests/test-check-package-path.sh
+      - name: Generate the R package fixture
+        shell: bash
+        run: bash pkgdown/tests/make-fixture.sh _ci-pkgdown
+      - name: Build the fixture's site
+        id: site
+        uses: ./pkgdown
+        with:
+          path: _ci-pkgdown
+      - name: Assert that the pages were built
+        shell: bash
+        env:
+          SITE: ${{ steps.site.outputs.site }}
+        run: |
+          set -euo pipefail
+          for page in .nojekyll index.html reference/add_one.html articles/start.html; do
+            if [ ! -e "$SITE/$page" ]; then
+              echo "::error::the site has no $page"
+              exit 1
+            fi
+          done
+          grep -q '42' "$SITE/reference/add_one.html" \
+            || { echo "::error::the example did not run"; exit 1; }
+      - name: Generate the same package at a development version
+        shell: bash
+        run: bash pkgdown/tests/make-fixture.sh _ci-pkgdown-dev --dev
+      - name: Build the development site
+        id: dev
+        uses: ./pkgdown
+        with:
+          path: _ci-pkgdown-dev
+      - name: Assert that the development site is under dev/ alone
+        shell: bash
+        env:
+          SITE: ${{ steps.dev.outputs.site }}
+        run: |
+          set -euo pipefail
+          test -f "$SITE/dev/reference/add_one.html"
+          test ! -e "$SITE/index.html"
+      - name: Test the package list the cluster build installs
+        shell: bash
+        run: Rscript pkgdown/tests/test-website-packages.R
