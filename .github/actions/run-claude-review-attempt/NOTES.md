@@ -58,3 +58,13 @@
   After the slide, check a private-runner review's `Give the review session its own git config` step for a `review-home.` path.
 - A git config write by the session itself still changes the copy, so the action still warns about it, as it should.
 - Tests: `.github/workflows/scripts/tests/run-job-home-tests.sh`, run by `_selftest.yml`'s `review-fail-check` job.
+
+## Telling the plugin that this is a review
+
+- The `Run Claude Code Review` step sets `AI_CONFIG_REVIEW_RUN` to `true`.
+  The ai-config plugin then skips the hooks that a review run cannot obey,
+  such as one that asks the agent to install a missing tool.
+  The list is `QUIET_IN_REVIEW` in ai-config's `scripts/lib/ci_run.py`
+  ([ai-config#7913](https://github.com/Morrison-Lab/ai-config/issues/7913)).
+- `claude.yml` must not set it, because the `@claude` bot keeps those hooks.
+  `run-reviewer-allowlist-tests.py` checks both files.

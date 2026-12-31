@@ -33,6 +33,7 @@ import re
 import sys
 
 DEFAULT_ACTION = ".github/actions/run-claude-review-attempt/action.yml"
+BOT_WORKFLOW = ".github/workflows/claude.yml"
 
 # Capabilities that were unreachable before the gha#566/gha#572 widening
 # (absent from a narrow allowlist) and that must stay denied as a guard
@@ -279,6 +280,18 @@ def main() -> int:
         not blocking,
         "`gh pr view` is not denied, so the quoted-citation rule can be followed"
         + (f" (found: {', '.join(blocking)})" if blocking else ""),
+    )
+
+    # 8. The ai-config plugin reads this variable to tell a review from an
+    #    `@claude` run (ai-config#7913), so only the review may set it.
+    review = next(s for s in steps if "claude_args" in s.get("with", {}))
+    check(
+        review.get("env", {}).get("AI_CONFIG_REVIEW_RUN") == "true",
+        "the review step marks its session as a review (ai-config#7913)",
+    )
+    check(
+        "AI_CONFIG_REVIEW_RUN" not in pathlib.Path(BOT_WORKFLOW).read_text(encoding="utf-8"),
+        f"{BOT_WORKFLOW} does not mark an `@claude` run as a review",
     )
 
     print()
