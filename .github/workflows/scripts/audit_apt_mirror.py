@@ -5,15 +5,15 @@ apt leaves a mirror only when it fails, not when it is slow.  One publish spent
 38 minutes on a download that took 4 seconds in the next attempt, and reached
 its time limit, because ``scripts/pick-apt-mirror.sh`` ran only after that download.
 
-So a ``run:`` script that calls ``apt-get install`` needs the mirror check
-earlier in the same script, or in an earlier step of the same job or composite
-action.  A workflow that runs in the caller's checkout has no copy of the
+Three kinds of step install through apt: a ``run:`` script that calls
+``apt-get install``, one that calls ``playwright install --with-deps``, and
+``r-lib/actions/setup-r``.  Each needs the mirror check earlier in the same
+script, or in an earlier step of the same job or composite action.  A workflow that runs in the caller's checkout has no copy of the
 script.  It calls the ``install-packages`` action, which checks the mirror
 itself, or fetches the script with ``install-gha-scripts``.
 
 Reads the workflows and every ``action.yml``.  It does not read a ``.sh`` file
-that a step calls, or an action from another repository, such as
-``r-lib/actions/setup-r``.  It also does not compare the two steps' ``if:``
+that a step calls, or any other action from another repository.  It also does not compare the two steps' ``if:``
 conditions, so check by hand that the mirror check runs whenever the install
 does.
 
@@ -43,8 +43,9 @@ from workflow_discovery import (  # noqa: E402
 )
 
 LABEL = "audit-apt-mirror"
-INSTALL = re.compile(r"\bapt(?:-get)?\s+(?:-\S+\s+)*install\b")
-MIRROR_CHECK = re.compile(r"\bbash\s+\S*pick-apt-mirror\.sh\b")
+INSTALL = re.compile(r"\bapt(?:-get)?\s[^\n;&|]*?\binstall\b|--with-deps\b")
+MIRROR_CHECK = re.compile(r"\bbash\s[^\n;&|]*?pick-apt-mirror\.sh\b")
+APT_ACTION = "r-lib/actions/setup-r@"
 
 
 def late_installs(steps) -> list[int]:
@@ -55,10 +56,12 @@ def late_installs(steps) -> list[int]:
             line
             for line in str(step.get("run") or "").splitlines()
             if not line.lstrip().startswith("#")
-        )
+        ).replace("\\\n", " ")
         check = MIRROR_CHECK.search(code)
         install = INSTALL.search(code)
         if install and not (check and check.start() < install.start()):
+            late.append(index)
+        if str(step.get("uses") or "").startswith(APT_ACTION):
             late.append(index)
         if check:
             break  # every later step has its mirror check

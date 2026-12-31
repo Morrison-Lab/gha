@@ -56,6 +56,7 @@ runs:
       run: |
         set -euo pipefail
         npm ci --prefix "$GITHUB_ACTION_PATH" --no-audit --no-fund
+        bash "$GITHUB_ACTION_PATH/../scripts/pick-apt-mirror.sh"
         npx --prefix "$GITHUB_ACTION_PATH" playwright install --with-deps chromium
     - name: Check slide overflow
       id: check

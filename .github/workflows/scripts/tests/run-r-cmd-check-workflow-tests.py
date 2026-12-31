@@ -295,6 +295,12 @@ def check_workflow(path: pathlib.Path) -> list[str]:
         if apt_step is None:
             errors.append(f"{path}: {job_name} has no install-packages step")
         else:
+            apt_packages = (apt_step.get("with") or {}).get("apt-packages")
+            if apt_packages != "${{ inputs.apt-packages }}":
+                errors.append(
+                    f"{path}: {job_name} install-packages step must pass "
+                    f"inputs.apt-packages (got {apt_packages!r})"
+                )
             apt_if = str(apt_step.get("if") or "")
             if "inputs.apt-packages" not in apt_if:
                 errors.append(

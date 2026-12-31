@@ -3833,8 +3833,6 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet pytest==9.1.1
           python3 -m pytest .github/actions/setup-r/tests -q
-      - name: Pick a fast apt mirror
-        run: bash scripts/pick-apt-mirror.sh
       - name: Set up R while the version service is down
         id: r
         uses: ./.github/actions/setup-r

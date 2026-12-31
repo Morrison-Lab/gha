@@ -26,6 +26,7 @@ def problems(*scripts):
         (f"{CHECK}\n{INSTALL}",),
         ("sudo apt-get update",),
         (f"# {INSTALL.splitlines()[1]}",),
+        ('bash "${{ github.action_path }}/../scripts/pick-apt-mirror.sh"', INSTALL),
     ],
 )
 def test_install_after_the_check_passes(scripts):
@@ -42,10 +43,20 @@ def test_install_after_the_check_passes(scripts):
         (f"# {CHECK}\n{INSTALL}",),
         ("sudo apt install racket",),
         ("sudo apt-get -y -q install racket",),
+        ("sudo apt-get -o Acquire::Retries=3 install racket",),
+        ("sudo apt-get -y \\\n  install racket",),
+        ("npx playwright install --with-deps chromium",),
     ],
 )
 def test_install_before_the_check_is_reported(scripts):
     assert len(problems(*scripts)) == 1
+
+
+@pytest.mark.parametrize("before, count", [("echo hello", 1), (CHECK, 0)])
+def test_the_r_action_needs_the_check_too(before, count):
+    steps = [{"run": before}, {"uses": "r-lib/actions/setup-r@0123"}]
+    doc = {"runs": {"steps": steps}}
+    assert len(audit.action_problems(pathlib.Path("action.yml"), doc)) == count
 
 
 def test_a_check_in_another_job_does_not_count():
@@ -58,6 +69,14 @@ def test_a_check_in_another_job_does_not_count():
     found = audit.workflow_problems(pathlib.Path("w.yml"), doc)
     assert len(found) == 1
     assert "job 'b' step 1" in found[0]
+
+
+def test_main_reads_workflows(tmp_path, capsys):
+    (tmp_path / "w.yml").write_text(
+        "jobs:\n  a:\n    steps:\n      - run: sudo apt-get install -y racket\n"
+    )
+    assert audit.main(["--root", str(tmp_path), "--workflows-dir", str(tmp_path)]) == 1
+    assert "w.yml: job 'a' step 0" in capsys.readouterr().out
 
 
 def write_tree(root, install_first):
