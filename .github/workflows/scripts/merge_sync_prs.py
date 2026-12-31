@@ -23,7 +23,8 @@ A pull request merges only when all of these hold:
 Anything else is a hold, printed with its reason, and the pull request waits for
 the next run or a person. Only an error fails the run, such as a
 failed request, and one about a single pull request does so after the others are
-judged.
+judged. When the account has no requests left for the hour, the run stops at once
+and does not fail, since the next run does the rest (gha#3304).
 A pull request still held STUCK_HOURS after it opened is listed in one gha issue
 (held_prs_issue.py), unless it carries the `hold-sync` label.
 
@@ -72,6 +73,20 @@ WAITS = (20, 60, 60, 60)
 Fetch = Callable[[str], object]
 
 
+class LimitReached(Exception):
+    """The account behind the token has used up its requests until `resets`."""
+
+    def __init__(self, resets: datetime) -> None:
+        super().__init__(f"GitHub's hourly request limit is used up until {resets:%H:%M} UTC")
+
+
+def raise_if_limit_reached(error: urllib.error.HTTPError) -> None:
+    """Tell a used-up hourly limit from missing access, or from a limit that passes in a minute."""
+    resets = error.headers.get("X-RateLimit-Reset")
+    if error.code in (403, 429) and error.headers.get("X-RateLimit-Remaining") == "0" and resets:
+        raise LimitReached(datetime.fromtimestamp(int(resets), timezone.utc)) from error
+
+
 def request(url: str, token: str, method: str = "GET", body: dict | None = None) -> object:
     call = urllib.request.Request(
         url,
@@ -79,8 +94,12 @@ def request(url: str, token: str, method: str = "GET", body: dict | None = None)
         data=json.dumps(body).encode() if body is not None else None,
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
     )
-    with urllib.request.urlopen(call, timeout=30) as response:  # noqa: S310
-        text = response.read()
+    try:
+        with urllib.request.urlopen(call, timeout=30) as response:  # noqa: S310
+            text = response.read()
+    except urllib.error.HTTPError as error:
+        raise_if_limit_reached(error)
+        raise
     # GitHub answers some writes, such as starting a workflow, with no text.
     return json.loads(text) if text else None
 
@@ -236,7 +255,8 @@ def report_stuck(stuck: dict[str, str], token: str, waits: Iterator[int], dry_ru
 def settle(repo: str, pull: dict, now: datetime, token: str, fetch: Fetch, dry_run: bool) -> tuple[str, bool]:
     """Merge a pull request that is ready. Return why it is still open, or '', and whether an error did it.
 
-    An error holds only this pull request, so the others are still judged.
+    An error holds only this pull request, so the others are still judged. A used-up
+    request limit would meet each of them too, so it ends the run.
     `pull` comes from the list, and is brought up to date here.
     """
     try:
@@ -245,6 +265,8 @@ def settle(repo: str, pull: dict, now: datetime, token: str, fetch: Fetch, dry_r
         reason = hold_reason(repo, pull, now, fetch)
         if not reason and not dry_run:
             reason = merge(repo, pull, token)
+    except LimitReached:
+        raise
     # Any error: a request can fail in many ways, and main() still fails the run.
     except Exception as error:  # noqa: BLE001
         return explain(error), True
@@ -258,6 +280,21 @@ def report(line: str) -> None:
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(summary, "a", encoding="utf-8") as handle:
             handle.write(f"{line}\n")
+
+
+def stop_at_limit(run: Callable[[], int]) -> int:
+    """Run a script's main(), and end it without a failure when the request limit is used up.
+
+    The output `limited` tells the workflow, which skips what is left.
+    """
+    try:
+        return run()
+    except LimitReached as limit:
+        report(f"\nStopped early: {limit}. The next run does the rest.")
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as handle:
+            handle.write("limited=true\n")
+    return 0
 
 
 def main() -> int:
@@ -298,6 +335,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(stop_at_limit(main))
     except urllib.error.HTTPError as refused:
         sys.exit(f"::error::{explain(refused)}")

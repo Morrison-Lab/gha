@@ -231,3 +231,19 @@ def test_no_token_is_an_error(monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
     assert sss.main() == 1 and "GITHUB_TOKEN is not set" in capsys.readouterr().out
+
+
+def test_a_used_up_limit_ends_the_run_at_once(run, monkeypatch, capsys):
+    answer, calls = sss.sync_prs.request, []
+
+    def limit(url, *args):
+        calls.append(url)
+        if "/orgs/" in url:
+            return answer(url, *args)
+        raise sss.sync_prs.LimitReached(datetime(2026, 12, 29, 4, tzinfo=timezone.utc))
+
+    monkeypatch.setattr(sss.sync_prs, "request", limit)
+    monkeypatch.setattr(sys, "argv", ["start_stale_syncs.py", "--bundles", "x"])
+    assert sss.sync_prs.stop_at_limit(sss.main) == 0
+    out = capsys.readouterr().out
+    assert len(calls) == 2 and "until 04:00 UTC" in out and "::error::" not in out

@@ -11,6 +11,10 @@
 # It then starts the sync in each site whose copy of a shared file is out of date,
 # so a change does not wait for the site's Monday run (gha#3234).
 # start_stale_syncs.py says when it does not.
+#
+# WORKFLOW_TOKEN shares one hourly request limit with every other user of its
+# account. A run that meets the limit stops there and stays green, since a later
+# run does the rest. The last step fails once that has gone on for hours (gha#3304).
 name: Merge sync pull requests
 
 on:
@@ -43,6 +47,8 @@ jobs:
     timeout-minutes: 15
     if: github.ref == 'refs/heads/main'
     permissions:
+      # Reads whether the request limit stopped the runs before this one.
+      actions: read
       contents: read
       issues: write
     steps:
@@ -52,6 +58,7 @@ jobs:
           persist-credentials: false
 
       - name: Merge the sync pull requests that are ready
+        id: merge
         env:
           # The built-in token reaches only this repository.
           GITHUB_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
@@ -77,10 +84,20 @@ jobs:
       # Also after a failed merge step: one site's trouble does not hold up the rest.
       # Without the lists, every site would be reported as failed.
       - name: Start the sync in each site with an old copy
-        if: ${{ !cancelled() && steps.lists.outcome == 'success' }}
+        id: start
+        if: ${{ !cancelled() && steps.lists.outcome == 'success' && steps.merge.outputs.limited != 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.WORKFLOW_TOKEN }}
           DRY_RUN: ${{ inputs.dry-run && '--dry-run' || '' }}
         run: |
           python3 -m pip install --quiet pyyaml==6.0.3
           python3 .github/workflows/scripts/start_stale_syncs.py --bundles released/vendor-shared-files/bundles $DRY_RUN
+
+      # Runs only when the limit stopped a step above. limit_streak.py finds the
+      # earlier runs that were stopped by this step's name, so keep the two the same.
+      - name: Fail if the request limit has stopped every run for hours
+        if: ${{ !cancelled() && (steps.merge.outputs.limited == 'true' || steps.start.outputs.limited == 'true') }}
+        env:
+          # Its limit is separate from WORKFLOW_TOKEN's.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/workflows/scripts/limit_streak.py

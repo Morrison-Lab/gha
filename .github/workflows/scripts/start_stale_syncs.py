@@ -188,6 +188,8 @@ def main() -> int:
                 continue
             sites += 1
             outcome = settle(repo, listed["default_branch"], inputs, args.bundles, now, token, fetch, tree_of, args.dry_run)
+        except sync_prs.LimitReached:
+            raise
         # Any error, and the exit vendor_shared_files.py makes on inputs it cannot
         # read: the other sites are still judged, and the run fails at the end.
         except (Exception, SystemExit) as error:  # noqa: BLE001
@@ -205,6 +207,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(sync_prs.stop_at_limit(main))
     except urllib.error.HTTPError as refused:
         sys.exit(f"::error::{sync_prs.explain(refused)}")
