@@ -440,8 +440,14 @@ so check a new anchor by hand.
 
 ## Selftests with a paths filter
 
-`_selftest-site-renders.yml` and `_selftest-r-packages.yml` hold the slow jobs that render a site or install R packages.
-On a pull request they run only when it changes a file that their `paths:` names (gha#1863).
+Four files hold slow jobs that few pull requests need (gha#1863):
+
+- `_selftest-site-renders.yml` renders sites with `preview` and `quarto-publish`, and runs their unit tests.
+- `_selftest-r-packages.yml` installs R packages.
+- `_selftest-page-checks.yml` opens or renders pages for `check-slide-overflow`, `check-equation-renders`, and `student-qmd`.
+- `_selftest-runner-scripts.yml` tests the scripts of the self-hosted runners.
+
+On a pull request they run only when it changes a file that their `paths:` names.
 On `main` they always run, so the tag slide still waits for them.
 
 `.github/workflows/scripts/audit_selftest_paths.py` fails when a filter misses a file that one of the jobs reads.
@@ -449,7 +455,7 @@ The `lint-checkout-tokens` job in `_selftest.yml` runs its unit tests, then the 
 It follows each local action and each file that a job names by its path,
 then does the same inside each script and action file it reaches.
 
-- **What it cannot see:** the docstring lists the ways to name a file that it does not follow, such as a Python import or a glob.
+- **What it cannot see:** the docstring lists the ways to name a file that it does not follow, such as a glob.
   Reviewers: when a job in one of these files gains a step or a script, check it for those.
 - **Why the site renders list all of `scripts/**`:**
   `preview` and `quarto-publish` hand that whole directory to a step, which can call any script in it.
@@ -458,7 +464,9 @@ then does the same inside each script and action file it reaches.
   The R package jobs name the few scripts they call.
 - **What does not belong in `paths:`:** an action that a composite calls at `@v3`, such as `setup-r`.
   The job runs the tagged copy, so a pull request's own change to it is not tested there.
-- **What must stay in `_selftest.yml`:** a check that branch protection requires.
+- **What must stay in `_selftest.yml`:**
+  a job that reads the whole repository, and a check that branch protection requires.
+  `condor-batch-tests` is slow but reads every workflow and action, and `publish-workflow` renders this repository's website.
   GitHub leaves the required check of a filtered-out workflow pending, and the pull request cannot merge
   ([GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#handling-skipped-but-required-checks)).
 - `test_every_pattern_in_a_real_filter_is_needed` removes each pattern in turn and expects a finding.
