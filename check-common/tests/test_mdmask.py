@@ -138,3 +138,40 @@ def test_strip_comments_reads_a_long_line_quickly():
     for text in ("<!-- a -->" * 20_000, "`a` " * 40_000, "`a` <!-- `b` --> " * 10_000, "<!-- " * 40_000):
         mdmask.strip_comments(text, False)
     assert time.monotonic() - start < 10
+
+
+# Each opening as Pandoc 3.10 reads it (`quarto pandoc -t json`), with whether
+# the div it opens has the class ``recall`` (gha#3343).
+@pytest.mark.parametrize("line, recall", [
+    ("::: recall", True), (":::recall", True), ("::: recall :::", True),
+    ("::: {.recall}", True), ("::: {.recall}:::", True), ("::: {.recall} :", True),
+    ("::: { .recall }", True), ("::: {.recall#b}", True), ("::: {#b .wide .recall}", True),
+    ('::: {.recall title="a } b"}', True),
+    ("::: recall:::", False), ("::: recall: :::", False), ("::: recall.x", False),
+    ("::: recall,", False), ("::: recall}", False), ("::: .recall", False),
+    ("::: #recall", False), ("::: {recall}", False), ("::: {.recall.x}", False),
+    ("::: {.recall:}", False), ("::: {#b.recall}", False), ("::: wide:::", False),
+    ("::: 2col", False), ("::: {}", False), ("::: {.wide", False), ("::: :::", False),
+])
+def test_div_openings_match_pandoc(line, recall):
+    assert mdmask.DIV_OPEN_RE.match(line)
+    assert not mdmask.DIV_CLOSE_RE.match(line)
+    assert (mdmask.RECALL_DIV_RE.match(line) is not None) is recall
+
+
+@pytest.mark.parametrize("line", [
+    "::: recall x", "::: recall x :::", "::: {.recall} x", "::: {.recall}x",
+    "::: recall {.x}", "::: ::: x", "::: ", "::::::", ":: recall", "Text.",
+])
+def test_lines_that_open_no_div(line):
+    assert not mdmask.DIV_OPEN_RE.match(line)
+
+
+def test_div_patterns_stay_linear():
+    lines = [f"::: {{.x}}{' ' * 16000}x", f"::: x{' ' * 16000}x", f"{':' * 16000} x x",
+             f"{' ' * 16000}x", f"::: x{':' * 16000} x", f"::: {{{'} ' * 8000}x"]
+    start = time.perf_counter()
+    for line in lines:
+        for pattern in (mdmask.DIV_OPEN_RE, mdmask.DIV_CLOSE_RE, mdmask.RECALL_DIV_RE):
+            pattern.match(line)
+    assert time.perf_counter() - start < 1
