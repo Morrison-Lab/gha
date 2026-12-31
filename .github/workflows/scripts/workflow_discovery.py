@@ -166,6 +166,30 @@ def iter_steps(path: pathlib.Path, doc):
             yield str(job_id), index, step
 
 
+def discover_actions(root: pathlib.Path) -> list[pathlib.Path]:
+    """Return every action file under ``root``, sorted."""
+    return sorted(
+        path
+        for pattern in ("action.yml", "action.yaml")
+        for path in root.rglob(pattern)
+        if "node_modules" not in path.parts
+    )
+
+
+def iter_action_steps(path: pathlib.Path, doc):
+    """Yield ``(step_index, step)`` for every parsed step of a composite action.
+
+    An action with no ``steps`` is legitimate: a JavaScript action has none.
+    """
+    runs = doc.get("runs") if isinstance(doc, dict) else None
+    if not isinstance(runs, dict):
+        raise Unparsable(f"{path}: 'runs' is not a mapping")
+    steps = runs.get("steps") or []
+    if not isinstance(steps, list) or not all(isinstance(s, dict) for s in steps):
+        raise Unparsable(f"{path}: 'runs.steps' is not a list of mappings")
+    yield from enumerate(steps)
+
+
 def iter_job_inputs(path: pathlib.Path, doc):
     """Yield ``(job_id, block_name, key, value)`` for a job's passed values.
 

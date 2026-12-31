@@ -4356,6 +4356,12 @@ jobs:
         shell: bash
         run: python3 .github/workflows/scripts/audit_credential_helper.py
 
+      - name: Assert every apt install comes after the mirror check
+        shell: bash
+        run: |
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_apt_mirror.py -q
+          python3 .github/workflows/scripts/audit_apt_mirror.py
+
       - name: Assert every whole-tree selftest step is limited to a fixture or says why not
         shell: bash
         run: python3 .github/workflows/scripts/audit_selftest_scope.py
