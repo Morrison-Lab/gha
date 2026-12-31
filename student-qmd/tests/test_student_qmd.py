@@ -1064,6 +1064,18 @@ def test_document_without_site_links_fetches_no_index(project, sites):
     assert sites == []
 
 
+def test_site_links_are_kept_when_not_resolved(project, sites):
+    write(project / "hw" / "hw2.qmd", LINKED)
+    assert generate("--resolve-site-links", "false", sources=("hw/hw2.qmd",)) == 0
+    text = (project / "out" / "hw2.qmd").read_text()
+    assert "[this](@mcs:def-proof){.k}" in text
+    assert "| [Element](@mcs:def-truth-table) | $x$ |" in text
+    assert 'subtitle: "A [proof](@mcs:def-proof)"' in text
+    assert "morrison-lab.github.io" not in text
+    assert "nosite" not in text  # the answer is still removed
+    assert sites == []
+
+
 def test_moved_label_is_linked_on_the_one_site_that_has_it(sites, capsys):
     lines = student_qmd_links.resolve_links(["[a](@mcs:def-moved) [b](@mcs:def-moved)"], [False])
     address = "https://morrison-lab.github.io/dsc/chapters/graphs.html#def-moved"
@@ -1109,6 +1121,26 @@ def test_an_escaped_backtick_starts_no_code_span(sites):
 def test_check_passes_on_resolved_site_links(project, sites, capsys):
     assert linked(project, LINKED) == 0
     assert check(sources=("hw/hw2.qmd",)) == 0, capsys.readouterr().out
+
+
+@needs_quarto
+def test_check_passes_on_kept_site_links(project, sites, capsys):
+    keep = ("--resolve-site-links", "false")
+    write(project / "hw" / "hw2.qmd", LINKED)
+    assert generate(*keep, sources=("hw/hw2.qmd",)) == 0
+    assert check(*keep, sources=("hw/hw2.qmd",)) == 0, capsys.readouterr().out
+    assert sites == []
+
+
+@needs_quarto
+def test_check_compares_kept_site_links(project, sites, capsys):
+    keep = ("--resolve-site-links", "false")
+    write(project / "hw" / "hw2.qmd", LINKED)
+    assert generate(*keep, sources=("hw/hw2.qmd",)) == 0
+    path = project / "out" / "hw2.qmd"
+    path.write_text(path.read_text().replace("[this](@mcs:def-proof)", "[this](@mcs:def-moved)", 1))
+    assert check(*keep, sources=("hw/hw2.qmd",)) == 1
+    assert "does not match" in capsys.readouterr().out
 
 
 @needs_quarto

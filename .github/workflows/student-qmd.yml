@@ -40,6 +40,10 @@ on:
         description: Keep only the LaTeX macro definitions the source uses, answers included.
         type: boolean
         default: false
+      resolve-site-links:
+        description: Write the real address of each link to a label on another lab site.
+        type: boolean
+        default: true
       drop-front-matter-keys:
         description: Top-level front-matter keys, separated by spaces, to remove from each student file.
         type: string
@@ -117,6 +121,7 @@ jobs:
           student-profile: ${{ inputs.student-profile }}
           drop-render-chunks: ${{ inputs.drop-render-chunks }}
           prune-macros: ${{ inputs.prune-macros }}
+          resolve-site-links: ${{ inputs.resolve-site-links }}
           drop-front-matter-keys: ${{ inputs.drop-front-matter-keys }}
           require-answers: ${{ inputs.require-answers }}
           check: ${{ inputs.check }}

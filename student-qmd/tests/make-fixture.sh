@@ -20,6 +20,9 @@
 #                          div, which the assign filter does not hide
 #   <root>/unrenderable/   the same project with a second source, hw2.qmd,
 #                          that passes the check but cannot be rendered
+#   <root>/sitelink/       the same project with a link to a label that no
+#                          lab site has, which only a run that keeps the
+#                          links as written accepts
 #
 # The two `_inner.qmd` files carry different markers, so the selftest can
 # check the generator picks the one Quarto itself picks.
@@ -95,3 +98,6 @@ What is six times nine?
 FIXTURE-ANSWER-C
 :::
 EOF
+
+cp -R "$good" "$root/sitelink"
+printf '\nSee [a label](@mcs:def-no-such-label-selftest).\n' >> "$root/sitelink/hw/hw1.qmd"
