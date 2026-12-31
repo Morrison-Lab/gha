@@ -19,6 +19,14 @@
   A blackboard-bold letter is flagged with or without an argument, so `\mathbb{R}` is flagged when the file defines a macro for the reals.
   `\mathbb{N}` is left to `check-number-sets`, which asks for a different set.
   Measured 2026-12-25 with `whole-tree: true` on rme: 108 hits, 69 of them `RSS`, and no false one among the hits read.
+- **A transpose typed by hand** (2026-12-31, the `^\top` form of gha#1159).
+  `^\top` and `^{\top}` are flagged when the macros file has a one-argument macro whose body ends in that mark (`\tp`, `\pt`).
+  `^T` passes: it can also be the last time step of a sum or a product, as `^{T}` is in dds's recurrent network subfiles.
+  `^{-\top}` passes too, because no macro prints an inverse transpose.
+  `^{\!\top}` and `^{\,\top}` pass: the author chose that spacing, and `\tp` would change it.
+  Counted 2026-12-31 over the `.qmd` files of lds, sds, mcs, rme, itds, acc, dds, dsc, and cie with `whole-tree: true`:
+  100 in lds, 2 in acc, and none in the other seven.
+  All 17 hits read were transposes.
 
 ## Tests
 
@@ -26,6 +34,7 @@
 the flagged forms (a braced name, the starred form, a single-character name, a command as the name, and inline and display math),
 the unflagged ones (`\operatornamewithlimits`, a font name that no macros file defines, text outside math, and macro definition lines),
 the names typed in a font (applied and bare lowercase names, labels, `\mathbb{N}`, a missing macros file),
+a transpose typed by hand with the lookalikes that pass,
 the skips (fences, spans, comments, front matter, and the allow comment, whose reason is required),
 the diff scoping with moved lines, the skip with no base, the whole-tree mode,
 `main()`'s blocking default, its warn mode, and the defaults that the script, `action.yml`, and the reusable workflow must agree on.

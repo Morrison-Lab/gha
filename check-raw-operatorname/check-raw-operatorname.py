@@ -23,7 +23,9 @@ Also flagged, when the macros file (``CRO_MACROS_FILE``) names the operator:
   superscript is a label and passes;
 - its letter in blackboard bold, as in ``\mathbb{E}[Y]`` or ``\mathbb{R}``,
   with or without an argument, since such a letter is never a common word.
-  ``\mathbb{N}`` is left to ``check-number-sets``.
+  ``\mathbb{N}`` is left to ``check-number-sets``;
+- a transpose typed as ``^\top`` or ``^{\top}``, which ``\tp{...}`` prints. A
+  ``^T`` passes, since it can also be a last time step or an exponent.
 
 Ezra asked on 2026-12-25 whether raw math that has a macro is checked (rme#1800);
 these forms passed every check until then (gha#1159). A name the file does not
@@ -101,6 +103,9 @@ UPRIGHT_RE = re.compile(r"\\(?:text|textrm|textup|mathrm|mathit)\s*\{\s*([A-Za-z
 BLACKBOARD_RE = re.compile(r"\\mathbb\s*(?:\{\s*([A-Z0-9])\s*\}|([A-Z0-9])(?![A-Za-z]))")
 SCRIPTS = r"(?:[_^](?:\{[^{}]*\}|\\[A-Za-z]+|\w))*"
 APPLIED_RE = re.compile(SCRIPTS + OPEN_BRACKET)
+TRANSPOSE_RE = re.compile(r"\^\s*(?:\{\s*\\top\s*\}|\\top(?![A-Za-z]))")
+# A one-argument macro whose body ends in a transpose mark.
+TRANSPOSE_BODY_RE = re.compile(TRANSPOSE_RE.pattern + r"[\s}]*$")
 LABEL_BEFORE_RE = re.compile(r"[_^]\s*\{?\s*$")
 OTHER_CHECKS_LETTERS = frozenset("N")  # check-number-sets flags it
 
@@ -109,9 +114,10 @@ class Operators(NamedTuple):
     """The macros that print each operator name, by the font of the name."""
     upright: Dict[str, List[str]]
     blackboard: Dict[str, List[str]]
+    transpose: List[str]
 
 
-NO_OPERATORS = Operators({}, {})
+NO_OPERATORS = Operators({}, {}, [])
 
 
 class Finding(NamedTuple):
@@ -126,25 +132,29 @@ def load_operators(path: str) -> Optional[Operators]:
     lines = diffscope.read_lines(path)
     if lines is None:
         return None
-    operators = Operators({}, {})
+    operators = Operators({}, {}, [])
     for line in lines:
         definition = MACRO_DEF_RE.match(line)
-        body = definition and NAMED_BODY_RE.match(definition.group(4))
+        if not definition:
+            continue
+        count = int(definition.group(3) or 0)
+        macro = "\\" + (definition.group(1) or definition.group(2)) + "{...}" * count
+        if count == 1 and TRANSPOSE_BODY_RE.search(definition.group(4)):
+            operators.transpose.append(macro)
+        body = NAMED_BODY_RE.match(definition.group(4))
         if not body:
             continue
         font, name, rest = body.groups()
-        count = int(definition.group(3) or 0)
         # The macro prints the name alone, or the name and its bracketed argument.
         if not (OPEN_BRACKET_RE.match(rest) if count else not rest.strip("} ")):
             continue
         table = operators.blackboard if font == "mathbb" else operators.upright
-        macro = "\\" + (definition.group(1) or definition.group(2)) + "{...}" * count
         table.setdefault(name, []).append(macro)
     return operators
 
 
 def font_hits(math: str, operators: Operators) -> List[Tuple[str, str, Tuple[str, ...]]]:
-    """``(text, name, macros)`` for each operator name typed in a font."""
+    """``(text, name, macros)`` for each font name or transpose typed by hand."""
     hits = []
     for m in UPRIGHT_RE.finditer(math):
         name = m.group(1)
@@ -157,6 +167,9 @@ def font_hits(math: str, operators: Operators) -> List[Tuple[str, str, Tuple[str
         name = m.group(1) or m.group(2)
         if name in operators.blackboard and name not in OTHER_CHECKS_LETTERS:
             hits.append((m.start(), m.group(0), name, tuple(operators.blackboard[name])))
+    if operators.transpose:
+        hits.extend((m.start(), m.group(0), r"\top", tuple(operators.transpose))
+                    for m in TRANSPOSE_RE.finditer(math))
     return [(" ".join(text.split()), name, macros) for _, text, name, macros in sorted(hits)]
 
 
