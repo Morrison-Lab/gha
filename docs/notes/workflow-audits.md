@@ -453,7 +453,8 @@ then does the same inside each script and action file it reaches.
   Reviewers: when a job in one of these files gains a step or a script, check it for those.
 - **Why the site renders list all of `scripts/**`:**
   `preview` and `quarto-publish` hand that whole directory to a step, which can call any script in it.
-  So a change to a runner script there also starts the renders, which costs a few minutes and hides nothing.
+  So a change to a runner script there also starts the renders, which costs about nine minutes of job time
+  ([a run on 2026-12-30](https://github.com/Morrison-Lab/gha/actions/runs/52867966650)) and hides nothing.
   The R package jobs name the few scripts they call.
 - **What does not belong in `paths:`:** an action that a composite calls at `@v3`, such as `setup-r`.
   The job runs the tagged copy, so a pull request's own change to it is not tested there.

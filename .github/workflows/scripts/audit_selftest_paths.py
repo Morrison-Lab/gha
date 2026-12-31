@@ -135,12 +135,13 @@ def shape_findings(triggers: dict, paths: list[str], files: set[str]) -> list[st
 def audit(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str]) -> tuple[list[str], int]:
     """Return the findings in one filtered selftest, and how many files its jobs read."""
     triggers = doc[True]
-    where = diffscope.escape_property(path.relative_to(root))
+    where = path.relative_to(root)
     if "paths-ignore" in triggers["pull_request"]:
-        return [f"::error file={where}::{path.name}: this audit cannot check `paths-ignore:`; use `paths:` (gha#1863)."], 0
+        return [f"::error file={diffscope.escape_property(where)}::{path.name}: "
+                "this audit cannot check `paths-ignore:`; use `paths:` (gha#1863)."], 0
     paths = triggers["pull_request"]["paths"]
     readers = files_read(root, path, doc, files)
-    readers.setdefault(path.relative_to(root).as_posix(), "the workflow itself")
+    readers.setdefault(where.as_posix(), "the workflow itself")
     filters = [diffscope.glob_to_regex(pattern) for pattern in paths]
     messages = shape_findings(triggers, paths, files)
     messages += [
@@ -148,7 +149,10 @@ def audit(root: pathlib.Path, path: pathlib.Path, doc: dict, files: set[str]) ->
         for name in sorted(readers)
         if not any(regex.match(name) for regex in filters)
     ]
-    return [f"::error file={where}::{path.name}: {message} (gha#1863)." for message in messages], len(readers)
+    return [
+        f"::error file={diffscope.escape_property(where)}::{path.name}: {message} (gha#1863)."
+        for message in messages
+    ], len(readers)
 
 
 def is_filtered(doc: dict) -> bool:
