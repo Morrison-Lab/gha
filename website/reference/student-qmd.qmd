@@ -59,7 +59,8 @@ For each source, three steps, each able to fail the job:
      but a student has no such filter.
      If the named site lacks the label and one other lab site has it,
      the link goes there with a warning.
-     Set `resolve-site-links` to `false` when another lab site renders the files with that filter:
+     Set `resolve-site-links` to `false`
+     when another lab site renders the files with that filter:
      the links are then copied as written.
 
    It fails rather than guess on a missing include, unbalanced divs,
@@ -70,7 +71,8 @@ For each source, three steps, each able to fail the job:
    `[text](@mcs:def-truth-table)` on one line of the text
    (not in an attribute value such as a callout's `title`,
    nor in a cell option such as `fig-cap`).
-   With `resolve-site-links: false` it does not look at references to other lab sites, so none of them fails it.
+   With `resolve-site-links: false` it does not look at references
+   to other lab sites, so none of them fails it.
 
    Write answers with `:::` div syntax, not raw HTML.
    Pandoc reads `<div class="sol">` as the same div as `::: {.sol}`,
@@ -89,7 +91,8 @@ For each source, three steps, each able to fail the job:
    or an `@site:id` reference to another lab site,
    or differs in any other way from its source's AST
    with those parts taken out and those links given their addresses.
-   With `resolve-site-links: false`, those references are allowed and must match the source as written.
+   With `resolve-site-links: false`, those references are allowed
+   and must match the source as written.
    A source div classed `.solution`, `.answer` or the like fails too:
    the assign filter passes such a div through untouched,
    so an answer written in one would reach every student.
