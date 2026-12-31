@@ -61,6 +61,8 @@ def test_dropping_the_include_leaves_the_crossref_dangling(tmp_path):
     "## Intro {#sec-a}\n",
     "$$\nx = 1\n$$ {#eq-a}\n",
     "![A plot.](a.png){#fig-a}\n",
+    "![A plot.](a.png){.wide #fig-a}\n",
+    "![A plot.](a.png){.wide#fig-a}\n",
     "```{r}\n#| label: fig-a\nplot(1)\n```\n",
     "```{r}\n#| lst-label: lst-a\nx <- 1\n```\n",
     "```{r}\n#| label: fig-a\n#| fig-subcap: [One, Two]\nplot(1); plot(2)\n```\n",
@@ -69,6 +71,12 @@ def test_each_way_of_defining_an_id(tmp_path, definition):
     ref = {"sec": "@sec-a", "eq": "@eq-a", "fig": "@fig-a and @fig-a-2", "lst": "@lst-a"}
     prefix = next(p for p in ref if f"{p}-a" in definition)
     assert ids(tmp_path, **{"hw.qmd": definition + f"\nSee {ref[prefix]}.\n"}) == []
+
+
+@pytest.mark.parametrize("target", ["#exr-a", "https://example.org/x.html#exr-a"])
+def test_a_link_target_in_a_formula_defines_no_id(tmp_path, target):
+    formula = "$$\nx = 1 \\quad \\text{(\\href{%s}{squares})}\n$$ {#eq-x}\n" % target
+    assert ids(tmp_path, **{"hw.qmd": formula + "\nSee @exr-a.\n"}) == ["exr-a"]
 
 
 @pytest.mark.parametrize("text", [

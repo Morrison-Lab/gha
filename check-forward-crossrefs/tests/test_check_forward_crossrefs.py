@@ -109,6 +109,15 @@ def test_label_inside_the_div_is_not_forward(tmp_path, monkeypatch):
     assert scan(tmp_path, monkeypatch, mentions=False).findings == []
 
 
+@pytest.mark.parametrize("target", ["#def-risk",
+                                    "https://morrison-lab.github.io/lds/risk.html#def-risk"])
+def test_a_link_target_in_a_formula_is_not_a_definition(tmp_path, monkeypatch, target):
+    text = ("::: {#sol-x}\nUse [risk](#def-risk).\n:::\n\n"
+            "$$\nx = 1 \\quad \\text{(\\href{%s}{risk})}\n$$ {#eq-x}\n" % target)
+    write_site(tmp_path, {"one.qmd": text})
+    assert scan(tmp_path, monkeypatch, mentions=False).findings == []
+
+
 def test_prose_outside_the_listed_divs_is_not_same_page_checked(tmp_path, monkeypatch):
     text = "As @fig-x shows below.\n\n![A plot](x.svg){#fig-x}\n"
     write_site(tmp_path, {"one.qmd": text})

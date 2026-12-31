@@ -95,6 +95,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "check-common"))
 import basetree  # noqa: E402
 import diffscope  # noqa: E402
+import mdmask  # noqa: E402
 import priorsites  # noqa: E402
 
 
@@ -128,7 +129,7 @@ def compile_label_res(extra: Optional[Set[str]] = None) -> None:
     global LABEL_ATTR_RE, CHUNK_LABEL_RE, AT_REF_RE, LINK_REF_RE, SITE_REF_RE, SITE_URL_RE
     names = sorted(set(PREFIXES) | set(extra or ()), key=len, reverse=True)
     p = "|".join(re.escape(n) for n in names)
-    LABEL_ATTR_RE = re.compile(r"\{[^{}]*?#((?:%s)-[\w:.-]*\w)" % p)
+    LABEL_ATTR_RE = re.compile(mdmask.ATTR_ID_OPEN + r"((?:%s)-[\w:.-]*\w)" % p)
     CHUNK_LABEL_RE = re.compile(r"^\s*#\|\s*label:\s*[\"']?((?:%s)-[\w:.-]*\w)" % p)
     AT_REF_RE = re.compile(r"(?<![\w@/.])@((?:%s)-[\w:.-]*\w)" % p)
     LINK_REF_RE = re.compile(r"\]\(\s*<?([^)\s#>]*)#((?:%s)-[\w:.-]*\w)>?[^)]*\)" % p)
