@@ -28,8 +28,20 @@ The course covers it [@uw2026cse446, {Lectures 3 and 4}].
 
 which print as `[4, Secs. 1.1, 4.1]` and `[5, Lectures 3 and 4]`.
 A list lets the style pluralize the label.
-Braces keep the locator inside the citation as written,
+Braces keep the locator inside the citation,
 which suits a label the style does not know, such as "Lectures" or "entries".
+
+Start the braces with "in" when their text starts with a label Pandoc knows
+(gha#3313):
+
+```markdown
+The proof uses a rank argument [@key, {in Section 8.1, p. 278}].
+```
+
+This locator prints as `[1, in Section 8.1, p. 278]`.
+Without "in", the style still rewrites the label,
+and it prints `[1, Secs. 8.1, p. 278]` for one section.
+
 Checked with Quarto's Pandoc 3.10,
 the lab's `numeric-author.csl`, and its `numeric-citations.lua`.
 
@@ -72,10 +84,12 @@ This rule is off by default,
 because an author-date style prints the same text inside the parentheses.
 Turn it on where the citation style is numeric.
 
-*Writers:* put any locator other than a known label and its numbers in braces.
+*Writers:* put any locator other than a known label and its numbers in braces,
+and start the braces with "in" when a known label comes first.
 *Reviewers:* the check reads only added lines,
 so look at the rendered page
-for a locator that an older line leaves outside its brackets.
+for a locator that an older line leaves outside its brackets,
+or a plural label, such as "Secs.", for one section.
 
 ### Web links that stop at the top of a page {#web-parts}
 

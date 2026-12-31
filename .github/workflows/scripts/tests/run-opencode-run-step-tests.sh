@@ -155,9 +155,17 @@ case "$kind" in
   # Silent past the plain stall window, then answers.
   slow) printf '> plan * model\n' >&2; sleep 3
         printf '# review\n\n### Verdict\nAPPROVE\n'; exit 0 ;;
-  # gha#2904: grows past the memory limit, after a line on stderr that
-  # GitHub would read as a workflow command.
+  # gha#2904: grows past the memory limit, after a line on stderr and one in
+  # its log (gha#3318) that GitHub would read as workflow commands.
   greedy) printf '> plan * model\n::error::grep big.json\n' >&2
+          mkdir -p "$XDG_DATA_HOME/opencode/log"
+          {
+            printf 'timestamp=1 level=INFO message=evaluated permission=grep\n'
+            printf 'timestamp=1 level=INFO a\r::error::see https://example.test/wrk_1/go now\n'
+            printf 'timestamp=1 level=INFO ##[error]key %s\n' "$OPENCODE_API_KEY"
+            printf 'timestamp=1 level=INFO odd\000 \377 bytes\n'
+            printf 'timestamp=1 level=ERROR request="x level=INFO diff"\n'
+          } > "$XDG_DATA_HOME/opencode/log/opencode.log"
           big="$(head -c 90000000 /dev/zero | tr '\0' a)"
           sleep 20; echo "${#big}"; exit 1 ;;
   # gha#2558: the CLI's log line when it summarizes a full session.
@@ -807,15 +815,23 @@ if [[ -r /proc/meminfo ]]; then
   fi
   for line in '^OpenCode is using [0-9]+ MB, over the 60 MB limit' \
               '^stderr: ::error::grep big\.json$' \
+              '^log: timestamp=1 level=INFO message=evaluated permission=grep$' \
+              '^log: timestamp=1 level=INFO odd' \
+              '^log: timestamp=1 level=INFO # #\[error\]key \(key\)$' \
+              '^log: ::error::see \(link\) now$' \
               '^::notice::OpenCode attempt 1/3 used more than 60 MB of memory; retrying with '; do
-    if ! grep -qE "$line" "$tmp/out-greedy.txt"; then
+    if ! grep -aqE "$line" "$tmp/out-greedy.txt"; then
       echo "FAIL [greedy]: no line matches '$line'" >&2
       sed 's/^/    /' "$tmp/out-greedy.txt" >&2
       exit 1
     fi
   done
-  if grep -q '^::error::grep' "$tmp/out-greedy.txt"; then
-    echo "FAIL [greedy]: the CLI's stderr reached the log as a workflow command" >&2
+  if grep -aqE '^::error::(grep|see)|##\[' "$tmp/out-greedy.txt"; then
+    echo "FAIL [greedy]: the CLI's text reached the job log as a workflow command" >&2
+    exit 1
+  fi
+  if grep -aq 'level=ERROR' "$tmp/out-greedy.txt"; then
+    echo "FAIL [greedy]: an ERROR line, which can quote the request, reached the job log" >&2
     exit 1
   fi
 

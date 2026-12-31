@@ -173,6 +173,7 @@ def test_whole_locator_message_quotes_the_locator_and_names_the_fix():
     (hit,), _ = ccl.scan_file(["[@a, p. 3; @b, appendix B]"], whole=True)
     message = ccl.format_message(hit)
     assert '"appendix B"' in message and '"[@key, {Appendix B}]"' in message
+    assert '"[@key, {in Section 8.1, p. 278}]"' in message
 
 
 def test_whole_locator_is_linear_on_a_long_locator():
@@ -214,6 +215,7 @@ def test_allow_comment_without_a_reason_does_not_exempt():
 
 def test_message_names_both_fixes_and_the_source():
     message = ccl.format_message(ccl.Finding(1, "[@key, pp. 3 and 4]", "and"))
+    assert '"[@key, {in Section 8.1, p. 278}]"' in message
     assert "[@key, pp. 3 and 4]" in message and '"and"' in message
     assert '"Sections 1.1, 4.1"' in message
     assert '"{Lectures 3 and 4}"' in message
