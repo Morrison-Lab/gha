@@ -16,7 +16,11 @@ On 2027-01-01 the list grew from the exercises of lds and ten public notes repos
 On that text, `check-exercise-ends-with-task` went from 365 findings to 97.
 `check-exercise-question-paragraph` lost 47 findings and gained 100.
 Most of the new ones mix scenario with an instruction.
-Each of the others holds only instructions, but the check misses one instruction in it, such as "Keep a state of two numbers."
+Eleven were false.
+Nine of those held only instructions, but the check missed one, such as "Keep a state of two numbers."
+`STEP_RE`, `PART_LABEL_RE`, and the verb "extract" cleared those nine (gha#3427).
+The other two remain: each opens an instruction or a setup sentence with "Use" or "Take", and no word list tells the two apart.
+With them, the paragraph check went from 604 findings to 589, and `check-exercise-ends-with-task` from 97 to 94.
 The list is not complete: add a verb when an exercise shows one that is missing.
 
 Exercises open their setup with some imperatives, as in "Split the n observations into batches".

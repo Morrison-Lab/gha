@@ -93,9 +93,15 @@ def test_trailing_non_task_block_is_flagged(body, word):
     ("Pick the columns named in the vector `c(\"mpg\", \"weight\")`\n"
      "together with `year`, and number the rows from 1."),
     "Use the score equation to show that $a = 0$.",
+    "**(d)** Compute the second derivative.",
 ])
 def test_an_instruction_in_the_last_paragraph_passes(last):
     assert reasons(exercise("Use the Auto data.\n\n" + last)) == []
+
+
+def test_an_instruction_behind_a_part_label_passes():
+    body = "Let $p$ be a probability.\n\n**(d)** Compute the second derivative."
+    assert reasons(body) == []
 
 
 def test_a_setup_sentence_with_use_is_still_flagged():

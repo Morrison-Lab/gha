@@ -22,6 +22,12 @@ After, Assuming, At, Before, By, Each, For, From, If, In, On, Under,
 Using, When, With, or Without.
 Then the text after a comma decides,
 so "For each group, find the mean." is a task.
+A part label in parentheses, such as `(d)`, `**(d)**`, or `(ii)`,
+is dropped before the sentence is judged.
+A sentence that opens with Assign, Randomly assign, Keep, Leave, Look, Loop,
+Start, or Work
+and has no task verb after it counts as neither,
+because it can belong to the setup or to the task.
 Every other sentence of prose counts as scenario.
 A paragraph with both kinds is reported.
 Sentences are found by punctuation,

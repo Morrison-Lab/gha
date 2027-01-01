@@ -18,6 +18,9 @@ the comment below. A sentence that opens like setup (``SETUP_RE``: "Use", "Take"
 "Split", ...) is a task only when a task verb follows a comma, "and" or "to"
 ("Use the table to find the risk."). After a lead-in (``LEAD_IN_RE``: "For each
 group, ...", "Using ..., ..."), the text that follows a comma is judged.
+The label of a part ("(d)", "**(d)**") is dropped first. A sentence that opens
+with a step verb (``STEP_RE``: "Look", "Keep", "Start", ...) and has no task verb
+after it counts as neither kind, because it can belong to either.
 A noun that looks like a verb can fool both rules ("Use the training and test
 sets."); exempt an exercise it makes this check report with the comment below.
 Every other sentence in prose counts as scenario.
@@ -73,15 +76,17 @@ MATH_RE = re.compile(r"\$[^$]*\$")
 LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 ABBREV_RE = re.compile(r"\b(?:e\.g|i\.e|vs|etc|cf|Fig|No)\.")
 SPLIT_RE = re.compile(r"(?<=[.?!])[\"')\]]*\s+")
+# The label of one part of an exercise: "(d)", "**(d)**" or "(ii)".
+PART_LABEL_RE = re.compile(r"^[*_]*\((?:[a-z]|[ivx]+|\d+)\)[*_]*\s+", re.I)
 LEAD_RE = re.compile(r"^(?:then|also|next|finally|and|now|lastly),?\s+", re.I)
 
 TASK_VERBS = frozenset("""
     add answer apply approximate argue build calculate check choose classify
     combine compare compute conclude confirm construct convert count decide
     deduce define derive describe design determine differentiate draw estimate
-    evaluate expand explain exponentiate express find fit flatten get give
+    evaluate expand explain exponentiate express extract find fit flatten get give
     graph guess identify implement interpret justify linearize list locate
-    make match minimize multiply name pick plot predict print propose prove
+    make match maximize minimize multiply name pick plot predict print propose prove
     prune put recognize recompute recover refit repeat report rewrite round
     run say select show simplify simulate sketch solve standardize state
     substitute subtract suggest sum summarize tabulate tally test verify write
@@ -94,6 +99,9 @@ SECOND_VERB_RE = re.compile(r"(?:,|\band|\bto)\s+(?:then\s+)?[*_]*(?=([a-z]+))",
 # "For each group, find the mean." is a task: the text after a comma is judged on its own.
 LEAD_IN_RE = re.compile(r"^(?:after|assuming|at|before|by|each|for|from|if|in|on|under|using"
                         r"|when|with|without)\b", re.I)
+# An instruction that opens with one of these can be setup or part of the task, and its words do
+# not say which, so it makes no paragraph mixed: "Look at the figure. Name its largest group."
+STEP_RE = re.compile(r"^(?:(?:randomly\s+)?assign|keep|leave|look|loop|start|work)\s", re.I)
 
 
 VERB_FORMS = frozenset("""
@@ -121,7 +129,7 @@ def sentences(paragraph: str) -> List[str]:
 def is_instruction(text: str) -> bool:
     """Whether text opens with an instruction, with no lead-in before it."""
     text = LEAD_RE.sub("", text.lstrip("(*_\"' "))
-    if SETUP_RE.match(text):
+    if SETUP_RE.match(text) or STEP_RE.match(text):
         return any(word.lower() in TASK_VERBS for word in SECOND_VERB_RE.findall(text))
     words = [w.lower() for w in re.findall(r"[A-Za-z]+", text[:60])]
     # "67% report a recent mammogram." opens with a number, so its first word is not a command.
@@ -133,6 +141,7 @@ def is_instruction(text: str) -> bool:
 
 def is_task(sentence: str) -> bool:
     """Whether a sentence asks a question or gives an instruction."""
+    sentence = PART_LABEL_RE.sub("", sentence)
     if sentence.rstrip("\"')]*_ ").endswith("?"):
         return True
     text = LEAD_RE.sub("", sentence.lstrip("(*_\"' "))
@@ -141,9 +150,15 @@ def is_task(sentence: str) -> bool:
     return is_instruction(text)
 
 
+def is_step(sentence: str) -> bool:
+    """Whether a sentence opens with a verb that fits setup and task alike."""
+    text = PART_LABEL_RE.sub("", sentence).lstrip("(*_\"' ")
+    return STEP_RE.match(LEAD_RE.sub("", text)) is not None
+
+
 def mixed(paragraph: str) -> bool:
     """Whether a paragraph holds both a task and scenario information."""
-    kinds = {is_task(s) for s in sentences(paragraph)}
+    kinds = {is_task(s) for s in sentences(paragraph) if is_task(s) or not is_step(s)}
     return kinds == {True, False}
 
 
