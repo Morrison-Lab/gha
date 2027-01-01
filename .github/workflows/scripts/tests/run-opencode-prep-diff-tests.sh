@@ -171,6 +171,25 @@ echo 'a.qmd linguist-generated=false' > "$tmp/attrs-false"
 NET_FILE="$tmp/generated.patch" ATTRS_FILE="$tmp/attrs-false" run_case marked-false 5000 2000
 check_case marked-false 1
 
+# Over the cap, a deleted data file keeps its header and a count. A data file
+# that only changed, and a deleted file of another kind, keep every line.
+{
+  printf 'diff --git a/d.csv b/d.csv\ndeleted file mode 100644\n--- a/d.csv\n+++ /dev/null\n@@ -1,900 +0,0 @@\n'
+  seq 1 900 | sed 's/^/-row /'
+  printf 'diff --git a/e.csv b/e.csv\n--- a/e.csv\n+++ b/e.csv\n@@ -1 +1 @@\n-was\n+is\n'
+  printf 'diff --git a/f.qmd b/f.qmd\ndeleted file mode 100644\n--- a/f.qmd\n+++ /dev/null\n@@ -1 +0,0 @@\n-prose\n'
+} > "$tmp/deleted-data.patch"
+NET_FILE="$tmp/deleted-data.patch" run_case deleted-data 5000 2000
+check_case deleted-data 0
+[[ "$(cat "$tmp/ws-deleted-data/.opencode-review-input/pr.diff")" == \
+   $'diff --git a/d.csv b/d.csv\ndeleted file mode 100644\n--- a/d.csv\n+++ /dev/null\n[deleted data file: 900 lines left out]\ndiff --git a/e.csv b/e.csv\n--- a/e.csv\n+++ b/e.csv\n@@ -1 +1 @@\n-was\n+is\ndiff --git a/f.qmd b/f.qmd\ndeleted file mode 100644\n--- a/f.qmd\n+++ /dev/null\n@@ -1 +0,0 @@\n-prose' ]] \
+  || { echo "FAIL [deleted-data]: the wrong lines were left out" >&2; exit 1; }
+# Under the cap the rows stay.
+NET_FILE="$tmp/deleted-data.patch" run_case deleted-data-fits 10 400000
+grep -qx 'diff-deleted-data=1' "$tmp/gho-deleted-data.txt" &&
+  grep -qx 'diff-deleted-data=0' "$tmp/gho-deleted-data-fits.txt" \
+  || { echo "FAIL [deleted-data]: diff-deleted-data is wrong" >&2; exit 1; }
+
 # A second run in the same workspace (a re-run on a reused self-hosted
 # checkout) replaces the old input rather than failing on the existing dir.
 run_case rerun 10 400000 long
@@ -258,7 +277,7 @@ write_prompt() {
     DIFF_FILE="$tmp/ws-$1/.opencode-review-input/pr.diff" \
     NAMES_FILE="$tmp/ws-$1/.opencode-review-input/changed-files.txt" \
     ANSWERS_FILE="${ANSWERS_FILE:-}" \
-    REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 DIFF_TRIMMED=1 DIFF_GENERATED=1 PROMPT_ADDENDUM='' \
+    REPO=o/r PR_NUMBER=1 DIFF_TRUNCATED=0 DIFF_TRIMMED=1 DIFF_GENERATED=1 DIFF_DELETED_DATA=1 PROMPT_ADDENDUM='' \
     HEAD_SHA=0123456789abcdef0123456789abcdef01234567 \
     bash "$tmp/prompt-step.sh"
   sed -n 's/^prompt-file=//p' "$tmp/gho-prompt-$1.txt"
@@ -270,6 +289,8 @@ grep -q 'context lines was replaced by one line holding a tilde' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not say the context is gone" >&2; exit 1; }
 grep -q 'marks as generated were replaced by a count' "$prompt" \
   || { echo "FAIL [prompt]: the prompt does not say generated lines are gone" >&2; exit 1; }
+grep -q 'deleted .csv or .tsv file were replaced by a count' "$prompt" \
+  || { echo "FAIL [prompt]: the prompt does not say deleted data is gone" >&2; exit 1; }
 # gha#3113: the reviewer failed pull requests by predicting that a check which
 # had passed would fail, or that a line needed a check's allow comment.
 rules="$(tr -s ' \n' ' ' < "$prompt")"
