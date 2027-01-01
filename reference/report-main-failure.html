@@ -87,9 +87,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-0f87f2f18e9d8979d16f1f119c97d98f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1815,7 +1815,7 @@ cookieconsent.run({
 <p>Follow up when a workflow fails on the default branch. Call it from a <code>workflow_run</code> stub; see <code>examples/report-main-failure.yml</code>.</p>
 <ul>
 <li>A cancelled or skipped run is ignored.</li>
-<li>A first-attempt failure whose failed jobs all look like infrastructure is re-run once, and no issue is filed. A job looks like infrastructure when it failed in set-up or checkout, when no step failed, or when its log says that its cluster job did not run normally.</li>
+<li>A first-attempt failure whose failed jobs all look like infrastructure is re-run once, and no issue is filed. A job looks like infrastructure when it failed in set-up or checkout, when no step failed, or when its log says that its cluster job did not run normally or that Pandoc crashed (exit code 139).</li>
 <li>Any other failure files or updates one issue per workflow, titled <code>Main CI failing: &lt;workflow&gt;</code>, through the same deduplication as <a href="../reference/report-failure.html"><code>report-failure.yml</code></a>. A second infrastructure-looking failure carries the <code>infra-suspect</code> label.</li>
 <li>A success on the default branch comments on that issue with the green run and closes it, unless the issue reports a failure of a newer run: a late success on an older commit leaves it open.</li>
 </ul>
