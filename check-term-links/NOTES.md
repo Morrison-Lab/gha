@@ -20,3 +20,4 @@
   (acc, cie, csci201, dds, dsc, ifp, itds, lads, lds, mcs, mds, pds, psw, rme, sds, vcods, and win)
   reported 31 links: 14 in lds, 13 in rme, 2 in sds, and 1 each in cie and itds.
   The target of each one defines something more specific than the link's text.
+  The rule only warns, but a repository with an annotation gate still stops on it.

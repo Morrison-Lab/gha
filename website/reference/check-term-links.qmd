@@ -156,8 +156,8 @@ Never link its first word alone to the other concept
   such as "[model](...#def-statistical-model)".
   A definition on a site that the run does not read is judged by its id alone.
   For a link that should stay short, put the allow comment on its line.
-  This rule is always a warning, whatever `fail` says;
-  a repository with an annotation gate still stops on it.
+  This rule is always a warning, whatever `fail` says.
+  A repository with an annotation gate still stops on it.
 - **`no-definition`.**
   A bold term in a passage that is not a definition div, and that matches no
   known term: it is introduced as technical and defined nowhere.
