@@ -15,6 +15,10 @@ filters candidate ideas against our repository's explicit scope,
 verifies that issues do not duplicate existing open or closed issues,
 and files actionable, evidence-backed opportunity issues.
 
+Each run writes its report to the run's summary.
+A run in which Claude wrote no report fails.
+A run that skips Claude passes, with an annotation that gives the reason.
+
 ## Inputs
 
 | Input | Type | Default | Description |
