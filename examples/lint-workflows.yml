@@ -18,9 +18,11 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/lint-workflows.yml@v3
-    # with:
-    #   path: '.'                       # root path to audit
-    #   pedantic: true                  # also emit zizmor code-smell findings
-    #   fail: false                     # warn instead of failing on findings --
-    #                                   # useful while working through a
-    #                                   # pre-existing backlog
+    with:
+      # Audit Dependabot's file in a repository with submodules too.
+      dependabot-with-submodules: true
+      # path: '.'                       # root path to audit
+      # pedantic: true                  # also emit zizmor code-smell findings
+      # fail: false                     # warn instead of failing on findings --
+      #                                 # useful while working through a
+      #                                 # pre-existing backlog

@@ -14,7 +14,8 @@ are worth running.
 
 | Input                 | Type    | Default                                                            | Description                                                                                                     |
 | ---------------------- | ------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `path`                 | string  | `'.'`                                                                 | Root path (relative to the caller repo) to audit. zizmor collects both workflows and composite actions under it, respecting `.gitignore`; in a repository with submodules it audits only the files git tracks there, so a submodule's workflows are skipped. |
+| `path`                 | string  | `'.'`                                                                 | Root path (relative to the caller repo) to audit. zizmor collects workflows, composite actions, and Dependabot's file under it, respecting `.gitignore`; in a repository with submodules it audits only the files git tracks there, so a submodule's workflows are skipped, and Dependabot's file needs `dependabot-with-submodules`. |
+| `dependabot-with-submodules` | boolean | `false` | In a repository with submodules, audit Dependabot's file too. With no submodules, zizmor always reads it. |
 | `actionlint-version`   | string  | `'v1.7.12'`                                                           | actionlint release tag to install.                                                                                |
 | `actionlint-checksum`  | string  | (pinned SHA-256 for the default version's `linux_amd64` tarball)     | Expected SHA-256 of the pinned `actionlint-version`'s `linux_amd64` release tarball, verified before extracting it. Update alongside `actionlint-version`. |
 | `zizmor-version`       | string  | `'1.28.0'`                                                            | zizmor PyPI package version to install.                                                                           |
@@ -79,6 +80,9 @@ Before you add the first `dependabot.yml` to a repository that pins its actions:
   The exception is a `gitsubmodule` entry for the lab's own macros,
   whose updates the sites need at once.
   Mark that entry with `# zizmor: ignore[dependabot-cooldown]`.
+- In a repository with submodules, set `dependabot-with-submodules: true`.
+  Otherwise this workflow does not read `dependabot.yml` there,
+  and prints a line in its log that says so.
 
 ## Landing on a repo with pre-existing findings
 
@@ -115,13 +119,15 @@ jobs:
     permissions:
       contents: read
     uses: Morrison-Lab/gha/.github/workflows/lint-workflows.yml@v3
-    # with:
-    #   path: '.'                       # root path to audit
-    #   pedantic: true                  # also emit zizmor code-smell findings
-    #   fail: false                     # warn instead of failing on findings --
-    #                                   # useful while working through a
-    #                                   # pre-existing backlog
-    #   runs-on: private-runner                # self-hosted runner label (private repositories only)
+    with:
+      # Audit Dependabot's file in a repository with submodules too.
+      dependabot-with-submodules: true
+      # path: '.'                       # root path to audit
+      # pedantic: true                  # also emit zizmor code-smell findings
+      # fail: false                     # warn instead of failing on findings --
+      #                                 # useful while working through a
+      #                                 # pre-existing backlog
+      # runs-on: private-runner                # self-hosted runner label (private repositories only)
 ```
 
 See the [`examples/`](https://github.com/Morrison-Lab/gha/tree/main/examples)
