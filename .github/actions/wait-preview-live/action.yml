@@ -1,0 +1,38 @@
+name: Wait until a PR preview is live
+description: >-
+  After preview-deploy.yml pushes a preview to gh-pages, waits until the
+  preview's URL serves the stamp file written before the push, so the comment
+  that links the preview is posted once the page is live (gha#3415). It reads
+  the served file, so it needs no permission. A timeout is a notice, not a
+  failure, and a preview behind a sign-in is not waited for.
+
+inputs:
+  preview-url:
+    description: The preview's base URL, as pr-preview-action gives it.
+    required: true
+  stamp:
+    description: The text the stamp file holds, unique to the run.
+    required: true
+  wait-minutes:
+    description: The longest wait, in whole minutes. `0` turns the wait off.
+    required: false
+    default: "5"
+
+outputs:
+  live:
+    description: >-
+      `true` once the stamp was served, `false` when the wait ran out, and
+      `skipped` when the wait was off or the preview is behind a sign-in.
+    value: ${{ steps.wait.outputs.live }}
+
+runs:
+  using: composite
+  steps:
+    - name: Wait until the preview serves its stamp
+      id: wait
+      shell: bash
+      env:
+        WPL_PREVIEW_URL: ${{ inputs.preview-url }}
+        WPL_STAMP: ${{ inputs.stamp }}
+        WPL_WAIT_MINUTES: ${{ inputs.wait-minutes }}
+      run: python3 "${{ github.action_path }}/wait_preview_live.py"

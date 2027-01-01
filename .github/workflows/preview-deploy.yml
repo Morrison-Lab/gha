@@ -37,6 +37,14 @@ on:
           it. `0` turns the wait off.
         type: number
         default: 15
+      live-wait-minutes:
+        description: >-
+          After the push, wait up to this many minutes for the preview to go
+          live before posting the comment that links it (gha#3415). The wait
+          holds the deploy job's runner, and a preview behind a sign-in is not
+          waited for. `0` turns the wait off.
+        type: number
+        default: 5
       max-site-mb:
         description: >-
           Fail when the whole `gh-pages` branch, previews included, would grow
@@ -263,6 +271,15 @@ jobs:
         with:
           site-dir: ${{ github.workspace }}/_preview_download/site
 
+      # The stamp lets "Wait until the preview is live" below tell this push's
+      # build from an older one (gha#3415). The run id and attempt are unique
+      # to the run and say nothing a reader of the PR cannot already see.
+      - name: Stamp the preview
+        if: steps.meta.outputs.action == 'deploy'
+        env:
+          STAMP: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: printf '%s\n' "$STAMP" > _preview_download/site/preview-stamp.txt
+
       # A push to gh-pages cancels the GitHub Pages build already running.
       # A large site's build takes minutes, so on a busy day each preview
       # push cancelled the build before it, and the main site's publish never
@@ -309,6 +326,22 @@ jobs:
           action: ${{ steps.meta.outputs.action }}
           pr-number: ${{ steps.meta.outputs.pr-number }}
           source-dir: ${{ github.workspace }}/_preview_download/site
+
+      # The comment used to be posted right after the push, before Pages had
+      # built it, so a reader who followed the link at once got the old page
+      # or a 404 (gha#3415). This holds the runner for the build, about 2 to 3
+      # minutes on lds, at most `live-wait-minutes`. The other way, a small
+      # caller workflow that edits the comment when `pages-build-deployment`
+      # completes, holds no runner but needs a new stub in every caller.
+      - name: Wait until the preview is live
+        id: live
+        if: steps.meta.outputs.action == 'deploy' && steps.push.outcome == 'success'
+        continue-on-error: true
+        uses: Morrison-Lab/gha/.github/actions/wait-preview-live@v3
+        with:
+          preview-url: ${{ steps.preview.outputs.preview-url }}
+          stamp: ${{ github.run_id }}-${{ github.run_attempt }}
+          wait-minutes: ${{ inputs.live-wait-minutes }}
 
       # Delete any existing pr-preview sticky comment(s) so the fresh comment
       # posted below lands at the BOTTOM of the conversation instead of being
@@ -360,7 +393,7 @@ jobs:
             :---:
             :rocket: **Preview available at:** ${{ steps.preview.outputs.preview-url }}
 
-            <sub>Built to branch [`gh-pages`](${{ github.server_url }}/${{ github.repository }}/tree/gh-pages) at ${{ steps.preview.outputs.action-start-time }}. The link shows this version once a GitHub Pages build that includes it succeeds, usually within a few minutes.</sub>
+            <sub>Built to branch [`gh-pages`](${{ github.server_url }}/${{ github.repository }}/tree/gh-pages) at ${{ steps.preview.outputs.action-start-time }}. ${{ steps.live.outputs.live == 'true' && 'GitHub Pages is serving this version now.' || 'The link shows this version once a GitHub Pages build that includes it succeeds, usually within a few minutes.' }}</sub>
 
       - name: Remove preview comment
         uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
