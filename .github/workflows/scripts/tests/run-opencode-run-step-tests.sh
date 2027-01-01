@@ -680,7 +680,8 @@ STALL=60 RATE=10 FALLBACK=fb run_scenario rateclears 3 "$tmp/s-rateclears.tsv"
 assert_outputs rateclears 0 1
 
 # It never lengthens the stall window, and a run that ends on one fails
-# rather than being waived, since a rate limit clears.
+# rather than being waived, since a rate limit clears. The free fallback's
+# rate limit after a usage limit is the exception (gha#3421).
 printf 'ratelimit\nlimit\n' > "$tmp/s-ratelast.tsv"
 STALL=2 RATE=60 FALLBACK=fb run_scenario ratelast 3 "$tmp/s-ratelast.tsv"
 assert_outputs ratelast 124 2
@@ -728,6 +729,31 @@ if ! grep -q 'visibility == .public.' "$workflow"; then
   echo "FAIL [visibility]: REPO_IS_PUBLIC must test visibility == 'public'" >&2
   exit 1
 fi
+
+# gha#3421: the other models at a usage limit and the free fallback
+# rate-limited on every try is waived, and the reason says so.
+printf 'limit\nlimit\nratelimit\nratelimit\nratelimit\n' > "$tmp/s-freerate.tsv"
+PUBLIC=true STALL=60 RATE=1 FALLBACK="fb1 $free" run_scenario freerate 3 "$tmp/s-freerate.tsv"
+assert_outputs freerate 124 5
+if ! grep -qx 'limited=true' "$tmp/gho-freerate.txt" ||
+   ! grep -q '^limit-reason=.*usage limit.* The free fallback was rate-limited\.$' "$tmp/gho-freerate.txt"; then
+  echo "FAIL [freerate]: want a waiver naming the rate limit, got: $(cat "$tmp/gho-freerate.txt")" >&2
+  exit 1
+fi
+# With no usage limit there is nothing to waive, and a hang still counts.
+printf 'ratelimit\n' > "$tmp/s-freerateonly.tsv"
+PUBLIC=true MODEL="$free" STALL=60 RATE=1 run_scenario freerateonly 1 "$tmp/s-freerateonly.tsv"
+assert_outputs freerateonly 124 1
+printf 'limit\nratelimit\nhang\n' > "$tmp/s-freeratehang.tsv"
+PUBLIC=true STALL=2 RATE=1 FALLBACK="$free" run_scenario freeratehang 2 "$tmp/s-freeratehang.tsv"
+assert_outputs freeratehang 124 3
+for name in freerateonly freeratehang; do
+  if ! grep -qx 'limited=false' "$tmp/gho-$name.txt"; then
+    echo "FAIL [$name]: want limited=false, got: $(cat "$tmp/gho-$name.txt")" >&2
+    exit 1
+  fi
+done
+echo "pass [free-fallback-rate-limit]"
 
 # It may be slow, so it gets three times the stall window: a pause
 # longer than the plain window must not kill it.

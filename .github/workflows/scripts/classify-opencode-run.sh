@@ -16,8 +16,9 @@
 # when the job reaches its time limit. That is a failed run (gha#2734),
 # whatever <limited> says.
 #
-# <limited> is 'true' when the run step stopped because its last attempt
-# reached the account's usage limit with no other model to try. A failed
+# <limited> is 'true' when the run step stopped at the account's usage limit
+# with no other model to try; a free fallback may have ended at its own rate
+# limit instead (gha#3421). A failed
 # run with it set is `waived`, not `failed` (psw#908): the limit is the
 # account's state, not a fault in the pull request or the workflow.
 #
@@ -96,8 +97,8 @@ if [[ "$limited" == true ]]; then
   echo "headline=OpenCode review waived: the account's usage limit was reached."
   echo
   cat <<'EOF'
-Every model this run could try reached the OpenCode account's usage limit,
-so no review ran. This says nothing about the pull request, so the check is
+The OpenCode account's usage limit was reached, and no other model could
+review (each was at a limit, rate-limited or not found), so no review ran. This says nothing about the pull request, so the check is
 skipped rather than failed. Re-run the review after the limit resets, or get
 the read from another reviewer.
 EOF

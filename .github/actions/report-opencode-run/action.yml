@@ -9,7 +9,7 @@ description: >-
   json copy that follows it, when they differ only in commas and spacing (gha#3349).
   A completed run whose text states no verdict, or a clean verdict
   with nothing behind it, is a failed run too (gha#2558). A run that stopped
-  at the account's usage limit (`limited: 'true'`) is waived instead: it
+  at the account's usage limit (`limited: 'true'`, see that input) is waived instead: it
   posts a "> [!NOTE] **OpenCode review waived:**" comment quoting the CLI's
   reason, with no error annotation (psw#908). The failure marker phrase is load-bearing --
   classify-review-delivery.sh keys on it -- so it is composed here, in one
@@ -63,15 +63,16 @@ inputs:
     default: 'opencode/big-pickle'
   limited:
     description: >-
-      'true' when the run's last attempt reached the account's usage limit
-      with no other model to try. A failed run is then `waived`, not
-      `failed`.
+      'true' when the run stopped at the account's usage limit with no other
+      model to try; a free fallback may have ended at its own rate limit
+      instead (gha#3421). A failed run is then `waived`, not `failed`.
     required: false
     default: 'false'
   limit-reason:
     description: >-
       The CLI's one-line reason for the usage limit, links removed, quoted
-      in the waiver comment. May be empty.
+      in the waiver comment. The run step may add a sentence naming a model
+      not found or a rate-limited free fallback. May be empty.
     required: false
     default: ''
   entity-number:
@@ -262,7 +263,7 @@ runs:
             if [[ -n "$LIMIT_REASON" ]]; then
               reason_body="$(truncate_to_bytes "$LIMIT_REASON" "$MAX_ERROR_BYTES")"
               reason_fence="$(fence_for "$reason_body")"
-              printf 'For the last model, the CLI reported:\n\n%stext\n%s\n%s\n\n' \
+              printf 'The run reported:\n\n%stext\n%s\n%s\n\n' \
                 "$reason_fence" "$reason_body" "$reason_fence"
             fi
             if [[ -n "$RUN_URL" ]]; then
