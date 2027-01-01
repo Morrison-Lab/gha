@@ -1932,7 +1932,7 @@ cookieconsent.run({
 <ul>
 <li>Look for checks that require a new version number or changelog entry. They fail on Dependabot’s pull requests, so skip those jobs there with <code>if: github.event.pull_request.user.login != 'dependabot[bot]'</code>.</li>
 <li>Give every entry a <code>cooldown</code>, which zizmor asks for (<a href="https://docs.zizmor.sh/audits/#dependabot-cooldown"><code>dependabot-cooldown</code></a>). The exception is a <code>gitsubmodule</code> entry for the lab’s own macros, whose updates the sites need at once. Mark that entry with <code># zizmor: ignore[dependabot-cooldown]</code>.</li>
-<li>In a repository with submodules, set <code>dependabot-with-submodules: true</code>. Otherwise this workflow does not read <code>dependabot.yml</code> there, and prints a line in its log that says so.</li>
+<li>In a repository with submodules, set <code>dependabot-with-submodules: true</code>. Otherwise this workflow does not read <code>dependabot.yml</code> there, and prints a line in its log that says so. In a caller of a bundle, such as <a href="../reference/check-quarto-website.html"><code>check-quarto-website.yml</code></a>, set <code>workflows-dependabot-with-submodules: true</code> instead.</li>
 </ul>
 </section>
 <section id="landing-on-a-repo-with-pre-existing-findings" class="level2">

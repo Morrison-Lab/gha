@@ -1989,60 +1989,66 @@ cookieconsent.run({
 <td>Path to workflow files.</td>
 </tr>
 <tr class="even">
+<td><code>workflows-dependabot-with-submodules</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>In a repository with submodules, let the workflow linter audit Dependabot’s file too.</td>
+</tr>
+<tr class="odd">
 <td><code>lint-markdown</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable Markdown linting.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>markdown-config-file</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Markdownlint config file path.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>markdown-globs</code></td>
 <td>string</td>
 <td><code>'*.md'</code></td>
 <td>Git pathspecs of Markdown files to lint.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>markdown-paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Paths to exempt from Markdown linting.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>markdown-base-ref</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Base ref for list-item splice checks; empty means <code>HEAD^1</code> on a pull request.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>check-ruff</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable Ruff linting.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>check-formatting</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Enable Ruff formatting check.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>ruff-args</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Additional arguments for Ruff.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>check-tests</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Run pytest if tests/ exists.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>pytest-args</code></td>
 <td>string</td>
 <td><code>'-v'</code></td>
