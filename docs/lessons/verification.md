@@ -187,3 +187,14 @@ immediately. Exhausting the authenticated routes is a reason to try an
 unauthenticated one, not a reason to report the question as unanswerable.
 The same principle appears in [the remote-session lessons](remote-sessions.md) for reading files out of
 repositories this session is not scoped to.
+
+## One failure hides the next
+
+After you fix the first failure of a workflow, read its later steps too, since no run has reached them yet.
+Three more faults stood behind the missing token in `claude-manage-project.yml` (gha#3389).
+
+## Count only the runs that did the work
+
+A run that skips its work passes too, so "no failure since the fix" can count runs that never tried.
+Before you compare a failure rate before and after a fix, leave out each run whose step was skipped or took a few seconds.
+The OpenCode review's memory stops were counted this way: 21 of 151 reviews before the fix, and 0 of 149 after it (gha#3318).

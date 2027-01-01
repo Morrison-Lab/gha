@@ -43,6 +43,12 @@ In [rpt#242](https://github.com/Morrison-Lab/rpt/pull/242), two reviewers passed
 `version-dropdown-title-template: Versions`,
 and the first live build stopped, because the label must contain `{version}`.
 
+**When a caller moves to a newer tag, compare the called workflow's `permissions:` there with the caller's grant.**
+Fetch the tag first, since a local copy can be old.
+`check-news` at `v3` also needs `issues: read` and `pull-requests: read`,
+which a caller written for `v1` does not grant, so its first run stops at startup (gha#1859).
+Read the workflow at the old tag too before you write which permissions are new.
+
 **A new composite action cannot gain its first `@v2` caller in the same PR
 that introduces it, and whether that bites depends on whether the caller is
 dogfooded here.** A `uses:` ref is resolved when the job is *prepared*, before
@@ -188,3 +194,9 @@ such as a Latin-1 `é` (gha#2928).
 A loop that reads one path per line has the same fault and needs `LC_ALL=C` too.
 A loop whose entries all have a fixed ending, such as `*.json`, cannot meet it, and `mapfile` keeps every entry.
 Test such a loop with two names that end in `$'\xe9'`, since the order of a listing can vary.
+
+**A download that must never fail the job also catches `http.client.HTTPException`, and checks the types inside the JSON.**
+With `urllib`, a body that is cut off raises `IncompleteRead`, which is not an `OSError` (gha#3398).
+Run each failure before the docs say that it prints a warning:
+a missing page, bad JSON, and no network, once for each kind of input.
+A reviewer found cases that printed nothing (gha#3402).
