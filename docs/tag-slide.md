@@ -160,6 +160,26 @@
   `slide-major-tag.yml` runs this audit directly before advancing the tag.
   Confirm each hit against the two commits before treating it as a stop.
 
+- **Ask Ezra each time before a wider permission ships.**
+  The audit cannot read the callers, so it stops each slide until the tag carries the change,
+  even after each caller grants the permission (gha#3381).
+  Ezra, 2027-01-01, chose "Keep asking me each time"
+  over a reviewed list of permissions that the audit would let through (gha#3382).
+  A yes covers one change in one workflow.
+
+  1. Find the callers with the searches above, and read what each one grants on its default branch.
+     Open a pull request for each caller that grants less, and wait until they have all merged.
+  2. Ask Ezra whether to allow the change, and name the workflow, the permission, and the callers.
+     Ask as soon as the callers are ready, since every gha fix merged after the change waits too.
+  3. After the yes, check by hand what the `force` input skips:
+     every check run on `main`'s tip is green or skipped,
+     and the audit rejects only the change that Ezra allowed.
+  4. Dispatch the slide with `force: true` and that commit as `expected_sha`.
+
+  - **Do:** label the pull request `hold-slide` before it merges when Ezra has not answered yet,
+    so that the automatic slides wait instead of failing.
+  - **Don't:** use `force` without Ezra's yes to this change, or for a run that is red.
+
 - **Re-read `main`'s tip immediately before dispatching, and again after.**
   `slide-major-tag.yml` tags `$GITHUB_SHA` --- whatever `main` points at when
   the run executes --- rather than a SHA you nominate.
@@ -220,6 +240,7 @@
   --- then report both SHAs.
 - **Don't:** ask Ezra or the coordinator whether to slide, or leave the slide
   to a runner thread; a failing gate is a hold to report, not a question.
+  A wider permission is the one exception: Ezra decides each one.
 
 - **Don't:** read a green readiness bar as the whole gate; it was green when
   gha#830 shipped the outage.

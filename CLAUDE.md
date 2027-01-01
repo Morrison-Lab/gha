@@ -40,6 +40,7 @@ and when a relative link in this file or the notes names a missing file (gha#186
   Ezra, 2026-11-20: "never ask me before sliding an infra tag; always just do it"
   ([ai-config#6052](https://github.com/Morrison-Lab/ai-config/issues/6052)).
   A failing gate is a hold to report, not a question.
+  The one exception is a wider permission: ask Ezra each time before one ships, as `docs/tag-slide.md` says.
 - **The slide also runs by itself** when a selftest workflow finishes on `main`, and twice an hour (gha#2292).
   It slides only a fully green `main`.
 - **Label a PR `hold-slide` before merging it** when its change should wait for callers, such as a widened `permissions:` block,
