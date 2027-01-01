@@ -1147,7 +1147,8 @@ jobs:
               fi
               # The free fallback has its own rate limit, apart from the
               # account's usage limit, so one there leaves the waiver open
-              # (gha#3421).
+              # (gha#3421). A hang after one rate-limit line counts too, since
+              # such an attempt reviewed nothing either.
               if [[ "$stall" == rate && "$model" == "$public_only" ]]; then
                 free_rate_limited=true
               elif [[ "$spent" != true ]]; then

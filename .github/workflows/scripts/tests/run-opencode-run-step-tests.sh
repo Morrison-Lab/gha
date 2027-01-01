@@ -680,7 +680,8 @@ STALL=60 RATE=10 FALLBACK=fb run_scenario rateclears 3 "$tmp/s-rateclears.tsv"
 assert_outputs rateclears 0 1
 
 # It never lengthens the stall window, and a run that ends on one fails
-# rather than being waived, since a rate limit clears.
+# rather than being waived, since a rate limit clears. The free fallback's
+# rate limit after a usage limit is the exception (gha#3421).
 printf 'ratelimit\nlimit\n' > "$tmp/s-ratelast.tsv"
 STALL=2 RATE=60 FALLBACK=fb run_scenario ratelast 3 "$tmp/s-ratelast.tsv"
 assert_outputs ratelast 124 2

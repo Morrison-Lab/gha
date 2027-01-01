@@ -97,8 +97,8 @@ if [[ "$limited" == true ]]; then
   echo "headline=OpenCode review waived: the account's usage limit was reached."
   echo
   cat <<'EOF'
-The OpenCode account's usage limit was reached, and any free fallback left
-was rate-limited, so no review ran. This says nothing about the pull request, so the check is
+The OpenCode account's usage limit was reached, and no other model could
+review (each was at a limit, rate-limited or not found), so no review ran. This says nothing about the pull request, so the check is
 skipped rather than failed. Re-run the review after the limit resets, or get
 the read from another reviewer.
 EOF
