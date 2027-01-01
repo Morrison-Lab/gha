@@ -87,9 +87,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-0f87f2f18e9d8979d16f1f119c97d98f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1992,7 +1992,7 @@ cookieconsent.run({
 <p>Three forms are supported:</p>
 <ul>
 <li><p><strong>Single-segment directory rename</strong> (<code>main=dev</code>): rewrites the prefix <code>/main/</code> to <code>/dev/</code>, preserving any tail.</p></li>
-<li><p><strong>Exact whole-path key</strong> (<code>reference/index.html=latest-tag/reference.html</code>): redirects that exact path. Exact keys take precedence over wildcard patterns.</p></li>
+<li><p><strong>Exact whole-path key</strong> (<code>reference/index.html=latest-tag/reference.html</code>): redirects that exact path. A file at the site root, such as <code>NEWS.html=dev/NEWS.html</code>, is an exact key too when its name ends in <code>.html</code>, <code>.md</code>, <code>.pdf</code>, or <code>.docx</code>. Any other name without a slash is a directory, even one with dots, such as <code>v1.2.3</code>. Exact keys take precedence over wildcard patterns.</p></li>
 <li><p><strong>Prefix glob and template</strong> (<code>reference/*=latest-tag/man/*</code>): matches requests starting with <code>reference/</code> and substitutes the matched tail into the target’s <code>*</code>. The longest prefix wins among multiple prefix patterns.</p></li>
 </ul>
 <p>That generates a site-root <code>404.html</code> rewriting any request under <code>/main/</code> to the same path under <code>/dev/</code>, so <code>/main/reference/index.html</code> lands on <code>/dev/reference/index.html</code>. GitHub Pages serves no server-side redirects but does serve a site-root <code>404.html</code> for unresolved paths, which is what makes deep links work – a per-directory <code>index.html</code> meta-refresh only catches the directory root.</p>
