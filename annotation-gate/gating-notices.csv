@@ -13,7 +13,7 @@ file,message,why
 .github/workflows/claude.yml,Could not list a complete file set,the pull request got no review
 .github/workflows/gemini.yml,Could not list a complete file set,the pull request got no review
 .github/workflows/gemini.yml,completed without summary output,the request got no answer
-.github/workflows/preview-deploy.yml,"deploying anyway, which cancels it",another site build was cancelled
+.github/actions/wait-pages-build/wait_pages_build.py,"The next push to gh-pages cancels it",another site build was cancelled
 .github/workflows/scripts/audit_callee_permissions.py,{note},only this repository runs it
 .github/workflows/scripts/audit_capability_versioning_docs.py,is not released,only this repository runs it
 .github/workflows/scripts/check-tag-drift.sh,Major Tag Drift Notice,only this repository runs it

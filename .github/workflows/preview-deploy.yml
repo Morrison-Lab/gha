@@ -273,34 +273,12 @@ jobs:
       # carries this push too.
       # The wait is bounded, and a timeout is a notice rather than a failure,
       # since a late preview is better than none.
-      # List the runs without a `status` filter: GitHub's filtered lists for
-      # `queued` and `in_progress` both left out a build for a few seconds
-      # while it changed state, so a deploy pushed and cancelled a build that
-      # was almost live (gha#3413).
       - name: Wait for a running Pages build to finish
         if: >-
-          inputs.pages-build-wait-minutes > 0 &&
-          (steps.meta.outputs.action == 'deploy' || steps.meta.outputs.action == 'remove')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WAIT_MINUTES: ${{ inputs.pages-build-wait-minutes }}
-        run: |
-          set -euo pipefail
-          deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
-          while :; do
-            running=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=dynamic&per_page=100" \
-              --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment" and .status != "completed")] | length')
-            if [ "$running" -eq 0 ]; then
-              echo "No Pages build is running; deploying."
-              exit 0
-            fi
-            if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::notice::A Pages build was still running after ${WAIT_MINUTES} minutes; deploying anyway, which cancels it."
-              exit 0
-            fi
-            echo "Waiting for ${running} running Pages build(s) to finish."
-            sleep 20
-          done
+          steps.meta.outputs.action == 'deploy' || steps.meta.outputs.action == 'remove'
+        uses: Morrison-Lab/gha/.github/actions/wait-pages-build@v3
+        with:
+          wait-minutes: ${{ inputs.pages-build-wait-minutes }}
 
       # pr-preview-action is kept only for the preview URL and the version
       # the comment names: `action: none` computes those outputs and pushes
