@@ -13219,7 +13219,7 @@
     "href": "reference/check-dependency-graph.html#what-it-does",
     "title": "check-dependency-graph.yml",
     "section": "What it does",
-    "text": "What it does\n\nRuns &lt;script-dir&gt;/tests/test_build_dependency_graph.py.\nRuns &lt;script-dir&gt;/build_dependency_graph.py on the pages, writing the JSON to the runner’s temporary directory. With fail-on-cycle it exits non-zero when a definition or result div depends on itself through other divs.\n\nForward references are printed and never fail the job.\nThe script reads the page behind a label on another lab site, such as @sds:def-bias, from the anchor-index.json that the site publishes. When it can’t read one, it prints a warning, the labels into that site add no edge, and the job does not fail for it.",
+    "text": "What it does\n\nRuns &lt;script-dir&gt;/tests/test_build_dependency_graph.py.\nRuns &lt;script-dir&gt;/build_dependency_graph.py on the pages, writing the JSON to the runner’s temporary directory. With fail-on-cycle it exits non-zero when a definition or result div depends on itself through other divs.\n\nForward references are printed and never fail the job.\nThe script looks up the page behind a label or link to another lab site, such as @sds:def-bias, from the anchor-index.json that the site publishes. When it can’t read one, the links into that site keep the page that they name, and the labels add no edge, which a warning says. The job does not fail for it.",
     "crumbs": [
       "Overview",
       "Reference",
