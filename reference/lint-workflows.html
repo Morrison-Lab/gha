@@ -1832,45 +1832,51 @@ cookieconsent.run({
 <td><code>path</code></td>
 <td>string</td>
 <td><code>'.'</code></td>
-<td>Root path (relative to the caller repo) to audit. zizmor collects both workflows and composite actions under it, respecting <code>.gitignore</code>; in a repository with submodules it audits only the files git tracks there, so a submodule’s workflows are skipped.</td>
+<td>Root path (relative to the caller repo) to audit. zizmor collects workflows, composite actions, and Dependabot’s file under it, respecting <code>.gitignore</code>; in a repository with submodules it audits only the files git tracks there, so a submodule’s workflows are skipped, and Dependabot’s file needs <code>dependabot-with-submodules</code>.</td>
 </tr>
 <tr class="even">
+<td><code>dependabot-with-submodules</code></td>
+<td>boolean</td>
+<td><code>false</code></td>
+<td>In a repository with submodules, audit Dependabot’s file too. With no submodules, zizmor always reads it.</td>
+</tr>
+<tr class="odd">
 <td><code>actionlint-version</code></td>
 <td>string</td>
 <td><code>'v1.7.12'</code></td>
 <td>actionlint release tag to install.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>actionlint-checksum</code></td>
 <td>string</td>
 <td>(pinned SHA-256 for the default version’s <code>linux_amd64</code> tarball)</td>
 <td>Expected SHA-256 of the pinned <code>actionlint-version</code>’s <code>linux_amd64</code> release tarball, verified before extracting it. Update alongside <code>actionlint-version</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>zizmor-version</code></td>
 <td>string</td>
 <td><code>'1.28.0'</code></td>
 <td>zizmor PyPI package version to install.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up (for installing zizmor via pip).</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>pedantic</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Run zizmor with <code>--pedantic</code> (also emit code-smell findings, not just security issues).</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
 <td>Fail the workflow when either tool reports a finding.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1926,6 +1932,7 @@ cookieconsent.run({
 <ul>
 <li>Look for checks that require a new version number or changelog entry. They fail on Dependabot’s pull requests, so skip those jobs there with <code>if: github.event.pull_request.user.login != 'dependabot[bot]'</code>.</li>
 <li>Give every entry a <code>cooldown</code>, which zizmor asks for (<a href="https://docs.zizmor.sh/audits/#dependabot-cooldown"><code>dependabot-cooldown</code></a>). The exception is a <code>gitsubmodule</code> entry for the lab’s own macros, whose updates the sites need at once. Mark that entry with <code># zizmor: ignore[dependabot-cooldown]</code>.</li>
+<li>In a repository with submodules, set <code>dependabot-with-submodules: true</code>. Otherwise this workflow does not read <code>dependabot.yml</code> there, and prints a line in its log that says so.</li>
 </ul>
 </section>
 <section id="landing-on-a-repo-with-pre-existing-findings" class="level2">
@@ -1954,13 +1961,15 @@ cookieconsent.run({
 <span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">permissions</span><span class="kw">:</span></span>
 <span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">contents</span><span class="kw">:</span><span class="at"> read</span></span>
 <span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> Morrison-Lab/gha/.github/workflows/lint-workflows.yml@v3</span></span>
-<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="co">    # with:</span></span>
-<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="co">    #   path: '.'                       # root path to audit</span></span>
-<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pedantic: true                  # also emit zizmor code-smell findings</span></span>
-<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="co">    #   fail: false                     # warn instead of failing on findings --</span></span>
-<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #                                   # useful while working through a</span></span>
-<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #                                   # pre-existing backlog</span></span>
-<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="fu">with</span><span class="kw">:</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="co">      # Audit Dependabot's file in a repository with submodules too.</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">dependabot-with-submodules</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb3-24"><a href="#cb3-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # path: '.'                       # root path to audit</span></span>
+<span id="cb3-25"><a href="#cb3-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # pedantic: true                  # also emit zizmor code-smell findings</span></span>
+<span id="cb3-26"><a href="#cb3-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                     # warn instead of failing on findings --</span></span>
+<span id="cb3-27"><a href="#cb3-27" aria-hidden="true" tabindex="-1"></a><span class="co">      #                                 # useful while working through a</span></span>
+<span id="cb3-28"><a href="#cb3-28" aria-hidden="true" tabindex="-1"></a><span class="co">      #                                 # pre-existing backlog</span></span>
+<span id="cb3-29"><a href="#cb3-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See the <a href="https://github.com/Morrison-Lab/gha/tree/main/examples"><code>examples/</code></a> directory for the full caller stub (<code>lint-workflows.yml</code>).</p>
 
 
