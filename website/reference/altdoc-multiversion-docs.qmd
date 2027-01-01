@@ -15,10 +15,28 @@ branch `gh-pages` / `(root)`. Requires an `altdoc/quarto_website.yml` navbar
 with a "Versions" menu entry for the version-dropdown step to rewrite (see the
 [Example](#example) section).
 
-Unlike the `preview` / `preview-deploy` family, this keeps a single job for
-build, deploy, and PR-preview cleanup, rather than splitting into a fork-safe
-read-only build half and a base-repo-context deploy half. Hardening that trust
-boundary is a possible follow-up, not part of this port.
+The work is split into two jobs.
+The `build` job runs the package's own code, with a token that can only read.
+The `deploy` job has the token that can write.
+It runs none of the package's code,
+and takes only the rendered site from the `build` job.
+In a private repository, both jobs can run on the same self-hosted runner.
+Code that the build leaves running there could still reach the deploy,
+so this split protects fully only on GitHub's own runners.
+
+A pull request from a fork gets no preview, because its token cannot write.
+The `preview` and `preview-deploy` pair covers that case for Quarto sites.
+
+The step that renders the site sets the environment variable `IN_ALTDOC` to `true`.
+A package can use it for an example that needs the network,
+so that the site shows the example's output and `R CMD check` skips it:
+
+```r
+#' @examplesIf interactive() || nzchar(Sys.getenv("IN_ALTDOC"))
+```
+
+pkgdown sets `IN_PKGDOWN` for the same purpose
+(see [`in_pkgdown()`](https://pkgdown.r-lib.org/reference/in_pkgdown.html)).
 
 ## Inputs
 
@@ -41,7 +59,7 @@ boundary is a possible follow-up, not part of this port.
 | `legacy-paths`               | string  | `''`                        | Retired docs subdirectories to keep working, as `old=new` pairs (e.g. `main=dev`). See [Retired version directories](#retired-version-directories). |
 | `legacy-base-urls`           | string  | `''`                        | Former addresses of the site, one per line, to replace in the rendered pages. See [A site that moved](#a-site-that-moved). |
 | `root-landing-target`        | string  | `''`                        | Pin the docs subdirectory the site root redirects to (e.g. `latest-tag`). See [Where the site root points](#where-the-site-root-points). |
-| `version-dropdown-title-template` | string | `'{version}'`          | Label for the navbar "Versions" menu, where `{version}` is the version being rendered. See [Showing which version a reader is on](#showing-which-version-a-reader-is-on). |
+| `version-dropdown-title-template` | string | `'{version}'`          | Label for the navbar "Versions" menu, where `{version}` is the version being rendered. The label must contain `{version}`, or the build stops. See [Showing which version a reader is on](#showing-which-version-a-reader-is-on). |
 | `version-in-navbar-title`    | boolean | `true`                      | Show that version next to the navbar title, the way pkgdown does.                                                                     |
 | `install-jags`               | boolean | `false`                     | Install JAGS 5 before the R dependencies, for packages that depend on `rjags` 5 or later (Ubuntu's apt `jags` is 4.x).                |
 
@@ -124,6 +142,9 @@ Three forms are supported:
 
 - **Exact whole-path key** (`reference/index.html=latest-tag/reference.html`):
   redirects that exact path.
+  A file at the site root, such as `NEWS.html=dev/NEWS.html`, is an exact key too
+  when its name ends in `.html`, `.md`, `.pdf`, or `.docx`.
+  Any other name without a slash is a directory, even one with dots, such as `v1.2.3`.
   Exact keys take precedence over wildcard patterns.
 
 - **Prefix glob and template** (`reference/*=latest-tag/man/*`): matches
@@ -215,8 +236,10 @@ future Quarto release --- is left alone rather than double-tagged.
 
 ## Permissions
 
-Grant `contents: write` (deploys push to `gh-pages`), `pull-requests: write`,
-and `issues: write` (the PR-preview sticky comment and link rewrites).
+Grant `contents: write` (deploys push to `gh-pages`)
+and `pull-requests: write` (the comment that links a pull request's preview).
+Before 2027-01-01 this page also asked for `issues: write`, which no job uses.
+A caller that still grants it keeps working.
 
 ## Example
 
@@ -271,7 +294,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      issues: write
     uses: Morrison-Lab/gha/.github/workflows/altdoc-multiversion-docs.yml@v3
     with:
       dispatch-version: ${{ github.event.inputs.version }}

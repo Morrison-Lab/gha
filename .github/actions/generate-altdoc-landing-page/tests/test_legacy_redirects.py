@@ -82,6 +82,9 @@ class TestParseLegacyPaths:
             ("a/*=b*c", "not at the end of the target"),
             ("main=dev\ndev=prod", "which would loop"),
             ("reference/*=reference/man/*", "which would loop"),
+            ("NEWS.html=dev/NEWS.html\nold.html=NEWS.html", "which would loop"),
+            # old/.html would go to NEWS.html, which is a source itself.
+            ("NEWS.html=dev/NEWS.html,old/*=NEWS*", "which would loop"),
             ("reference/index.html=latest-tag/reference.html\nlatest-tag/*=archive/*", "which would loop"),
         ],
     )
@@ -106,6 +109,19 @@ class TestClassifyLegacyPaths:
             ("reference/", "latest-tag/man/*"),
         ]
         assert moved == {"main": "dev"}
+
+    @pytest.mark.parametrize("old", ["NEWS.html", "guide.pdf", "guide.docx", "CONTRIBUTING.md", "News.HTML"])
+    def test_a_root_level_file_is_an_exact_path(self, old):
+        exact, prefixes, moved = mod.classify_legacy_paths([(old, "dev/x.html")])
+        assert exact == {old: "dev/x.html"}
+        assert prefixes == []
+        assert moved == {}
+
+    @pytest.mark.parametrize("old", ["v1.2.3", "html", "v1.0.beta"])
+    def test_a_dotted_directory_is_still_a_rename(self, old):
+        exact, _, moved = mod.classify_legacy_paths([(old, "dev")])
+        assert exact == {}
+        assert moved == {old: "dev"}
 
 
 class TestBasePathOf:

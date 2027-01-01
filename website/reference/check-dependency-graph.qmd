@@ -24,6 +24,14 @@ can break it without any check going red.
 
 Forward references are printed and never fail the job.
 
+The script looks up the page behind a label or link to another lab site,
+such as `@sds:def-bias`,
+from the `anchor-index.json` that the site publishes.
+When it can't read one,
+the links into that site keep the page that they name,
+and the labels add no edge, which a warning says.
+The job does not fail for it.
+
 ## Inputs
 
 | Input           | Type    | Default | Description |

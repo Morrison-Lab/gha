@@ -41,6 +41,7 @@ DEFAULT = [
     r"^Timed out waiting for analysis to finish processing\. Continuing\.$",
     r"^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$",
     r'^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.',
+    r"^Cache save failed\.$",
     r"^SUBMODULES_TOKEN is empty; cloning submodules anonymously \(works for public submodules; a private one will fail at checkout\)\.$",
     r"^(accessibility|slide-overflow) check skipped on a self-hosted runner \(gha#2108\)$",
     r"^PR #\d+ (is closed or merged|edits workflow files|targets base .+); skipping review dispatch\b",
@@ -316,6 +317,23 @@ def test_codeql_cache_download_timeout_is_allowed():
     # analyzes without the cache; its run cannot be re-run (gha#2167).
     msg = "Failed to restore: Aborting cache download as the download time exceeded the timeout."
     assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_cache_save_failure_is_allowed():
+    # Two jobs of one preview build saved the same R package cache at once, and
+    # actions/cache warned in the slower one (gha#3406, seen on
+    # Morrison-Lab/itds#367). The save is the job's last use of the cache.
+    msg = "Cache save failed."
+    assert not g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_other_cache_messages_stay_gated():
+    for msg in (
+        "Cache save failed. The render used stale results",
+        "Error: Cache save failed.",
+        "Cache restore failed.",
+    ):
+        assert g.find_violations([ann("warning", msg)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_codeql_processing_timeout_is_allowed():

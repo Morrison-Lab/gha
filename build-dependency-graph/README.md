@@ -6,6 +6,16 @@ Edges come from the `@id`, `page.qmd#id`, and cross-site links already inside ea
 and inside a `::: proof` div written right after it, since what a proof cites is what its result depends on.
 An `@id` or `#id` whose div is on another page of the site points at that page,
 as the notes sites' `cross-page-refs.lua` filter links it.
+A cross-site link is an address, such as `https://morrison-lab.github.io/lds/chapters/big-ideas.html#def-risk`,
+or a label, such as `@sds:def-bias` or `[the bias](@sds:def-bias)`.
+A label names no page, so the builder reads the page and title from the other site's published `anchor-index.json`.
+An address names a page, but the definition can have moved since the link was written,
+so the builder looks up that id too, and keeps the page in the address when the index lacks the id.
+A title that holds math is replaced by the words of the id, since the graph prints no math.
+It keeps each index for an hour in `.quarto/cross-site-xrefs/`,
+where the notes sites' `cross-site-xrefs.lua` filter keeps the same files, so a render fetches each site once.
+When an index can't be read, the builder uses an older cached copy.
+With no copy either, the addresses into that site keep their pages, and the labels add no edge, which a warning says.
 No hand-written tags are needed.
 Lean `leanblueprint` and KnowTeX build the same kind of graph from hand-written `\uses` tags.
 

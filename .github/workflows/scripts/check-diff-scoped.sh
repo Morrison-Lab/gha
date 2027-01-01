@@ -188,9 +188,12 @@ run_check() {
 
 run_check new-line-breaks check-new-line-breaks/check-new-line-breaks.py python_available \
   "NLB_BASE_REF=$base_ref" "NLB_GLOBS=${NLB_GLOBS:-*.md *.qmd}"
+# The phi job of _selftest.yml passes the same two lists, and
+# test_check_diff_scoped_phi_settings.py fails when they differ (gha#3400).
 run_check phi             check-phi/check-phi.py                         python_available \
   "PHI_BASE_REF=$base_ref" \
-  "PHI_PATHS_IGNORE=${PHI_PATHS_IGNORE:-check-phi/tests/**,test-coverage/tests/**,check-new-line-breaks/tests/**,spellcheck/tests/**,check-typos/tests/**,check-extra/tests/**}"
+  "PHI_DETECTORS=${PHI_DETECTORS:-ssn,mrn,dob,csv_phi_header,study_id,phone,email}" \
+  "PHI_PATHS_IGNORE=${PHI_PATHS_IGNORE:-check-phi/tests/**,test-coverage/tests/**,check-new-line-breaks/tests/**,spellcheck/tests/**,check-typos/tests/**,check-extra/tests/**,check-unexplained-choices/tests/**}"
 run_check typos           check-typos/check-typos.py                     typos_available  "TYPOS_BASE_REF=$base_ref"
 # The two checks a first push most often misses (gha#1785): a literal letter in
 # math, and a dropped serial comma. LML_FAIL=true so the hook blocks on it.

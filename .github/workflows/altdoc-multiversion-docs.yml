@@ -19,12 +19,12 @@ name: altdoc Multiversion Docs (reusable)
 # stub, including the workflow_dispatch inputs this workflow expects the
 # caller to forward.
 #
-# Unlike the `preview` / `preview-deploy` family, this keeps rpt's original
-# single-job shape (one job handles build, deploy, and PR-preview cleanup)
-# rather than splitting into a fork-safe read-only build half and a
-# base-repo-context deploy half. That trust-boundary hardening is tracked as
-# a possible follow-up (see the capability's reference page) rather than
-# bundled into this port.
+# The `build` job runs the package's own code, so its token can only read.
+# The `deploy` job has the token that can write, runs none of that code, and
+# takes only the rendered site from the build job's artifact (gha#3379).
+# Both run in the caller's `pull_request` event, so a pull request from a fork
+# gets no preview: its token can't write. The `preview` / `preview-deploy`
+# family deploys from a second workflow for that reason.
 #
 # One-time consumer repo setup: Settings -> Pages -> Build and deployment ->
 # Source = "Deploy from a branch", branch `gh-pages` / `(root)`.
@@ -88,7 +88,8 @@ on:
           newline-separated `old=new` pairs (e.g. "main=dev",
           "reference/index.html=latest-tag/reference.html", or
           "reference/*=latest-tag/man/*"). Supports single-segment directory
-          renames, exact whole-path mappings, and prefix globs with target
+          renames, exact whole-path mappings (a .html, .md, .pdf, or .docx
+          file at the site root included), and prefix globs with target
           template substitution. Useful when a site migrates from a naming
           scheme that published the default branch's docs to `/<branch>/`,
           which this workflow publishes to `/dev/`. Generates a site-root
@@ -128,6 +129,7 @@ on:
           "{version}" stands for the version being rendered (e.g.
           "v1.2.3 (stable)" or "0.1.0.9000 (dev)"). The default shows that
           label alone; use "Version: {version}" to keep a word beside it.
+          The build stops when the template has no "{version}" in it.
         type: string
         default: '{version}'
       version-in-navbar-title:
@@ -198,13 +200,11 @@ jobs:
       subdir: ${{ steps.job-outputs.outputs.subdir }}
       landing_target: ${{ steps.job-outputs.outputs.landing_target }}
       bootstrap_latest_tag: ${{ steps.job-outputs.outputs.bootstrap_latest_tag }}
-      DOCS_SOURCE_DIR: ${{ steps.job-outputs.outputs.DOCS_SOURCE_DIR }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       DOCS_SOURCE_DIR: .
     permissions:
       contents: read
-      issues: write
     steps:
       # The build job runs a checkout unconditionally, even on closed PRs,
       # to ensure it successfully completes (since all other steps are skipped).
@@ -419,6 +419,9 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           DOCS_SOURCE_DIR: ${{ env.DOCS_SOURCE_DIR }}
+          # Lets a package's examples tell that they run for the site,
+          # as pkgdown's IN_PKGDOWN does; altdoc sets nothing of its own.
+          IN_ALTDOC: 'true'
         run: |
           setwd(Sys.getenv("DOCS_SOURCE_DIR"))
           altdoc::render_docs(verbose = TRUE, parallel = FALSE, freeze = FALSE)
@@ -598,7 +601,17 @@ jobs:
           echo "subdir=${subdir:-}" >> "$GITHUB_OUTPUT"
           echo "landing_target=${landing_target:-}" >> "$GITHUB_OUTPUT"
           echo "bootstrap_latest_tag=${bootstrap_latest_tag:-}" >> "$GITHUB_OUTPUT"
-          echo "DOCS_SOURCE_DIR=${DOCS_SOURCE_DIR:-.}" >> "$GITHUB_OUTPUT"
+
+      # altdoc copies the package's `altdoc/.gitignore` into the site. Published, it would make
+      # the deploy action's `git add` skip the files that it names, such as `pkgdown.yml`.
+      - name: Remove .gitignore files from the built site
+        if: github.event.action != 'closed'
+        run: |
+          for folder in "$DOCS_SOURCE_DIR/docs" site-latest-tag-bootstrap; do
+            if [[ -d "$folder" ]]; then
+              find "$folder" -name .gitignore -type f -delete
+            fi
+          done
 
       - name: Stage build artifacts
         if: github.event.action != 'closed'
@@ -609,6 +622,8 @@ jobs:
             ${{ env.DOCS_SOURCE_DIR }}/docs/
             site-root/
             site-latest-tag-bootstrap/
+          # .nojekyll keeps GitHub Pages from running Jekyll on the site.
+          include-hidden-files: true
           retention-days: 1
           if-no-files-found: ignore
 
@@ -624,7 +639,9 @@ jobs:
       subdir: ${{ needs.build.outputs.subdir }}
       landing_target: ${{ needs.build.outputs.landing_target }}
       bootstrap_latest_tag: ${{ needs.build.outputs.bootstrap_latest_tag }}
-      DOCS_SOURCE_DIR: ${{ needs.build.outputs.DOCS_SOURCE_DIR || '.' }}
+      # Worked out again here, not read from the build job, which runs the
+      # package's own code and could name any folder of this runner.
+      DOCS_SOURCE_DIR: ${{ github.event_name == 'workflow_dispatch' && inputs.dispatch-version == 'stable' && 'stable-source' || '.' }}
       # Reset any git credential helper in the runner user's ~/.gitconfig.
       # The deploy actions below push with a token in the URL, which git
       # hands to the helper, and read any "fatal:" on stderr as a failed
@@ -640,12 +657,26 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
+      # The build job names this folder, and the deploy action joins it to a path
+      # in the checkout without a check: `../.git` would replace git's own files.
+      - name: Refuse an unexpected docs subdirectory
+        run: |
+          case "$subdir" in
+            '' | dev | latest-tag) ;;
+            *)
+              echo "::error::The build job named an unexpected docs subdirectory."
+              exit 1
+              ;;
+          esac
+
       - name: Download build artifacts
         if: github.event.action != 'closed'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: altdoc-build-${{ github.run_id }}
-          path: .
+          # Never into the checkout: the build job could put a .git/config in
+          # the artifact, and git runs commands that its config names (gha#3379).
+          path: ${{ runner.temp }}/altdoc-site
 
       - name: Deploy to GitHub pages
         if: github.event_name != 'pull_request' && env.subdir != ''
@@ -657,7 +688,7 @@ jobs:
             latest-tag
             v[0-9]*
           branch: ${{ inputs.preview-branch }}
-          folder: ${{ env.DOCS_SOURCE_DIR }}/docs
+          folder: ${{ runner.temp }}/altdoc-site/${{ env.DOCS_SOURCE_DIR }}/docs
           target-folder: ${{ env.subdir }}
 
       - name: Deploy root landing page
@@ -671,7 +702,7 @@ jobs:
             latest-tag
             v[0-9]*
           branch: ${{ inputs.preview-branch }}
-          folder: site-root
+          folder: ${{ runner.temp }}/altdoc-site/site-root
 
       - name: "[default branch] Bootstrap /latest-tag/ from latest stable archive"
         if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', inputs.default-branch) && env.bootstrap_latest_tag == 'true'
@@ -679,7 +710,7 @@ jobs:
         with:
           clean: false
           branch: ${{ inputs.preview-branch }}
-          folder: site-latest-tag-bootstrap
+          folder: ${{ runner.temp }}/altdoc-site/site-latest-tag-bootstrap
           target-folder: latest-tag
 
       # On release, also deploy docs to a versioned subdirectory (e.g. /v1.0.0/)
@@ -690,7 +721,7 @@ jobs:
         with:
           clean: false
           branch: ${{ inputs.preview-branch }}
-          folder: ${{ env.DOCS_SOURCE_DIR }}/docs
+          folder: ${{ runner.temp }}/altdoc-site/${{ env.DOCS_SOURCE_DIR }}/docs
           target-folder: ${{ github.ref_name }}
 
       # pr-preview-action is kept only for the preview URL and the version
@@ -716,7 +747,7 @@ jobs:
         with:
           action: deploy
           pr-number: ${{ github.event.number }}
-          source-dir: ${{ env.DOCS_SOURCE_DIR }}/docs
+          source-dir: ${{ runner.temp }}/altdoc-site/${{ env.DOCS_SOURCE_DIR }}/docs
           branch: ${{ inputs.preview-branch }}
 
       - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2

@@ -110,6 +110,10 @@ on:
         description: Path containing GitHub Actions workflow files to lint.
         type: string
         default: '.'
+      workflows-dependabot-with-submodules:
+        description: In a repository with submodules, let the workflow linter audit Dependabot's file too.
+        type: boolean
+        default: false
       lint-markdown:
         description: Lint tracked Markdown files with markdownlint-cli2.
         type: boolean
@@ -300,6 +304,7 @@ jobs:
           yaml-paths-ignore: ${{ inputs.yaml-paths-ignore }}
           lint-workflows: ${{ inputs.lint-workflows }}
           workflows-path: ${{ inputs.workflows-path }}
+          workflows-dependabot-with-submodules: ${{ inputs.workflows-dependabot-with-submodules }}
           lint-markdown: ${{ inputs.lint-markdown }}
           markdown-config-file: ${{ inputs.markdown-config-file }}
           markdown-globs: ${{ inputs.markdown-globs }}

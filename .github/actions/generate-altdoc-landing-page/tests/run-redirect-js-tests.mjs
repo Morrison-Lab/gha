@@ -42,6 +42,9 @@ const cases = [
   ["/serocalculator/news/index.html", "/serocalculator/latest-tag/news.html"],
   // news/other.html has no wildcard mapping, so it must not redirect
   ["/serocalculator/news/other.html", null],
+  // NEWS.html=dev/NEWS.html (a file at the site root is an exact key)
+  ["/serocalculator/NEWS.html", "/serocalculator/dev/NEWS.html"],
+  ["/serocalculator/NEWS.html/extra", null],
   // Empty remainder on wildcard mapping
   ["/serocalculator/reference/", "/serocalculator/latest-tag/man/"],
   ["/serocalculator/reference", "/serocalculator/latest-tag/man/"],

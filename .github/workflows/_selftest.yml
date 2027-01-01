@@ -631,14 +631,25 @@ jobs:
           # The submodule's working tree is populated, as a reused
           # self-hosted workspace leaves it, and the audit must skip it.
           # The -flawed-own copy also tracks a flawed workflow of its own,
-          # which the audit must still find.
-          for name in submodule-clean submodule-flawed-own; do
+          # which the audit must still find. The -flawed-dependabot copy's
+          # only flaw is a Dependabot entry with no cooldown (gha#3374).
+          for name in submodule-clean submodule-flawed-own submodule-flawed-dependabot; do
             dir="_ci-lint-workflows-$name"
             mkdir -p "$dir/.github/workflows"
             cp _ci-lint-workflows-clean/.github/workflows/good.yml "$dir/.github/workflows/"
             # git puts this name in quotation marks unless asked not to; zizmor
             # then stops on a file it cannot find (gha#2915).
             cp "$dir/.github/workflows/good.yml" "$dir/.github/workflows/été.yml"
+            cat > "$dir/.github/dependabot.yml" <<'EOF'
+          version: 2
+          updates:
+            - package-ecosystem: github-actions
+              directory: /
+              schedule:
+                interval: weekly
+              cooldown:
+                default-days: 7
+          EOF
             git -C "$dir" init -q
             git -C "$dir" config user.email "ci@example.com" # phi-allow (synthetic fixture address, not real PHI)
             git -C "$dir" config user.name "CI"
@@ -648,7 +659,9 @@ jobs:
           done
           cp _ci-lint-workflows-flawed/.github/workflows/bad.yml \
             _ci-lint-workflows-submodule-flawed-own/.github/workflows/
-          for name in submodule-clean submodule-flawed-own; do
+          sed -i '/cooldown:/,$d' \
+            _ci-lint-workflows-submodule-flawed-dependabot/.github/dependabot.yml
+          for name in submodule-clean submodule-flawed-own submodule-flawed-dependabot; do
             git -C "_ci-lint-workflows-$name" add -A
             git -C "_ci-lint-workflows-$name" commit -q -m fixture
           done
@@ -721,11 +734,26 @@ jobs:
         with:
           path: _ci-lint-workflows-submodule-flawed-own
           fail: 'false'
+      - name: Exercise lint-workflows on a repo with a submodule and a flawed Dependabot file
+        id: submodule-flawed-dependabot
+        uses: ./lint-workflows
+        with:
+          path: _ci-lint-workflows-submodule-flawed-dependabot
+          dependabot-with-submodules: 'true'
+          fail: 'false'
+      - name: Exercise lint-workflows on the same repo without the Dependabot input
+        id: submodule-dependabot-off
+        uses: ./lint-workflows
+        with:
+          path: _ci-lint-workflows-submodule-flawed-dependabot
+          fail: 'false'
       - name: Assert zizmor skips the submodule but not the repo's own files
         shell: bash
         env:
           SKIPPED: ${{ steps.submodule-clean.outputs.zizmor-found }}
           OWN: ${{ steps.submodule-flawed-own.outputs.zizmor-found }}
+          DEPENDABOT: ${{ steps.submodule-flawed-dependabot.outputs.zizmor-found }}
+          DEPENDABOT_OFF: ${{ steps.submodule-dependabot-off.outputs.zizmor-found }}
         run: |
           set -euo pipefail
           if [[ "$SKIPPED" != "false" ]]; then
@@ -734,6 +762,14 @@ jobs:
           fi
           if [[ "$OWN" != "true" ]]; then
             echo "::error::expected zizmor-found=true for the repo's own flawed workflow, got '$OWN'"
+            exit 1
+          fi
+          if [[ "$DEPENDABOT" != "true" ]]; then
+            echo "::error::expected zizmor-found=true for a Dependabot entry with no cooldown, got '$DEPENDABOT'"
+            exit 1
+          fi
+          if [[ "$DEPENDABOT_OFF" != "false" ]]; then
+            echo "::error::expected zizmor-found=false with dependabot-with-submodules off, got '$DEPENDABOT_OFF'"
             exit 1
           fi
       - name: Audit repository workflows with actionlint
@@ -915,7 +951,7 @@ jobs:
         run: |
           python3 .github/workflows/scripts/tests/run-check-bibliography-dois-tests.py
           python3 -m pip install --quiet pytest==9.1.1 PyYAML==6.0.3
-          python3 -m pytest .github/workflows/scripts/tests/test_self_hosted_toolchain.py .github/workflows/scripts/tests/test_r_installs_take_the_lock.py -q
+          python3 -m pytest .github/workflows/scripts/tests/test_self_hosted_toolchain.py .github/workflows/scripts/tests/test_r_installs_take_the_lock.py .github/workflows/scripts/tests/test_check_diff_scoped_phi_settings.py -q
   # check-phi is brand new, so it doesn't exist at the released `@v1` tag the
   # reusable workflow pins yet. Exercise the local composite directly so the
   # selftest covers the actual PR code (and stays green pre-release); consumers
@@ -3773,7 +3809,7 @@ jobs:
           target: dev
           output-dir: _ci-landing-page-legacy
           base-url: 'https://ucd-serg.github.io/serocalculator/'
-          legacy-paths: 'main=dev,master=dev,reference/index.html=latest-tag/reference.html,reference/*=latest-tag/man/*,articles/*=latest-tag/vignettes/articles/*,news/index.html=latest-tag/news.html'
+          legacy-paths: 'main=dev,master=dev,reference/index.html=latest-tag/reference.html,reference/*=latest-tag/man/*,articles/*=latest-tag/vignettes/articles/*,news/index.html=latest-tag/news.html,NEWS.html=dev/NEWS.html'
       - name: Assert the legacy-path 404 page redirects where it should
         shell: bash
         run: |
@@ -4044,6 +4080,10 @@ jobs:
         run: python3 .github/workflows/scripts/tests/run-stray-repositories-tests.py
       - name: No commit step runs a command that a file name holds (gha#2945)
         run: python3 .github/workflows/scripts/tests/run-commit-output-tests.py
+      - name: No artifact unpacks over a checkout (gha#3379)
+        run: python3 .github/workflows/scripts/tests/run-artifact-path-tests.py
+      - name: The competitor research writes its report or fails (gha#3394)
+        run: python3 .github/workflows/scripts/tests/run-opposition-research-report-tests.py
       - name: Run the tests for files that claude-code-action resets
         run: python3 .github/workflows/scripts/tests/run-restore-pr-tool-config-tests.py
       - name: Leave a repository in the working tree
@@ -4388,6 +4428,10 @@ jobs:
         run: |
           python3 -m pytest .github/workflows/scripts/tests/test_audit_sparse_checkout.py -q
           python3 .github/workflows/scripts/audit_sparse_checkout.py
+      - name: Check that each claude-code-action step has a token (gha#3389)
+        run: |
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_claude_action_token.py -q
+          python3 .github/workflows/scripts/audit_claude_action_token.py
 
       - name: Assert every whole-tree selftest step is limited to a fixture or says why not
         shell: bash
@@ -4581,6 +4625,15 @@ jobs:
           CCP_GHA_DIR: .
           # The stubs are not one repository's workflows, so no list can name them.
           CCP_WATCH_LISTS: 'false'
+        run: python3 check-caller-permissions/check-caller-permissions.py
+
+      # This also fails when a workflow that runs on main is missing from the
+      # list in report-gha-main-failure.yml (gha#1775).
+      - name: Assert this repository's own callers grant enough and watch every main workflow
+        shell: bash
+        env:
+          CCP_GHA_DIR: .
+          CCP_PUBLIC: 'true'
         run: python3 check-caller-permissions/check-caller-permissions.py
 
   # check-code-similarity wraps JPlag against a caller-supplied corpus
