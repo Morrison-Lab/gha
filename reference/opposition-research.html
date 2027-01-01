@@ -1815,6 +1815,7 @@ cookieconsent.run({
 
 <p>Conduct automated opposition research on a competitor product, framework, or repository. Mines public community demand signals (issues, discussions, forums, feature request boards) for high-value capabilities and surfaces them as tracked issues in the repository.</p>
 <p>Follows the Morrison-Lab <code>/oppo</code> skill rubric. The agent searches competitor community surfaces, filters candidate ideas against our repository’s explicit scope, verifies that issues do not duplicate existing open or closed issues, and files actionable, evidence-backed opportunity issues.</p>
+<p>Each run writes its report to the run’s summary. A run in which Claude wrote no report fails. A run that skips Claude passes, with an annotation that gives the reason.</p>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
 <table class="caption-top table">
