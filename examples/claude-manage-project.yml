@@ -19,5 +19,5 @@ jobs:
       contents: read
       issues: write
       repository-projects: write
-    uses: Morrison-Lab/gha/.github/workflows/claude-manage-project.yml@v2
+    uses: Morrison-Lab/gha/.github/workflows/claude-manage-project.yml@v3
     secrets: inherit

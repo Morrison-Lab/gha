@@ -68,7 +68,11 @@ jobs:
           # comment as well as the board add -- not just the Projects
           # ones. Scope the token accordingly: it is the token the whole
           # step runs as (gha#670 round 2, finding 3).
+          # The action replaces it with the same token, from `github_token`.
           GH_TOKEN: ${{ secrets.PROJECTS_TOKEN || secrets.GITHUB_TOKEN }}
+          # This job checks out nothing, so `gh` can't find the repository
+          # without it (gha#3389).
+          GH_REPO: ${{ github.repository }}
           # Untrusted issue content reaches the prompt through the environment
           # rather than `${{ }}` interpolation, so it can never be parsed as
           # part of the workflow expression or the prompt's own structure.
@@ -77,6 +81,13 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Without it the action asks for an OIDC token, which this job may not
+          # have. The action overwrites GH_TOKEN with it, so it names
+          # PROJECTS_TOKEN too (gha#3389).
+          github_token: ${{ secrets.PROJECTS_TOKEN || secrets.GITHUB_TOKEN }}
+          # The action refuses an issue that a bot opened unless the bot is
+          # listed here. The job's `if:` reads the same list.
+          allowed_bots: ${{ join(fromJSON(inputs.trusted-bot-logins), ',') }}
           # No `Bash(gh api:*)`: an unrestricted wildcard grants arbitrary
           # REST/GraphQL under the job token, far past what labelling and a
           # board add require (gha#670 review, finding 2).

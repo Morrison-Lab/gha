@@ -4426,6 +4426,10 @@ jobs:
         run: |
           python3 -m pytest .github/workflows/scripts/tests/test_audit_sparse_checkout.py -q
           python3 .github/workflows/scripts/audit_sparse_checkout.py
+      - name: Check that each claude-code-action step has a token (gha#3389)
+        run: |
+          python3 -m pytest .github/workflows/scripts/tests/test_audit_claude_action_token.py -q
+          python3 .github/workflows/scripts/audit_claude_action_token.py
 
       - name: Assert every whole-tree selftest step is limited to a fixture or says why not
         shell: bash
