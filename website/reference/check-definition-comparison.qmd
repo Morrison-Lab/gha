@@ -30,7 +30,9 @@ The line may wrap, and it may be a list item.
 Three other forms cover the cases with fewer than two sources:
 
 - only one source defines the term:
-  `Definition compared: <term>: <link> "<its words>", none other: <names searched>. Difference: <none, or what differs and why>.`
+  `Definition compared: <term>: <link> "<its words>",
+  none other: <names searched>.
+  Difference: <none, or what differs and why>.`
 - no source defines it:
   `Definition compared: <term>: none: <names searched>`
 - you reworded definitions and changed nothing that they require:
