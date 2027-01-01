@@ -166,6 +166,45 @@ def test_root_relative_include_does_not_read_beside_the_page(tmp_path):
     assert cpl.count_math(cpl.expand(str(page), str(tmp_path))[0]) == 0
 
 
+def nested_page(root, target):
+    """chapters/page.qmd, which includes a subfile that includes ``target``."""
+    folder = root / "chapters" / "_subfiles" / "topic"
+    folder.mkdir(parents=True)
+    (folder / "_sec.qmd").write_text(f"$a$\n\n{{{{< include {target} >}}}}\n")
+    page = root / "chapters" / "page.qmd"
+    page.write_text('---\ntitle: "P"\n---\n\n'
+                    "{{< include _subfiles/topic/_sec.qmd >}}\n")
+    return page, folder
+
+
+def test_include_in_a_subfile_is_read_from_the_page_folder(tmp_path):
+    """Quarto reads it from chapters/, not beside the subfile (gha#3429)."""
+    page, folder = nested_page(tmp_path, "_subfiles/other/_deep.qmd")
+    deep = folder.parent / "other" / "_deep.qmd"
+    deep.parent.mkdir()
+    deep.write_text("$b$ and $c$\n")
+    text, files = cpl.expand(str(page), str(tmp_path))
+    assert cpl.count_math(text) == 3 and str(deep) in files
+
+
+def test_page_folder_comes_before_the_subfile_folder(tmp_path):
+    page, folder = nested_page(tmp_path, "_x.qmd")
+    (folder / "_x.qmd").write_text("beside the subfile\n")
+    (page.parent / "_x.qmd").write_text("beside the page\n")
+    text, _ = cpl.expand(str(page), str(tmp_path))
+    assert "beside the page" in text and "beside the subfile" not in text
+
+
+def test_page_outside_the_folders_above_the_subfile(tmp_path):
+    """slides/ reads a chapters/ subfile, whose include starts from slides/."""
+    _, folder = nested_page(tmp_path, "_own.qmd")
+    (tmp_path / "slides").mkdir()
+    (tmp_path / "slides" / "_own.qmd").write_text("$b$\n")
+    deck = tmp_path / "slides" / "deck.qmd"
+    deck.write_text("{{< include ../chapters/_subfiles/topic/_sec.qmd >}}\n")
+    assert cpl.count_math(cpl.expand(str(deck), str(tmp_path))[0]) == 2
+
+
 def test_include_cycle_terminates(tmp_path):
     a = tmp_path / "a.qmd"
     a.write_text("{{< include a.qmd >}}\n$x$\n")
@@ -234,6 +273,42 @@ def test_retargeting_a_symlinked_include_flags_the_page(repo):
     git(repo, "add", "."); git(repo, "commit", "-qm", "retarget")
     rep = cpl.run_check("HEAD~1", ["*.qmd"], [], False, 10, 5000)
     assert [(r, f.kind) for r, f in rep.findings] == [("page.qmd", "math")]
+
+
+def test_edit_to_a_page_relative_nested_include_flags_the_page(repo):
+    _, folder = nested_page(repo, "_subfiles/topic/_deep.qmd")
+    deep = folder / "_deep.qmd"
+    deep.write_text("$x$\n" * 20)
+    assert findings_after(repo, lambda: deep.write_text("$x$\n" * 21)) == [
+        "chapters/page.qmd"]
+
+
+def test_nested_include_repointed_at_another_file_is_flagged(repo):
+    """The old file is still there, found from the page's folder."""
+    _, folder = nested_page(repo, "_subfiles/a/_x.qmd")
+    for name in ("a", "b"):
+        (folder.parent / name).mkdir()
+        (folder.parent / name / "_x.qmd").write_text("$x$\n" * 20)
+    assert findings_after(repo, lambda: rewrite(
+        folder / "_sec.qmd", "_subfiles/a/", "_subfiles/b/")) == ["chapters/page.qmd"]
+
+
+def test_include_that_names_no_file_is_listed_in_the_log(repo, monkeypatch, capsys):
+    page, folder = nested_page(repo, "_gone.qmd")
+    rewrite(page, "---\n\n", "---\n\n{{< include _gone.qmd >}}\n\n")
+    (repo / "other.qmd").write_text(
+        '---\ntitle: "O"\n---\n\n{{< include _untouched.qmd >}}\n')
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "base")
+    page.write_text(page.read_text() + "More.\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "edit")
+    monkeypatch.setenv("CPL_BASE_REF", "HEAD~1")
+    assert cpl.main() == 0
+    out = capsys.readouterr().out
+    assert ("name no file, so their text is not counted:\n"
+            "  _gone.qmd (in chapters/_subfiles/topic/_sec.qmd and 1 more)\n") in out
+    assert "_untouched.qmd" not in out and "::" not in out
 
 
 def test_short_page_is_not_flagged_when_touched(repo):

@@ -14,7 +14,9 @@ The goal is that a page loads and finishes rendering its math in under 5
 seconds, and that its scroll bar is not at its smallest length. The check runs
 without a browser, so it measures two proxies of the *expanded* page, which is
 the page's own text with every ``{{< include >}}`` shortcode replaced by the
-file it names:
+file it names. Quarto reads a path in an included file from the page's folder,
+so the check does too (gha#3429). The log lists each include that names no
+file, since its text is missing from the counts:
 
 - ``CPL_MAX_MATH`` (default 600): math expressions, display and inline. About
   8 ms each puts 600 expressions near the 5-second goal on a mid-range laptop.
@@ -79,6 +81,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
+from includes import include_folders  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -144,15 +147,20 @@ def is_page(text: str) -> bool:
 
 
 def resolve_include(target: str, current: str, root: str,
-                    gone: Collection[str] = ()) -> Optional[str]:
-    """An include's file: beside the includer, or at the root.
+                    gone: Collection[str] = (),
+                    page: Optional[str] = None) -> Optional[str]:
+    """The file that an include in ``current`` names.
 
+    ``page`` is the page being expanded, whose folder Quarto reads the target
+    from. Without it, and when the file is not there, the folder of ``current``
+    and the ones above it are tried, up to the root.
     Quarto reads a target that starts with ``/`` from the project root, and
     ``os.path.join`` would read it from the filesystem root (gha#2402).
     None when the target would have read a file in ``gone`` (repository paths
     of deleted files) before any that is still there.
     """
-    bases = (root,) if target.startswith("/") else (os.path.dirname(current), root)
+    bases = ((root,) if target.startswith("/")
+             else include_folders(current, root, page))
     target = target.lstrip("/")
     for base in bases:
         cand = os.path.normpath(os.path.join(base, target))
@@ -163,8 +171,16 @@ def resolve_include(target: str, current: str, root: str,
     return None
 
 
-def expand(path: str, root: str, seen: Tuple[str, ...] = ()) -> Tuple[str, Set[str]]:
-    """The page's text with includes inlined, and every file it read."""
+def expand(path: str, root: str, seen: Tuple[str, ...] = (),
+           page: Optional[str] = None,
+           missing: Optional[Set[Tuple[str, str]]] = None) -> Tuple[str, Set[str]]:
+    """The page's text with includes inlined, and every file it read.
+
+    ``page`` is the page that ``path`` is part of, and is ``path`` itself when
+    not given. ``missing``, when given, collects (file, target) for each
+    include that names no file.
+    """
+    page = path if page is None else page
     real = os.path.realpath(path)
     files = {os.path.normpath(path)}
     text = read_text(path)
@@ -174,11 +190,13 @@ def expand(path: str, root: str, seen: Tuple[str, ...] = ()) -> Tuple[str, Set[s
     pos = 0
     for m in INCLUDE_RE.finditer(text):
         out.append(text[pos:m.start()])
-        target = resolve_include(m.group(1), path, root)
+        target = resolve_include(m.group(1), path, root, page=page)
         if target:
-            sub, sub_files = expand(target, root, seen + (real,))
+            sub, sub_files = expand(target, root, seen + (real,), page, missing)
             out.append(sub)
             files |= sub_files
+        elif missing is not None:
+            missing.add((os.path.normpath(path), m.group(1)))
         pos = m.end()
     out.append(text[pos:])
     return "".join(out), files
@@ -464,6 +482,7 @@ class Report(NamedTuple):
     findings: List[Tuple[str, Finding]]
     pages: int
     skipped: bool
+    missing: Collection[Tuple[str, str]] = ()
 
 
 def _repo_path(path: str, root: str) -> str:
@@ -477,19 +496,17 @@ def _repo_path(path: str, root: str) -> str:
 
 def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
               max_math: int, max_lines: int,
-              max_words: int = DEFAULT_MAX_WORDS) -> Optional[Finding]:
+              max_words: int = DEFAULT_MAX_WORDS,
+              missing: Optional[Set[Tuple[str, str]]] = None) -> Optional[Finding]:
     """A finding for ``path`` if it is over a limit and the diff touched it.
 
     ``touched`` maps a file to its added lines; None means scan regardless
-    (whole-tree), reporting on line 1.
+    (whole-tree), reporting on line 1. ``missing``, when given, collects the
+    includes of a scanned page that name no file, as in ``expand``.
     """
-    text, files = expand(path, root)
+    unread: Set[Tuple[str, str]] = set()
+    text, files = expand(path, root, missing=unread)
     if not text or ALLOW_MARKER in (read_text(path) or ""):
-        return None
-    math, lines = measure(text)
-    words = count_words(text)
-    hit = over_limit(math, lines, max_math, max_lines, words, max_words)
-    if hit is None:
         return None
     line = 1
     if touched is not None:
@@ -499,6 +516,13 @@ def scan_page(path: str, root: str, touched: Optional[Dict[str, List[int]]],
         elif not any(touched.get(os.path.relpath(f, root))
                      or touched.get(_repo_path(f, root)) for f in files):
             return None
+    if missing is not None:
+        missing |= unread
+    math, lines = measure(text)
+    words = count_words(text)
+    hit = over_limit(math, lines, max_math, max_lines, words, max_words)
+    if hit is None:
+        return None
     return Finding(line, hit[0], hit[1], hit[2], math, lines, words)
 
 
@@ -529,6 +553,7 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         touched = {os.path.normpath(k): v for k, v in added.items()}
         candidates = diffscope.git_paths(["ls-files", "--", *globs]) or []
     findings: List[Tuple[str, Finding]] = []
+    missing: Set[Tuple[str, str]] = set()
     pages = 0
     for rel in sorted(candidates):
         if diffscope.ignored(rel, ignores):
@@ -537,10 +562,29 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         if text is None or not is_page(text):
             continue
         pages += 1
-        found = scan_page(rel, root, touched, max_math, max_lines, max_words)
+        found = scan_page(rel, root, touched, max_math, max_lines, max_words,
+                          missing)
         if found:
             findings.append((rel, found))
-    return Report(findings, pages, False)
+    return Report(findings, pages, False, missing)
+
+
+def missing_lines(missing: Collection[Tuple[str, str]], root: str) -> List[str]:
+    """Log lines that name each include whose file is not there, once each.
+
+    They go to the log only. An annotation would block a merge where
+    annotation-gate runs, and a submodule that the job did not check out, or
+    an include shown as an example, lands here too.
+    """
+    by_target: Dict[str, List[str]] = {}
+    for path, target in sorted(missing):
+        by_target.setdefault(target, []).append(os.path.relpath(path, root))
+    if not by_target:
+        return []
+    return ["Includes that name no file, so their text is not counted:"] + [
+        f"  {target} (in {files[0]}"
+        + (f" and {len(files) - 1} more)" if len(files) > 1 else ")")
+        for target, files in by_target.items()]
 
 
 def main() -> int:
@@ -567,6 +611,8 @@ def main() -> int:
     print(f"Measured {report.pages} page(s) (scope: {scope}; limits: "
           f"{max_math} math expressions, {max_lines} source lines, "
           f"{max_words if max_words > 0 else 'any number of'} words).")
+    for line in missing_lines(report.missing, os.getcwd()):
+        print(line)
     severity = "error" if fail else "warning"
     for rel, f in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={f.line}::{format_message(f)}")

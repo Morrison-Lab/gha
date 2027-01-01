@@ -2,6 +2,30 @@
 """Resolve the path an `include` shortcode names (gha#1856, gha#2264)."""
 
 import os
+from typing import Iterator, Optional
+
+
+def include_folders(including: str, root: str = "",
+                    page: Optional[str] = None) -> Iterator[str]:
+    """The folders to look in for a file that ``including`` includes.
+
+    This is for a path with no leading ``/``. Quarto 1.11.10 reads such a path,
+    one written in a subfile too, from the folder of the page that it renders,
+    and fails when the file is not there. So the folder of ``page`` comes first
+    when the caller knows the page. The folder of ``including`` and each one
+    above it, up to ``root``, follow: when the page is not known, one of them is
+    usually the page's (gha#2264).
+    """
+    if page is not None:
+        yield os.path.dirname(page)
+    folder = os.path.dirname(including)
+    while True:
+        yield folder
+        parent = os.path.dirname(folder)
+        # An absolute path ends at "/", whose parent is itself.
+        if folder in ("", root) or parent == folder:
+            break
+        folder = parent
 
 
 def resolve_include(including: str, target: str) -> str:
@@ -19,15 +43,8 @@ def resolve_include(including: str, target: str) -> str:
     if target.startswith("/"):
         candidates = [target.lstrip("/")]
     else:
-        candidates = []
-        directory = os.path.dirname(including)
-        while True:
-            candidates.append(os.path.join(directory, target))
-            parent = os.path.dirname(directory)
-            # An absolute path ends at "/", whose parent is itself.
-            if not directory or parent == directory:
-                break
-            directory = parent
+        candidates = [os.path.join(folder, target)
+                      for folder in include_folders(including)]
     for candidate in candidates:
         path = os.path.normpath(candidate)
         if os.path.isfile(path):

@@ -16,7 +16,13 @@ because a long page of plain text loads quickly but is hard to search and to rea
 The check runs without a browser, which the lab bans for agents,
 so it measures two proxies on the *expanded* page,
 the page's own text with each `{{< include >}}` shortcode
-replaced by the file it names:
+replaced by the file it names.
+Quarto reads a path written in an included file from the page's folder,
+and the check does the same.
+The job log lists each include that names no file,
+because its text is missing from the counts.
+One cause is a submodule that the job did not check out.
+The proxies are:
 
 - **Math expressions.**
   The limit is `max-math`, default 600.
