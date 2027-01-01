@@ -31,6 +31,19 @@ from urllib.parse import urlsplit
 from _site_output import docs_base_url, site_output_dir
 
 
+# A root-level source with one of these endings names a file, not a directory.
+# Any other dotted name stays a directory, since a version directory such as
+# `v1.2.3` has dots too.
+FILE_SUFFIXES = (".html", ".md", ".pdf", ".docx")
+
+
+def _is_exact_path(source):
+    """Return True if `source` names one file or path, not a directory to rename."""
+    if "*" in source:
+        return False
+    return "/" in source or source.lower().endswith(FILE_SUFFIXES)
+
+
 def _path_matches_source(path, source):
     """Return True if `path` (a target or target prefix) would match `source`."""
     target_has_wildcard = path.endswith("*")
@@ -46,7 +59,7 @@ def _path_matches_source(path, source):
         if target_has_wildcard and src_prefix.startswith(target_clean + "/"):
             return True
         return False
-    elif "/" in source:
+    elif _is_exact_path(source):
         if not target_has_wildcard:
             return target_clean == source
         target_prefix = path[:-1]
@@ -132,8 +145,9 @@ def classify_legacy_paths(pairs):
             # Prefix glob: e.g. reference/*=latest-tag/man/*
             prefix = old[:-1]
             prefixes.append((prefix, new))
-        elif "/" in old:
+        elif _is_exact_path(old):
             # Exact whole-path: e.g. reference/index.html=latest-tag/reference.html
+            # or NEWS.html=dev/NEWS.html
             exact[old] = new
         else:
             # Single-segment rename: e.g. main=dev
@@ -254,7 +268,7 @@ def main():
     (output_dir / "404.html").write_text(page, encoding="utf-8")
 
     for old, new in pairs:
-        if "*" in old or "/" in old:
+        if "*" in old or _is_exact_path(old):
             print(f"Legacy redirect: /{old} -> /{new}")
         else:
             print(f"Legacy redirect: /{old}/... -> /{new}/...")

@@ -88,7 +88,8 @@ on:
           newline-separated `old=new` pairs (e.g. "main=dev",
           "reference/index.html=latest-tag/reference.html", or
           "reference/*=latest-tag/man/*"). Supports single-segment directory
-          renames, exact whole-path mappings, and prefix globs with target
+          renames, exact whole-path mappings (a .html, .md, .pdf, or .docx
+          file at the site root included), and prefix globs with target
           template substitution. Useful when a site migrates from a naming
           scheme that published the default branch's docs to `/<branch>/`,
           which this workflow publishes to `/dev/`. Generates a site-root
