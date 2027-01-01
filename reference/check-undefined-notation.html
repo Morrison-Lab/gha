@@ -1916,7 +1916,8 @@ cookieconsent.run({
 <section id="limitations" class="level2">
 <h2 class="anchored" data-anchor-id="limitations">Limitations</h2>
 <ul>
-<li>The check knows only the forms in its list. Notation outside the list still needs a reviewer. The <code>macros</code> input treats every semantic macro as a form, and <code>notation-from</code> reads the introductions on prerequisite sites (<a href="https://github.com/Morrison-Lab/gha/issues/2419">#2419</a>). On pds with mcs and mds as prerequisites, that mode still reports 69 macros, mostly pds’s own notation that its definitions show without a form the check reads, so <code>macros</code> is off by default.</li>
+<li>The check knows only the forms in its list. Notation outside the list still needs a reviewer. The <code>macros</code> input treats every semantic macro as a form, and <code>notation-from</code> reads the introductions on prerequisite sites (<a href="https://github.com/Morrison-Lab/gha/issues/2419">#2419</a>). On 2026-12-31, on pds with mcs, mds, lads, and vcods as prerequisites, that mode reported 34 macros, so <code>macros</code> is off by default.</li>
+<li>The macros mode also counts a macro as explained when a <code>#def-</code> div has it in its inline math, or left of the relation in its first display, because a definition often shows its notation with no “denotes” or <code>\eqdef</code>. So a macro that a definition only mentions counts too, and a reviewer must catch that case. A removed introduction is still judged by the stricter rules: a mention in another definition does not replace it.</li>
 <li>A brand new untracked file is invisible to <code>git diff</code>. Stage it to have a local run examine it.</li>
 </ul>
 </section>
@@ -1966,7 +1967,7 @@ cookieconsent.run({
 <td><code>macros</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
-<td>Also report every semantic macro used in math that no file here and no <code>notation-from</code> site introduces. A macro and its applied <code>f</code> form count as one notation, and the layout and color macros in <code>layout-macros.txt</code> are never reported.</td>
+<td>Also report every semantic macro used in math that no file here and no <code>notation-from</code> site introduces, or explains in a <code>#def-</code> div. A macro and its applied <code>f</code> form count as one notation, and this mode never reports the macros in <code>layout-macros.txt</code> (layout and colors) and <code>shape-macros.txt</code> (shapes such as a sum or a square).</td>
 </tr>
 <tr class="odd">
 <td><code>macros-ignore-file</code></td>
