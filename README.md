@@ -125,9 +125,9 @@ that need to write must have the **caller** grant it on the calling job:
   grant its permissions even when it is skipped.
 - `pkgdown` (deploys to `gh-pages`) → grant `contents: write`, also with
   `deploy: false`, and set the same Pages source once.
-- `altdoc-multiversion-docs` (deploys to `gh-pages`, comments PR previews, and
-  rewrites rendered links) → grant `contents: write`, `pull-requests: write`,
-  and `issues: write`, and set Settings → Pages → Source = "Deploy from a
+- `altdoc-multiversion-docs` (deploys to `gh-pages` and comments PR previews)
+  → grant `contents: write` and `pull-requests: write`,
+  and set Settings → Pages → Source = "Deploy from a
   branch", branch `gh-pages` / `(root)` once.
 - `claude` (pushes branches, opens PRs, dispatches the review workflow) → grant
   `contents: write`, `pull-requests: write`, `issues: write`, `id-token: write`,

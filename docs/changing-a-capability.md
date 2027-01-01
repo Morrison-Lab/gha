@@ -36,6 +36,13 @@ the bespoke version also did; gha#234 tracks closing that gap, and the
 consumer left that one file unmigrated in the meantime rather than lose the
 feature.)
 
+**Before you push a migration, run each `with:` value that isn't the default
+through the script that reads it, on the consumer's own files.**
+The linters and a read of the inputs table accept a value that the script refuses.
+In [rpt#242](https://github.com/Morrison-Lab/rpt/pull/242), two reviewers passed
+`version-dropdown-title-template: Versions`,
+and the first live build stopped, because the label must contain `{version}`.
+
 **A new composite action cannot gain its first `@v2` caller in the same PR
 that introduces it, and whether that bites depends on whether the caller is
 dogfooded here.** A `uses:` ref is resolved when the job is *prepared*, before

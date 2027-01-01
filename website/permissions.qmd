@@ -147,9 +147,9 @@ already include the right `permissions:` blocks; copy them as-is.
 - `check-dependency-updates` audits dependencies and files update issues, so
   grant `contents: read`, `issues: write`, and pass either
   `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`.
-- `altdoc-multiversion-docs` deploys to `gh-pages`, comments PR previews, and
-  rewrites rendered links, so grant `contents: write`,
-  `pull-requests: write`, and `issues: write`, and set Settings -> Pages ->
+- `altdoc-multiversion-docs` deploys to `gh-pages` and comments PR previews,
+  so grant `contents: write` and `pull-requests: write`,
+  and set Settings -> Pages ->
   Source to "Deploy from a branch", branch `gh-pages` / `(root)` once.
 - `request-dependabot-review` requests a reviewer on the PR, so grant
   `pull-requests: write`.
