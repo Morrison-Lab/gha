@@ -56,6 +56,10 @@ Findings:
 - `canonical-for-alias`: a link to a definition's main id whose text names an alias id of
   the same div, such as "[natural numbers](#def-nonnegative-integers)" when that div has
   `aliases="def-natural-numbers"` (gha#2581). Link the alias id. It never fails the check.
+- `kind-only-link`: a link whose text is only the name of a kind of object, "estimate",
+  "estimator", "probability" or "model", and whose target defines a narrower term, as in
+  "[model](#def-logistic-regression)" (gha#3360). Write that term in the link. A
+  link to the definition of the kind itself is not reported. It never fails the check.
 - `no-definition`: a bold term in a passage that is not a def div, and that
   matches no known term, so it is introduced as technical with no definition
   anywhere in the corpus. Give it a `#def-` div. A recall div (`::: {.recall}`)
@@ -270,7 +274,13 @@ TITLE_END_RE = re.compile(r"[,;(]|\b(?:or|also called|known as)\b")
 MIN_TERM_LEN = 3
 MAX_TERM_WORDS = 5
 # Rules that are always a warning, whatever `--fail` says.
-WARN_ONLY_RULES = frozenset({"canonical-for-alias"})
+WARN_ONLY_RULES = frozenset({"canonical-for-alias", "kind-only-link"})
+# The kinds of object that a link must name in full (psw: say which estimate, probability,
+# or model you mean). "Definition" is left out: "([definition](#def-x))" says what it links.
+KIND_NOUNS = frozenset({"estimate", "estimator", "probability", "model"})
+# The fuller names of a kind itself: "[model](#def-statistical-model)" explains the noun.
+KIND_NAMES = KIND_NOUNS | {"statistical model", "probability measure", "probability function"}
+DETERMINER_RE = re.compile(r"^(?:an?|the|this|that|these|those|its|our|each|every)\s+", re.I)
 
 
 @dataclass(frozen=True)
@@ -815,6 +825,21 @@ def harvest_aliases(masked: Sequence[str]) -> Dict[str, Set[str]]:
     return aliases
 
 
+def harvest_def_names(masked: Sequence[str]) -> Dict[str, Set[str]]:
+    """Map def id -> the names its own div gives it: its title, bold terms, and id.
+
+    Link texts are left out, since "[model](#def-logistic-regression)" would name the
+    definition "model" and so excuse itself. The allow-file is not read: it excuses a
+    term's unlinked uses, and the term is still the definition's name.
+    """
+    names: Dict[str, Set[str]] = {}
+    unlinked = [LINK_RE.sub(lambda m: m["text"], line) for line in masked]
+    for key, def_ids in harvest_terms(unlinked, set()).items():
+        for def_id in def_ids:
+            names.setdefault(def_id, {alias_term(def_id)}).add(key)
+    return names
+
+
 def term_regex(keys: Sequence[str]) -> "re.Pattern[str]":
     """One alternation, longest term first, matching a term's inflected last word and flexible spacing."""
     parts = []
@@ -1221,6 +1246,38 @@ def canonical_alias_links(
     return findings
 
 
+def kind_only_links(
+    path: Path, masked: Sequence[str], def_names: Dict[str, Set[str]],
+    opted: Set[int], added: Optional[Set[int]], used_optouts: Set[int],
+) -> List[Finding]:
+    """Each link whose text names only a kind of object, to the definition of one such object."""
+    findings: List[Finding] = []
+    text = mask_inline("\n".join(masked))
+    for link in LINK_RE.finditer(text):
+        target = DEF_TARGET_RE.search(link.group("url") or "")
+        # A definition on a site that is not scanned is known only by its id.
+        names = def_names.get(target.group(1), {alias_term(target.group(1))}) if target else set()
+        shown = " ".join(link.group("text").split())
+        key = term_key(DETERMINER_RE.sub("", shown))
+        if not target or not any(same_term(key, noun) for noun in KIND_NOUNS):
+            continue
+        if any(same_term(name, kind) for name in names for kind in KIND_NAMES):
+            continue
+        n = text.count("\n", 0, link.start()) + 1
+        if n in opted:
+            used_optouts.add(n)
+        elif added is None or n in added:
+            findings.append(Finding(
+                file=path, line=n, rule="kind-only-link", term=key,
+                message=(
+                    f"The link text '{shown}' names only a kind of object, but "
+                    f"'{target.group(1)}' defines something more specific; write that term in "
+                    "the link, so a reader need not follow it to learn what is meant."
+                ),
+            ))
+    return findings
+
+
 def scan_file(
     path: Path,
     lines: Sequence[str],
@@ -1232,6 +1289,7 @@ def scan_file(
     macros: Optional[Dict[str, str]] = None,
     aliases: Optional[Dict[str, Set[str]]] = None,
     allowed_out: Optional[Set[str]] = None,
+    def_names: Optional[Dict[str, Set[str]]] = None,
 ) -> List[Finding]:
     """Findings for one file; `touched_divs` also reads the old lines of each div or section the diff edits."""
     if FILE_OPT_OUT_RE.search("\n".join(lines)):
@@ -1256,6 +1314,8 @@ def scan_file(
         findings.extend(unlinked_macros(path, masked, macros, opted, added, used_optouts))
     if aliases:
         findings.extend(canonical_alias_links(path, masked, aliases, opted, added, used_optouts))
+    if def_names is not None:
+        findings.extend(kind_only_links(path, masked, def_names, opted, added, used_optouts))
     for n in sorted(opted):
         if (added is None or n in added) and BARE_OPT_OUT_RE.search(lines[n - 1]):
             findings.append(Finding(
@@ -1401,12 +1461,13 @@ def read_term_list(path: str) -> Set[str]:
 
 def harvest_dirs(
     dirs: Sequence[str], allowed_out: Set[str], aliases: Optional[Dict[str, Set[str]]] = None,
+    def_names: Optional[Dict[str, Set[str]]] = None,
 ) -> Dict[str, Set[str]]:
     """Terms defined by the `.qmd` files under each directory of a prerequisite site.
 
     The def ids are dropped: they name divs in another repository, so they must
     not exempt a passage here (the own-def exemption compares ids).
-    `aliases`, when given, gains each def div's alias ids.
+    `aliases`, when given, gains each def div's alias ids, and `def_names` its names.
     """
     terms: Dict[str, Set[str]] = {}
     for d in dirs:
@@ -1426,6 +1487,9 @@ def harvest_dirs(
             if aliases is not None:
                 for did, names in harvest_aliases(masked).items():
                     aliases.setdefault(did, set()).update(names)
+            if def_names is not None:
+                for did, names in harvest_def_names(masked).items():
+                    def_names.setdefault(did, set()).update(names)
     return terms
 
 
@@ -1502,6 +1566,7 @@ def main() -> int:
     def_words: Dict[str, Set[str]] = {}
     own_macros: Set[str] = set()
     aliases: Dict[str, Set[str]] = {}
+    def_names: Dict[str, Set[str]] = {}
     known_before: Set[str] = set()  # the terms known without the links this diff adds
     taught: Dict[str, Tuple[Path, int]] = {}  # term -> an added link that teaches it
     for f in files:
@@ -1525,6 +1590,8 @@ def main() -> int:
             taught.setdefault(k, (f, n))
         for did, names in harvest_aliases(masked).items():
             aliases.setdefault(did, set()).update(names)
+        for did, names in harvest_def_names(masked).items():
+            def_names.setdefault(did, set()).update(names)
         for did, ws in harvest_def_words(masked).items():
             def_words.setdefault(did, set()).update(ws)
     own_macros |= allowed_macros(args.allow_file)
@@ -1536,8 +1603,9 @@ def main() -> int:
         if usable_term(k, allowed_out):
             terms.setdefault(k, set())
             known_before.add(k)
-    elsewhere = set(harvest_dirs(args.terms_dirs.split(), allowed_out, aliases))
-    elsewhere.update(filter(is_whole_phrase, harvest_dirs(args.phrases_dirs.split(), allowed_out, aliases)))
+    elsewhere = set(harvest_dirs(args.terms_dirs.split(), allowed_out, aliases, def_names))
+    elsewhere.update(filter(
+        is_whole_phrase, harvest_dirs(args.phrases_dirs.split(), allowed_out, aliases, def_names)))
     for k in elsewhere:
         terms.setdefault(k, set())
     known_before |= elsewhere
@@ -1550,7 +1618,7 @@ def main() -> int:
             continue
         findings.extend(scan_file(
             f, lines, terms, rx, added, def_words, truthy(args.touched_divs), macros, aliases,
-            allowed_out,
+            allowed_out, def_names,
         ))
     # One new link can make a word a term everywhere, so name that link (gha#2581).
     findings = [
