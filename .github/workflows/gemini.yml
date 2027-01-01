@@ -259,7 +259,8 @@ jobs:
             fi
           fi
           if [ "$skip_dispatch" = "false" ]; then
-            gh workflow run "$REVIEW_WF" --repo "$REPO" $REF_ARG -f pr_number="$PR_NUMBER"
+            read -ra REF_ARGS <<< "$REF_ARG"
+            gh workflow run "$REVIEW_WF" --repo "$REPO" "${REF_ARGS[@]}" -f pr_number="$PR_NUMBER"
           fi
 
       - name: Decide whether the agent should run
