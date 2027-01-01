@@ -169,7 +169,8 @@
   Every other widening still fails, and so does a `permissions:` block that a job gains or drops.
 
   - **Fields:** copy the values from the audit's error message, run without `--verified-widenings`.
-    `from` is the level it gives as the old one, which is the highest that any job of the tagged workflow asked for.
+    `from` is the level it gives as the old one.
+    For a job, that is the highest level that any job of the tagged workflow asked for.
     For a permission that it calls added, `from` is `none`.
     For a change at the workflow level, `job` is `(workflow)`.
   - **Do:** find the callers with the searches above,

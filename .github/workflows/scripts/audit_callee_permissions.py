@@ -33,7 +33,7 @@ pinned to that base ref, and are exempt.
 
 ``--verified-widenings FILE`` passes a change that FILE lists, because someone
 checked that every caller grants it (gha#3381, ``verified_widenings.py``). An
-entry covers one added or widened permission of one job, never a whole block
+entry covers one added or widened permission, never a whole block
 that a job gains or drops. FILE is read at the head ref when one is given.
 
 Usage::
