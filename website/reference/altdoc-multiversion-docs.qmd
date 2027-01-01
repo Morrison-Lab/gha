@@ -142,6 +142,9 @@ Three forms are supported:
 
 - **Exact whole-path key** (`reference/index.html=latest-tag/reference.html`):
   redirects that exact path.
+  A file at the site root, such as `NEWS.html=dev/NEWS.html`, is an exact key too
+  when its name ends in `.html`, `.md`, `.pdf`, or `.docx`.
+  Any other name without a slash is a directory, even one with dots, such as `v1.2.3`.
   Exact keys take precedence over wildcard patterns.
 
 - **Prefix glob and template** (`reference/*=latest-tag/man/*`): matches
