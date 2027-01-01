@@ -274,7 +274,7 @@ on:
         type: boolean
         default: true
       allow-render-warnings:
-        description: Newline-separated Python regular expressions for known-benign render warnings, which then do not fail the build.
+        description: Newline-separated Python regular expressions for known-benign render warnings, which then do not fail the build. Quarto's `OJS block count mismatch` is allowed on every site (gha#3409).
         type: string
         default: ''
       forbid-log-patterns:
