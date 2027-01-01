@@ -52,9 +52,9 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-0f87f2f18e9d8979d16f1f119c97d98f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1792,17 +1792,20 @@ cookieconsent.run({
 <li>headings and div fences;</li>
 <li>URLs, link targets, attribute blocks, citations, HTML tags, and shortcodes;</li>
 <li>version strings, dates, and times such as <code>54:15</code>;</li>
-<li>a number after a word that names a part of a document, such as “Section 2.10”, “Table 12”, or “p.&nbsp;331”.</li>
+<li>a number after a word that names a part of a document, such as “Section 2.10”, “Algorithm 12.1”, “§11.25”, or “p.&nbsp;331”;</li>
+<li>arXiv numbers such as <code>arXiv:1703.00056</code>;</li>
+<li>the level of a quantile, as in “the 0.025 and 0.975 quantiles” or <code>\quantilef{0.975}</code>.</li>
 </ul>
+<p><code>typed-result</code> also skips every number in a sentence that cites a source, as in “The trial found a ratio of 0.523 <span class="citation" data-cites="key">[@key]</span>”, since such a number is most often that source’s own result. A cross-reference such as <code>@fig-ratio</code> is not a citation. <code>assigned-literal</code> still reads the sentence, since a number that the page’s code sets is the page’s own.</p>
 <p>Values in <code>allow-values</code>, by default well-known constants such as 1.96 and 3.14159, are never reported.</p>
 <section id="writer-instruction" class="level2">
 <h2 class="anchored" data-anchor-id="writer-instruction">Writer instruction</h2>
 <p>When the check reports a number, ask whether code computes it or sets it. If code computes it, write it as inline code, rounded in the code, such as <code>`r round(est, 3)`</code>. If code sets it, write the variable as inline code, such as <code>`r n_boot`</code>, so a change to the code changes the prose.</p>
-<p>Keep a typed number when it is a fact you mean to state, such as a value quoted from a paper, a hand-worked step of an exercise, or a number the code takes from the prose rather than the other way round. Mark it with <code>&lt;!-- check-hardcoded-values: allow: reason --&gt;</code> on its line or on the line before, and give the reason in words a reviewer can check.</p>
+<p>Keep a typed number when it is a fact you mean to state, such as a value quoted from a paper that another sentence cites, a hand-worked step of an exercise, or a number the code takes from the prose rather than the other way round. Mark it with <code>&lt;!-- check-hardcoded-values: allow: reason --&gt;</code> on its line or on the line before, and give the reason in words a reviewer can check.</p>
 </section>
 <section id="reviewer-instruction" class="level2">
 <h2 class="anchored" data-anchor-id="reviewer-instruction">Reviewer instruction</h2>
-<p>For each flagged number, and for any typed number the check cannot see (one with fewer digits, or one in a page with no code), ask where the number comes from. If the page’s code computes or sets it, ask for inline code. Accept an allow comment only when its reason says why the number is typed, such as “quoted from <span class="citation" data-cites="key">@key</span>” or “worked by hand in the exercise”. A reason such as “fine” or “short” is not enough.</p>
+<p>For each flagged number, and for any typed number the check cannot see (one with fewer digits, one in a sentence with a citation, or one in a page with no code), ask where the number comes from. If the page’s code computes or sets it, ask for inline code. In a sentence with a citation, check that the source states the number. Accept an allow comment only when its reason says why the number is typed, such as “quoted from <span class="citation" data-cites="key">@key</span>” or “worked by hand in the exercise”. A reason such as “fine” or “short” is not enough.</p>
 </section>
 <section id="measurements" class="level2">
 <h2 class="anchored" data-anchor-id="measurements">Measurements</h2>
