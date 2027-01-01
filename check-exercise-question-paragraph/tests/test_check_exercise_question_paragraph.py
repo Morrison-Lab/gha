@@ -146,6 +146,12 @@ def test_a_scenario_sentence_that_starts_with_a_task_verb_is_not_a_task(sentence
     "In the residual plot, split the cars into thirds, and compute the spread.",
     "For independent data, use the theorem to write the likelihood.",
     "At each step, say which two clusters merge.",
+    "**(d)** Compute the second derivative.",
+    "(d) Compute the second derivative.",
+    "(ii) Compute the second derivative.",
+    "(2) Compute the second derivative.",
+    "**(b)** For each group, find the mean.",
+    "Look at the definition and say what goes wrong.",
     "Use the gradient from Exercise 3, computed at the starting value of the search, to find the new weights.",
 ])
 def test_an_instruction_is_a_task(sentence):
@@ -154,8 +160,8 @@ def test_an_instruction_is_a_task(sentence):
 
 @pytest.mark.parametrize("verb", """
     add approximate combine conclude confirm convert deduce design differentiate expand
-    exponentiate flatten get graph linearize locate make minimize multiply pick print propose
-    prune put recognize recompute recover refit repeat run simulate standardize substitute
+    exponentiate extract flatten get graph linearize locate make maximize minimize multiply pick
+    print propose prune put recognize recompute recover refit repeat run simulate standardize substitute
     subtract suggest sum summarize tabulate tally
 """.split())
 def test_each_verb_taken_from_the_notes_repositories_starts_a_task(verb):
@@ -181,10 +187,40 @@ def test_an_instruction_after_a_lead_in_is_a_task(lead_in):
     "In the trial, 40 patients took the drug.",
     "Make the same assumptions as in Exercise 3, and suppose $a > 0$.",
     "Suppose the claim holds for $k$.",
+    "**(a)** Suppose the claim holds for $k$.",
+    "Look at the figure.",
     "Split the observations into batches, where $B$ divides $n$.",
 ])
 def test_a_setup_sentence_in_the_imperative_is_not_a_task(sentence):
     assert not eqp.is_task(sentence)
+
+
+@pytest.mark.parametrize("step", [
+    "Randomly assign the players to ten folds.",
+    "Assign the players to ten folds.",
+    "Keep a state of two numbers.",
+    "Leave out the youngest workers.",
+    "**(a)** Look at the figure.",
+    "Then loop over the columns.",
+    "Start from the score contribution.",
+    "Work down the column of the figure.",
+])
+def test_a_step_that_fits_setup_and_task_alike_makes_no_paragraph_mixed(step):
+    assert lines_flagged(exercise(f"{step} Find the mean.")) == []
+    assert lines_flagged(exercise(f"The data describe cars. {step}")) == []
+    assert lines_flagged(exercise(f"The data describe cars. {step} Find the mean.")) == [4]
+
+
+@pytest.mark.parametrize("scenario", [
+    "Work hours are recorded for each employee.",
+    "Leave policies differ across firms.",
+])
+def test_a_noun_that_looks_like_a_step_verb_is_scenario(scenario):
+    assert lines_flagged(exercise(f"{scenario} Find the mean.")) == [4]
+
+
+def test_a_step_with_a_task_verb_after_it_still_mixes_with_scenario():
+    assert lines_flagged(exercise("Look at the plot and describe its shape. The points are cars.")) == [4]
 
 
 def test_the_motivating_exercise_is_flagged_before_the_split_and_not_after():
