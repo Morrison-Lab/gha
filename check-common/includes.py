@@ -28,6 +28,20 @@ def include_folders(including: str, root: str = "",
         folder = parent
 
 
+def include_paths(target: str, current: str, root: str,
+                  page: Optional[str] = None) -> Iterator[str]:
+    """Each path that an include in ``current`` may name, the likeliest first.
+
+    Quarto reads a target that starts with ``/`` from the project root, and
+    ``os.path.join`` would read it from the filesystem root (gha#2402). It reads
+    any other target from the folder of ``page``, the page being expanded.
+    """
+    folders = ((root,) if target.startswith("/")
+               else include_folders(current, root, page))
+    for folder in folders:
+        yield os.path.normpath(os.path.join(folder, target.lstrip("/")))
+
+
 def resolve_include(including: str, target: str) -> str:
     """The repository path an include shortcode in ``including`` names.
 

@@ -6,8 +6,11 @@
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
   for `check-duplicate-definitions`, `check-title-references`, and `check-cross-site-links`.
-  `includes.py` beside it resolves the path an `include` shortcode names, trying each directory above the including file,
-  for `check-geometric-figures`, `check-function-graphs`, and `check-contour-3d`.
+  `includes.py` beside it finds the file an `include` shortcode names.
+  Its docstrings give the search order.
+  The command `grep -rlE '^(from|import) includes' --include='*.py' .` lists the scripts that import it.
+  A check that loads one of those scripts can use it too:
+  `check-function-graphs` does through `check-geometric-figures`, and `check-heading-titles` through `check-heading-levels`.
   `basetree.py` beside it writes the tree at the merge base into a directory,
   for a check that reads whole pages at both ends (`check-forward-crossrefs`, `check-example-placement`).
   `rufflint.py` beside it runs Ruff and picks the added lines, for `check-python-qmd-chunks` and `check-python-files`.
