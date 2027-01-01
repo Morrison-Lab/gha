@@ -87,9 +87,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../site_libs/bootstrap/bootstrap-dark-0f87f2f18e9d8979d16f1f119c97d98f.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
-<link href="../site_libs/bootstrap/bootstrap-ea4ca2e80de8b023f7ed62ab896a4e97.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-dark-534d859e87652fd348acaabaae330bf8.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="dark">
+<link href="../site_libs/bootstrap/bootstrap-a3e212a3e88ec142cac90d7a5c41b7af.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -1916,6 +1916,11 @@ cookieconsent.run({
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode yaml code-with-copy"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> actions/checkout@&lt;commit&gt;</span><span class="co">  # zizmor: ignore[artipacked] pushes  # v7.0.0</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Dependabot updates a version comment only when <a href="https://github.com/dependabot/dependabot-core/blob/main/github_actions/lib/dependabot/github_actions/file_updater/workflow_updater/version_commenter.rb">the comment ends with the old version</a>. Otherwise it changes the commit and leaves the old version beside it.</p>
 <p>When you change this policy, also search the repository’s workflows and <code>dependabot.yml</code> for comments that describe the old one.</p>
+<p>Before you add the first <code>dependabot.yml</code> to a repository that pins its actions:</p>
+<ul>
+<li>Look for checks that require a new version number or changelog entry. They fail on Dependabot’s pull requests, so skip those jobs there with <code>if: github.event.pull_request.user.login != 'dependabot[bot]'</code>.</li>
+<li>Give every entry a <code>cooldown</code>, which zizmor asks for (<a href="https://docs.zizmor.sh/audits/#dependabot-cooldown"><code>dependabot-cooldown</code></a>). The exception is a <code>gitsubmodule</code> entry for the lab’s own macros, whose updates the sites need at once. Mark that entry with <code># zizmor: ignore[dependabot-cooldown]</code>.</li>
+</ul>
 </section>
 <section id="landing-on-a-repo-with-pre-existing-findings" class="level2">
 <h2 class="anchored" data-anchor-id="landing-on-a-repo-with-pre-existing-findings">Landing on a repo with pre-existing findings</h2>
