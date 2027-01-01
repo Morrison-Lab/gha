@@ -37,6 +37,10 @@ This workflow publishes nothing, so the symptom is not a stale site: the
 deletions never land, and preview directories for closed PRs accumulate on
 gh-pages ([gha#809](https://github.com/Morrison-Lab/gha/issues/809)).
 
+Before the cleanup, a `wait` job waits up to 15 minutes
+for a GitHub Pages build that is running, which the cleanup's push would cancel
+([gha#3414](https://github.com/Morrison-Lab/gha/issues/3414)).
+
 ```yaml
 # Copy to .github/workflows/cleanup-pr-previews.yml in your repo.
 # Housekeeping half of the PR-preview family: periodically deletes gh-pages

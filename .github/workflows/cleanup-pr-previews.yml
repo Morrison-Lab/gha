@@ -69,7 +69,25 @@ on:
         default: 0
 
 jobs:
+  # The cleanup's push cancels a Pages build that is running, which can hold a
+  # preview that was just announced. On lds, a closed pull request starts this
+  # workflow, and it cancelled three builds in 20 minutes (gha#3414).
+  # The wait is a job of its own for two reasons: it must not hold the
+  # `gh-pages` group, which altdoc's deploy shares, and the cleanup must check
+  # the branch out after it, not before.
+  wait:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for a running Pages build to finish
+        uses: Morrison-Lab/gha/.github/actions/wait-pages-build@v3
+
   cleanup:
+    needs: wait
+    # A failed wait can cancel at most one build, so the cleanup still runs.
+    if: ${{ !cancelled() }}
     runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 45
     # Serialize gh-pages branch modifications with other publish/preview deploys.
@@ -423,17 +441,30 @@ jobs:
 
           if [ "$COMPACT" != "true" ]; then
             # Default path: prune, then push an incremental commit (history kept).
-            prune_stale
-            echo "Removed ${REMOVED} stale PR preview(s)."
-            echo "removed=${REMOVED}" >> "$GITHUB_OUTPUT"
-            if [ "$REMOVED" != "0" ]; then
-              stage_published_tree
-              # --quiet: git would list the removed files, and a name can hold a
-              # workflow command (gha#2945).
-              git commit --quiet -m "chore: remove stale PR previews [skip ci]"
-              git push
-            fi
-            exit 0
+            # A deploy can push while this job prunes, and the push is then
+            # rejected, so each attempt prunes the newest gh-pages again. A
+            # rebase would not do: previews are near copies of each other, so
+            # git reads one removed and another added as a rename, and stops
+            # with a conflict (gha#3414).
+            for attempt in $(seq 1 5); do
+              prune_stale
+              echo "Removed ${REMOVED} stale PR preview(s)."
+              if [ "$REMOVED" != "0" ]; then
+                stage_published_tree
+                # --quiet: git would list the removed files, and a name can hold a
+                # workflow command (gha#2945).
+                git commit --quiet -m "chore: remove stale PR previews [skip ci]"
+              fi
+              if [ "$REMOVED" = "0" ] || git push origin HEAD:gh-pages; then
+                echo "removed=${REMOVED}" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              echo "Push rejected (attempt ${attempt}/5); pruning the new gh-pages instead."
+              git fetch --quiet origin gh-pages
+              git checkout --quiet --force -B gh-pages FETCH_HEAD
+            done
+            echo "::error::Could not push the removals to gh-pages after 5 attempts."
+            exit 1
           fi
 
           # Compaction path: prune, then orphan-squash gh-pages to a single
