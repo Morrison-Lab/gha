@@ -889,6 +889,7 @@ jobs:
           limit_reason=''
           # False once any attempt fails for a reason other than a limit.
           only_limits=true
+          free_rate_limited=false
           # Models the CLI no longer knows. They could not be tried, so they
           # do not count against `only_limits` (gha#2810).
           missing=''
@@ -1144,7 +1145,13 @@ jobs:
                   break
                 fi
               fi
-              if [[ "$spent" != true ]]; then
+              # The free fallback has its own rate limit, apart from the
+              # account's usage limit, so one there leaves the waiver open
+              # (gha#3421). A hang after one rate-limit line counts too, since
+              # such an attempt reviewed nothing either.
+              if [[ "$stall" == rate && "$model" == "$public_only" ]]; then
+                free_rate_limited=true
+              elif [[ "$spent" != true ]]; then
                 only_limits=false
               fi
               # A session that fills the model's input is replaced by a
@@ -1220,12 +1227,16 @@ jobs:
           echo "attempts=$attempt" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
           # Every model that exists ended at a usage limit, with none left to
-          # try: the review is waived rather than failed (psw#908). A run that
+          # try: the review is waived rather than failed (psw#908). The free
+          # fallback may end at its rate limit instead (gha#3421). A run that
           # also hung or failed another way still fails. The reason is one
           # log line, cut to 600 characters above.
           if [[ "$rc" -ne 0 && -n "$limit_reason" && "$only_limits" == true &&
                 "${#fallbacks[@]}" -eq 0 ]]; then
             echo "limited=true" >> "$GITHUB_OUTPUT"
+            if [[ "$free_rate_limited" == true ]]; then
+              limit_reason+=' The free fallback was rate-limited.'
+            fi
             echo "limit-reason=$limit_reason${missing:+ Not found: $missing.}" >> "$GITHUB_OUTPUT"
           else
             echo "limited=false" >> "$GITHUB_OUTPUT"
@@ -1299,7 +1310,8 @@ jobs:
       # that step has already reddened the job, or the head moved, and
       # require-review below is skipped.
       # One runtime case is graceful: `waived`, when every model the run
-      # could try reached the account's usage limit (psw#908). The job then
+      # could try reached the account's usage limit (psw#908), or, for the
+      # free fallback, its rate limit (gha#3421). The job then
       # succeeds, require-review skips gray (as the Claude review does on an
       # exhausted quota), and a NOTE comment says why. Any other failure, an
       # auth rejection included, reddens the check with the CAUTION comment

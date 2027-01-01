@@ -72,7 +72,7 @@ and the prompt asks the reviewer to write them in code spans.
 | `opencode-version` | string | `'1.18.21'` | opencode CLI release installed at run time. |
 | `opencode-attempts` | string | `'3'` | Run attempts per review (1-5), not counting one that ends at a usage limit or on a model the provider dropped, since it reviews nothing ([gha#2953](https://github.com/Morrison-Lab/gha/issues/2953)). A failed attempt is retried only when its output carries the transient Zen stream-drop signature (`finish_reason: network_error`, [gha#600](https://github.com/Morrison-Lab/gha/issues/600)), when it hangs (see `opencode-stall-seconds`), when a rate limit keeps it silent for a minute, or three minutes for the free fallback ([gha#2804](https://github.com/Morrison-Lab/gha/issues/2804)), when it uses more than 5,000 MB of memory on a Linux runner ([gha#2904](https://github.com/Morrison-Lab/gha/issues/2904)), or when it reaches a usage limit and a fallback model is left to try. A clean review of a diff attached in parts, from a session that OpenCode summarized, is followed by the next fallback model while an attempt and an untried model are left ([gha#3183](https://github.com/Morrison-Lab/gha/issues/3183)). Auth and other failures are never retried. |
 | `opencode-stall-seconds` | string | `'300'` | Seconds an attempt may run with no review text and only the session banner on stderr before it is killed as hung and retried ([gha#2573](https://github.com/Morrison-Lab/gha/issues/2573)). `'0'` turns off this check and both limit checks. |
-| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free'` | Models to move to, in order and separated by spaces, after an attempt that hung, was rate-limited, used too much memory, reached a usage limit, or gave a clean review of a long diff after its session was summarized ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642), [gha#2699](https://github.com/Morrison-Lab/gha/issues/2699), [gha#3183](https://github.com/Morrison-Lab/gha/issues/3183)). The last one is kept once reached, and it gets every attempt in `opencode-attempts` when the models before it are all at a usage limit. A run where every model is at its limit is waived, and its log names each one. An [OpenCode Go](https://opencode.ai/docs/go) subscription covers the first default, and the second is free and does not count against that subscription's limits, but runs only in a public repository. Set it to the `opencode-model` value to never switch. |
+| `opencode-fallback-model` | string | `'opencode-go/deepseek-v4.1-flash opencode-go/iceman-contributor-free'` | Models to move to, in order and separated by spaces, after an attempt that hung, was rate-limited, used too much memory, reached a usage limit, or gave a clean review of a long diff after its session was summarized ([gha#2642](https://github.com/Morrison-Lab/gha/issues/2642), [gha#2699](https://github.com/Morrison-Lab/gha/issues/2699), [gha#3183](https://github.com/Morrison-Lab/gha/issues/3183)). The last one is kept once reached, and it gets every attempt in `opencode-attempts` when the models before it are all at a usage limit. A run where every model is at its limit is waived, and its log names each one; a rate limit on the free fallback counts when another model reached a usage limit ([gha#3421](https://github.com/Morrison-Lab/gha/issues/3421)). An [OpenCode Go](https://opencode.ai/docs/go) subscription covers the first default, and the second is free and does not count against that subscription's limits, but runs only in a public repository. Set it to the `opencode-model` value to never switch. |
 | `show-answers` | boolean | `false` | Let the reviewer read the answers posted to earlier findings ([gha#3180](https://github.com/Morrison-Lab/gha/issues/3180)). [Answers to earlier findings](#answers-to-earlier-findings) says which, and what it risks. |
 
 ### Data terms of the models
@@ -108,7 +108,7 @@ It may be slow, so its stall window is three times `opencode-stall-seconds`.
 In a repository that is not public,
 the default first model and the only default fallback model left are the same one,
 so the review fails without an OpenCode Go subscription,
-or while its limit is used up.
+and is [waived](#failure-reporting) while its limit is used up.
 Set `opencode-fallback-model` to another model whose data terms you accept,
 or name a free model in `opencode-model` and accept its terms.
 
@@ -286,7 +286,7 @@ as when GitHub shuts its runner down
 `review / require-review` then posts an `OpenCode review failed:` comment
 that links the run, and fails.
 
-A run whose every attempt reaches the account's usage limit,
+A run whose models are all at the account's usage limit,
 with no fallback model left to try,
 is waived rather than failed
 ([psw#908](https://github.com/Morrison-Lab/psw/pull/908)).
@@ -300,9 +300,15 @@ A model the CLI reports as not found is skipped,
 since the provider sometimes drops one,
 and the note names it
 ([gha#2810](https://github.com/Morrison-Lab/gha/issues/2810)).
+The free fallback does not count against the account's limits,
+but has a rate limit of its own.
+When the other models are at a usage limit,
+a rate limit on the free fallback is waived too,
+and the note says so
+([gha#3421](https://github.com/Morrison-Lab/gha/issues/3421)).
 A run with a missing model and no usage limit still fails.
 Any other failure still fails both checks:
-a rate limit, an authorization error,
+any other rate limit, an authorization error,
 or running out of attempts with a fallback model untried.
 `ai-code-review.yml` reads a waived run as not delivered
 and falls back to another reviewer.
