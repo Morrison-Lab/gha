@@ -132,6 +132,7 @@ def test_a_scenario_sentence_that_starts_with_a_task_verb_is_not_a_task(sentence
     "Then repeat the resampling without a loop.",
     "Make a truth table for $P$.",
     "Use the score equation to show that $a = 0$.",
+    "Use the Auto data, and then fit a model.",
     "Use the drop from the first row to the last to estimate the slope.",
     "Load the data and count the rows.",
     "Use the table to **find** the risk.",

@@ -90,7 +90,7 @@ TASK_VERBS = frozenset("""
 # when a task verb follows: "Use the Wage data." is setup, "Use the Wage data to find the mean." is not.
 SETUP_RE = re.compile(r"^(?:drop|load|read|replace|set|split|take|use"
                       r"|make\s+the\s+(?:[a-z]+\s+)?assumptions?)\b", re.I)
-SECOND_VERB_RE = re.compile(r"(?:,|\band|\bto)\s+[*_]*(?=([a-z]+))", re.I)
+SECOND_VERB_RE = re.compile(r"(?:,|\band|\bto)\s+(?:then\s+)?[*_]*(?=([a-z]+))", re.I)
 # "For each group, find the mean." is a task: the text after a comma is judged on its own.
 LEAD_IN_RE = re.compile(r"^(?:after|assuming|at|before|by|each|for|from|if|in|on|under|using"
                         r"|when|with|without)\b", re.I)
