@@ -341,12 +341,13 @@ jobs:
           # A long diff loses its repetition before it loses any change: first
           # the per-commit patches give way to the net diff, then a file that
           # the base branch marks `linguist-generated` keeps only its header and
-          # a count, then each run of unchanged context lines becomes one `~`
-          # line. Every hand-written line of the net change stays, so a clean
-          # verdict on the result still counts. Only a diff still over the cap
-          # is cut.
+          # a count, as does a deleted data file, then each run of unchanged
+          # context lines becomes one `~` line. Every other line of the net
+          # change stays, so a clean verdict on the result still counts. Only a
+          # diff still over the cap is cut.
           trimmed=0
           generated=0
+          deleted_data=0
           over_cap() { [[ "$(wc -c < "$diff_file")" -gt "$MAX_DIFF_BYTES" ]]; }
           if over_cap; then
             net="$(mktemp)"
@@ -383,6 +384,25 @@ jobs:
                   echo "No .gitattributes read from the base branch; no generated file is left out."
                 fi
                 rm -rf "$attrs"
+              fi
+              if over_cap; then
+                # A deleted table of data: its rows tell a reviewer nothing that
+                # its name and size do not, and nobody reads them one by one.
+                LC_ALL=C awk '
+                  function flush() {
+                    if (left) print "[deleted data file: " left " lines left out]"
+                    left = 0
+                  }
+                  /^diff --git / { flush(); data = /\.[ct]sv"?$/; gone = body = 0 }
+                  /^deleted file mode / { gone = data }
+                  gone && /^@@ / { body = 1 }
+                  gone && body { if (/^-/) left++; next }
+                  { print }
+                  END { flush() }' "$diff_file" > "$net"
+                if ! cmp -s "$net" "$diff_file"; then
+                  mv "$net" "$diff_file"
+                  deleted_data=1
+                fi
               fi
               if over_cap; then
                 # In a net diff only a context line starts with a space. The
@@ -471,6 +491,7 @@ jobs:
           echo "diff-truncated=$truncated" >> "$GITHUB_OUTPUT"
           echo "diff-trimmed=$trimmed" >> "$GITHUB_OUTPUT"
           echo "diff-generated=$generated" >> "$GITHUB_OUTPUT"
+          echo "diff-deleted-data=$deleted_data" >> "$GITHUB_OUTPUT"
 
       # gha#3180: the reviewer never saw that a finding had been answered, so
       # it repeated wrong ones run after run. Only an owner, member or
@@ -548,6 +569,7 @@ jobs:
           DIFF_TRUNCATED: ${{ steps.prep-diff.outputs.diff-truncated }}
           DIFF_TRIMMED: ${{ steps.prep-diff.outputs.diff-trimmed }}
           DIFF_GENERATED: ${{ steps.prep-diff.outputs.diff-generated }}
+          DIFF_DELETED_DATA: ${{ steps.prep-diff.outputs.diff-deleted-data }}
           PROMPT_ADDENDUM: ${{ inputs.prompt-addendum }}
           # ai-config's check-pr-fully-clean.py matches the review-data
           # commit_sha against the PR head, so the model copies this value
@@ -728,6 +750,10 @@ jobs:
             fi
             if [[ "$DIFF_GENERATED" == "1" ]]; then
               echo "- NOTE: the attached diff is long, so the lines of each file that the base branch marks as generated were replaced by a count in square brackets. Review the source or script that writes such a file, and check that the change to it, or its deletion, fits the rest of the diff."
+              echo
+            fi
+            if [[ "$DIFF_DELETED_DATA" == "1" ]]; then
+              echo "- NOTE: the attached diff is long, so the lines of each deleted .csv or .tsv file were replaced by a count in square brackets. Check that nothing left in the checkout still reads such a file."
               echo
             fi
             if [[ "$DIFF_TRIMMED" == "1" ]]; then

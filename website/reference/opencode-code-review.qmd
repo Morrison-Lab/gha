@@ -21,6 +21,8 @@ marks `linguist-generated` are the first to go
 A mark in a `.gitattributes` file in a subfolder does not count.
 Neither does a mark that the pull request itself adds,
 so a pull request cannot hide its own files.
+The lines of a deleted `.csv` or `.tsv` file go next,
+and the prompt asks whether anything still reads that file.
 A diff that is still too long after every step is cut,
 in which case a clean verdict is posted as a failed review.
 For a pull request that changes more than five files,
@@ -219,6 +221,7 @@ A finished run is refused as failed in these cases
   before the model saw it
   (a diff over that size is first replaced by the net diff,
   then each generated file keeps its header and a count of its changed lines,
+  then each deleted `.csv` or `.tsv` file does the same,
   then each run of unchanged context lines becomes one `~` line,
   and it is cut only if still over);
 - it reads as clean, but the diff was attached in parts
