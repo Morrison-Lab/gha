@@ -300,9 +300,15 @@ A model the CLI reports as not found is skipped,
 since the provider sometimes drops one,
 and the note names it
 ([gha#2810](https://github.com/Morrison-Lab/gha/issues/2810)).
+The free fallback does not count against the account's limits,
+but has a rate limit of its own.
+When the other models are at a usage limit,
+a rate limit on the free fallback is waived too,
+and the note says so
+([gha#3421](https://github.com/Morrison-Lab/gha/issues/3421)).
 A run with a missing model and no usage limit still fails.
 Any other failure still fails both checks:
-a rate limit, an authorization error,
+any other rate limit, an authorization error,
 or running out of attempts with a fallback model untried.
 `ai-code-review.yml` reads a waived run as not delivered
 and falls back to another reviewer.
