@@ -66,6 +66,8 @@ def run(repo, body="", **env):
     GOOD.replace("proof:", "@def-proof:", 1),
     GOOD.replace("a chain of", 'a "chain" of'),
     GOOD.replace("a chain of logical deductions", "$p_n$"),
+    GOOD.replace('pdf "a', 'pdf, p.\n12. "a'),
+    f"```js``` is code.\n\n{GOOD}",
 ])
 def test_accepted_lines(repo, body):
     write(repo, "a.qmd", NEW)
@@ -87,6 +89,13 @@ def test_accepted_lines(repo, body):
     (f"Definition compared: proof: {BOOK}, none other: . Difference: none.", "1 of the 2 sources"),
     (GOOD.replace(" Difference: none.", ""), "does not end with 'Difference"),
     (GOOD.replace("none.", ""), "does not end with 'Difference"),
+    (GOOD.replace(' "a chain of logical deductions"', "").replace("none.", 'ours says "finite list".'),
+     "1 of the 2 sources"),
+    (GOOD.replace("a chain of logical deductions", "<its defining words>").replace("none.", 'ours says "finite list".'),
+     "1 of the 2 sources"),
+    (GOOD.replace(WIKI, "https://a.example/x").replace(BOOK, f'["Trees" book]({BOOK.replace(" ", ") ", 1)}'),
+     "1 of the 2 sources"),
+    ("Definition compared: proof: same meaning: <reason>\nCloses #33 please", "gives no reason"),
     # The template, with some parts not filled in.
     (GOOD.replace("a chain of logical deductions", "<its defining words>"), "1 of the 2 sources"),
     (GOOD.replace("none.", "<none, or what differs and why>."), "does not end with 'Difference"),
@@ -118,6 +127,8 @@ def test_rejected_lines(repo, body, lack):
     DEF.replace(" {#eq-a}", " {#eq-b}"),
     DEF.replace("[list](a.qmd)", '[list](a.qmd){target="_blank"}'),
     DEF.replace("[list](a.qmd)", "[list][a]"),
+    DEF.replace("[list](a.qmd)", "[list](https://e.org/P_(x)){.a}"),
+    DEF.replace("[list](a.qmd)", "[list]{#sec-x}"),
     DEF.replace("statements", "statements[^1]"),
     DEF.replace("(@def-claim)", "(@def-claim and @def-b)"),
     DEF.replace("**proof**", "__proof__"),
@@ -144,6 +155,7 @@ def test_what_is_not_a_change(repo, text):
     DEF.replace("x = 1", "x = 2"),
     DEF.replace("x = 1", "x* = 1"),
     DEF.replace("of statements", "of @def-claim"),
+    DEF.replace("of statements", "of `f*` statements"),
     "```r``` is code.\n\n" + NEW,
     DEF.replace("of statements", "of some statements"),
     DEF.replace("\n\n:::", "\n\n::: {.note}\n\nIt ends.\n\n:::\n\n:::"),
@@ -163,6 +175,21 @@ def test_a_bare_reference_reads_as_its_term(repo):
     git(repo, "commit", "-qam", "refer")
     write(repo, "a.qmd", DEF.replace("[list](a.qmd)", "@mcs:def-set"))
     assert run(repo)[0] == 1
+
+
+@pytest.mark.parametrize("old, new, code", [
+    ("$M[i][j]$", "$M[i][k]$", 1),
+    ("$F[x](y)$", "$F[x](z)$", 1),
+    ("`m[i][j]`", "`m[i][k]`", 1),
+    ("[`f`](a.qmd)", "`f`", 0),
+    ("(a part)", "(a part.)", 0),
+    ("`(f x)`", "`(fx)`", 1),
+])
+def test_math_and_code_are_compared_as_written(repo, old, new, code):
+    write(repo, "a.qmd", DEF.replace("statements", old))
+    git(repo, "commit", "-qam", "base")
+    write(repo, "a.qmd", DEF.replace("statements", new))
+    assert run(repo)[0] == code
 
 
 def test_a_moved_definition_passes(repo):

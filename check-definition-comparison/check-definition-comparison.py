@@ -68,27 +68,29 @@ _DEFAULT_FAIL = True
 RULE = "https://morrison-lab.github.io/psw/chapters/defining-terms.html#compare-with-published-definitions"
 
 DEF_ID_RE = re.compile(r"#def-([\w-]+)")
-# Parts that say nothing about what the definition requires: an id, a LaTeX or chunk label,
-# a footnote mark, a bracketed citation, and parentheses that hold only citations.
+# Parts that say nothing about what the definition requires: an id, a footnote mark,
+# a bracketed citation, and parentheses that hold only citations.
 LAYOUT_RE = re.compile(
-    r"\{#[^{}]*\}|\\label\{[^{}]*\}|\[\^[^\[\]]+\]|\[[^\[\]]*@[^\[\]]*\]"
+    r"\{#[^{}]*\}|\[\^[^\[\]]+\]|\[[^\[\]]*@[^\[\]]*\]"
     r"|\((?:[\s,;]|\b(?:and|or|see)\b|-?@[\w:][\w:.-]*\w)*\)")
 CHUNK_LABEL_RE = re.compile(r"\s*#\|\s*label:")
-LINK_ATTRS_RE = re.compile(r"(\]\([^()]*\))\{[^{}]*\}")
-REFERENCE_LINK_RE = re.compile(r"\[([^\[\]]+)\]\[[^\[\]]*\]")
+LINK_ATTRS_RE = re.compile(r"(\]\((?:[^()]|\([^()]*\))*\))\{[^{}]*\}")
+# A reference link, "[text][id]", or a span, "[text]{#id}".
+REFERENCE_LINK_RE = re.compile(r"\[([^\[\]]+)\](?:\[[^\[\]]*\]|\{[^{}]*\})")
 # "a @def-tree" reads as "a tree"; any other bare citation says nothing.
 DEF_REF_RE = re.compile(r"(?<![\w\\])@(?:\w+:)?def-([\w-]*\w)")
 CITATION_RE = re.compile(r"(?<![\w\\])-?@[\w:][\w:.-]*\w")
-VERBATIM_RE = re.compile(r"(\$\$.*?\$\$|\$[^$]+\$|`[^`]*`)")
+VERBATIM_RE = re.compile(r"```.*?```|`[^`]*`|\$\$.*?\$\$|\$[^$]+\$")
 EMPHASIS_RE = re.compile(r"\*|(?<!\w)_+(?=\S)|(?<=\S)_+(?!\w)|(?<!\S)#{1,6}(?=\s)")
 BOLD_RE = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*")
 HEADING_RE = re.compile(r"^\s*#{1,6}\s+(.*)")
 ARTICLE_RE = re.compile(r"^(?:an?|the)\s+")
 
-ITEM = r"[\s>]*(?:[-*+]|\d+[.)])\s+"
-ITEM_RE = re.compile(ITEM)
-COMPARED_RE = re.compile(rf"(?:{ITEM})?[\s>]*Definition compared:\s*(.*)", re.I)
-URL_RE = re.compile(r"https?://([^\s<>\"“”]+)", re.I)
+# A wrapped line can start with a number, so only "1." starts a list there, as in Markdown.
+ITEM_RE = re.compile(r"[\s>]*(?:[-*+]|1[.)])\s+")
+COMPARED_RE = re.compile(r"(?:[\s>]*(?:[-*+]|\d+[.)])\s+)?[\s>]*Definition compared:\s*(.*)", re.I)
+# The text of a Markdown link is part of the link, so a quotation in it is not the source's words.
+URL_RE = re.compile(r"(?:\[[^\[\]]*\]\()?https?://([^\s<>\"“”]+)", re.I)
 LINK_TITLE_RE = re.compile(r"\s+\"[^\"]*\"\)")
 # From the first quotation mark to the last, since a quotation can hold another.
 QUOTED_RE = re.compile(r"[\"“](.+)[\"”]")
@@ -96,8 +98,9 @@ DIFFERENCE_RE = re.compile(r"\bDifference:\s*(.*)", re.I | re.S)
 REASON_RE = re.compile(r"(?:none|same meaning):\s*(.*)", re.I | re.S)
 NONE_OTHER_RE = re.compile(r"\bnone other:\s*([^.]*)", re.I)
 WORD_RE = re.compile(r"[^\W\d_]{3}")
-# A part of the template that nobody filled in, such as "<its defining words>".
-PLACEHOLDER_RE = re.compile(r"\s*<[^<>]*>[\s.]*")
+# A part of the template that nobody filled in.
+PLACEHOLDER_RE = re.compile(
+    r"<(?:its (?:defining )?words|none, or what differs and why|(?:the )?names (?:you )?searched(?: for)?|reason)>", re.I)
 
 
 class Definition(NamedTuple):
@@ -133,19 +136,25 @@ def term_names(slug: str, body: List[str]) -> Tuple[Set[str], Set[str], Set[str]
     return by_id, by_title, by_word
 
 
+def verbatim(span: str) -> str:
+    """A code span as written, or a formula without its layout and label."""
+    if span.startswith("`"):
+        return span
+    return re.sub(r"[.,;:]+(?=\$)", "", "".join(re.sub(r"\\label\{[^{}]*\}", "", span).split()))
+
+
 def meaning(body: List[str]) -> str:
     """The definition's words and math, in one line."""
     text = " ".join(" ".join(line for line in body if not CHUNK_LABEL_RE.match(line)).split())
-    text = REFERENCE_LINK_RE.sub(r"\1", LINK_ATTRS_RE.sub(r"\1", text))
+    # Math and code stand aside as "\0" while the prose around them is stripped.
+    spans = [verbatim(span) for span in VERBATIM_RE.findall(text)]
+    text = REFERENCE_LINK_RE.sub(r"\1", LINK_ATTRS_RE.sub(r"\1", VERBATIM_RE.sub("\0", text)))
     text = LAYOUT_RE.sub("", diffscope.strip_links(text))
     text = DEF_REF_RE.sub(lambda ref: ref.group(1).replace("-", " "), text)
-    parts = VERBATIM_RE.split(CITATION_RE.sub(" ", text))
-    for index, part in enumerate(parts):
-        if part.startswith("$"):
-            parts[index] = re.sub(r"[.,;:]+(?=\$)", "", "".join(part.split()))
-        elif not part.startswith("`"):
-            parts[index] = re.sub(r"[.,;:]+(?=\s|$)", " ", EMPHASIS_RE.sub("", part))
-    return " ".join("".join(parts).split())
+    text = EMPHASIS_RE.sub("", CITATION_RE.sub(" ", text))
+    text = " ".join(re.sub(r"[.,;:]+(?=[\s)]|$)", " ", text).replace(" )", ")").split())
+    rest = iter(spans)
+    return re.sub("\0", lambda _: next(rest, ""), text)
 
 
 def opens_fence(line: str) -> str:
@@ -199,8 +208,9 @@ def compared_lines(body: str) -> Dict[str, str]:
             if mark and mark.group(1).startswith(fence):
                 fence = ""
             continue
-        if mark:
-            fence, is_open = mark.group(1), False
+        fence = opens_fence(line)
+        if fence:
+            is_open = False
             continue
         line = re.sub(r"`|\*\*", "", line)
         start = COMPARED_RE.match(line)
@@ -225,7 +235,7 @@ def compared_lines(body: str) -> Dict[str, str]:
 
 def filled(text: str) -> bool:
     """Whether the text says something, rather than being empty or the template's."""
-    return bool(WORD_RE.search(text)) and not PLACEHOLDER_RE.fullmatch(text)
+    return bool(WORD_RE.search(text)) and not PLACEHOLDER_RE.search(text)
 
 
 def lacks(record: str, own_sites: List[str]) -> str:
@@ -234,6 +244,9 @@ def lacks(record: str, own_sites: List[str]) -> str:
     if reason:
         return "" if filled(reason.group(1)) else "gives no reason or searched names after the colon"
     quoted: Set[str] = set()
+    # The difference often quotes the page's own words, which are not a source's.
+    difference = DIFFERENCE_RE.search(record)
+    record = record[:difference.start()] if difference else record
     links = list(URL_RE.finditer(record))
     for link, following in zip(links, [*links[1:], None]):
         address = re.sub(r"^www\.", "", link.group(1).split("#")[0].rstrip(").,;/").casefold())
@@ -243,14 +256,13 @@ def lacks(record: str, own_sites: List[str]) -> str:
         title = LINK_TITLE_RE.match(record, link.end())
         words = QUOTED_RE.search(record[title.end() if title else link.end():following.start() if following else None])
         # A quotation can be a formula alone, so it needs no word.
-        if words and len(words.group(1)) >= 3 and not PLACEHOLDER_RE.fullmatch(words.group(1)):
+        if words and len(words.group(1)) >= 3 and not PLACEHOLDER_RE.search(words.group(1)):
             quoted.add(address)
     other = NONE_OTHER_RE.search(record)
     wanted = 1 if other and filled(other.group(1)) else 2
     if len(quoted) < wanted:
         return (f"has {len(quoted)} of the {wanted} sources it needs "
                 "(a link outside the lab, followed by the source's defining words in quotation marks)")
-    difference = DIFFERENCE_RE.search(record)
     if not difference or not filled(difference.group(1)):
         return "does not end with 'Difference: none' or what differs and why"
     return ""

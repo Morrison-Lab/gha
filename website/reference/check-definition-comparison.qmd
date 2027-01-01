@@ -57,7 +57,8 @@ and compares its words and math with the definitions
 that those files held before.
 These changes do not count:
 
-- a definition that moves to another file or takes a new id;
+- a definition that takes a new id, or moves to another file
+  (from a page under `paths-ignore`, it counts as new);
 - a change to links, labels, citations, comments, or emphasis alone;
 - a change to line breaks,
   or to the punctuation at the end of a word.
