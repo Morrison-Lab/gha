@@ -14,7 +14,13 @@ or starts with an imperative task verb such as Show, Find, Compute, Estimate,
 Explain or Derive, unless a verb form follows within two words ("Count data
 are skewed." is scenario). The verb forms are a short list of auxiliaries, so
 "Test scores improved." still reads as a task; exempt such an exercise with
-the comment below. Every other sentence in prose counts as scenario.
+the comment below. A sentence that opens like setup (``SETUP_RE``: "Use", "Take",
+"Split", ...) is a task only when a task verb follows a comma, "and" or "to"
+("Use the table to find the risk."). After a lead-in (``LEAD_IN_RE``: "For each
+group, ...", "Using ..., ..."), the text that follows a comma is judged.
+A noun that looks like a verb can fool both rules ("Use the training and test
+sets."); exempt an exercise it makes this check report with the comment below.
+Every other sentence in prose counts as scenario.
 An exercise nested inside another exercise is not examined separately, and a
 skip div (solution or callout) nested inside a skipped div is part of it. A
 paragraph of only tasks, or of only scenario, is fine, and so is a paragraph
@@ -70,12 +76,24 @@ SPLIT_RE = re.compile(r"(?<=[.?!])[\"')\]]*\s+")
 LEAD_RE = re.compile(r"^(?:then|also|next|finally|and|now|lastly),?\s+", re.I)
 
 TASK_VERBS = frozenset("""
-    answer apply argue build calculate check choose classify compare compute
-    construct count decide define derive describe determine draw estimate
-    evaluate explain express find fit give guess identify implement interpret
-    justify list match name plot predict prove report rewrite round say
-    select show simplify sketch solve state test verify write
+    add answer apply approximate argue build calculate check choose classify
+    combine compare compute conclude confirm construct convert count decide
+    deduce define derive describe design determine differentiate draw estimate
+    evaluate expand explain exponentiate express find fit flatten get give
+    graph guess identify implement interpret justify linearize list locate
+    make match minimize multiply name pick plot predict print propose prove
+    prune put recognize recompute recover refit repeat report rewrite round
+    run say select show simplify simulate sketch solve standardize state
+    substitute subtract suggest sum summarize tabulate tally test verify write
 """.split())
+# An exercise can open its setup with these, so a sentence that starts with one is a task only
+# when a task verb follows: "Use the Wage data." is setup, "Use the Wage data to find the mean." is not.
+SETUP_RE = re.compile(r"^(?:drop|load|read|replace|set|split|take|use"
+                      r"|make\s+the\s+(?:[a-z]+\s+)?assumptions?)\b", re.I)
+SECOND_VERB_RE = re.compile(r"(?:,|\band|\bto)\s+(?:then\s+)?[*_]*(?=([a-z]+))", re.I)
+# "For each group, find the mean." is a task: the text after a comma is judged on its own.
+LEAD_IN_RE = re.compile(r"^(?:after|assuming|at|before|by|each|for|from|if|in|on|under|using"
+                        r"|when|with|without)\b", re.I)
 
 
 VERB_FORMS = frozenset("""
@@ -100,16 +118,27 @@ def sentences(paragraph: str) -> List[str]:
     return [s.strip() for s in SPLIT_RE.split(" ".join(text.split())) if s.strip()]
 
 
+def is_instruction(text: str) -> bool:
+    """Whether text opens with an instruction, with no lead-in before it."""
+    text = LEAD_RE.sub("", text.lstrip("(*_\"' "))
+    if SETUP_RE.match(text):
+        return any(word.lower() in TASK_VERBS for word in SECOND_VERB_RE.findall(text))
+    words = [w.lower() for w in re.findall(r"[A-Za-z]+", text[:60])]
+    # "67% report a recent mammogram." opens with a number, so its first word is not a command.
+    if not words or not text[0].isalpha() or words[0] not in TASK_VERBS:
+        return False
+    # "Count data are skewed." has a verb of its own after the noun phrase.
+    return not VERB_FORMS.intersection(words[1:3])
+
+
 def is_task(sentence: str) -> bool:
     """Whether a sentence asks a question or gives an instruction."""
     if sentence.rstrip("\"')]*_ ").endswith("?"):
         return True
     text = LEAD_RE.sub("", sentence.lstrip("(*_\"' "))
-    words = [w.lower() for w in re.findall(r"[A-Za-z]+", text[:60])]
-    if not words or words[0] not in TASK_VERBS:
-        return False
-    # "Count data are skewed." has a verb of its own after the noun phrase.
-    return not VERB_FORMS.intersection(words[1:3])
+    if LEAD_IN_RE.match(text):
+        return any(is_instruction(text[comma.end():]) for comma in re.finditer(",", text))
+    return is_instruction(text)
 
 
 def mixed(paragraph: str) -> bool:

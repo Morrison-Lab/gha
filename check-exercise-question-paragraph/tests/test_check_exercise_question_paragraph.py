@@ -127,6 +127,66 @@ def test_a_scenario_sentence_that_starts_with_a_task_verb_is_not_a_task(sentence
     assert not eqp.is_task(sentence)
 
 
+@pytest.mark.parametrize("sentence", [
+    "Pick the columns named in the vector, and number the rows from 1.",
+    "Then repeat the resampling without a loop.",
+    "Make a truth table for $P$.",
+    "Use the score equation to show that $a = 0$.",
+    "Use the Auto data, and then fit a model.",
+    "Use the drop from the first row to the last to estimate the slope.",
+    "Load the data and count the rows.",
+    "Use the table to **find** the risk.",
+    "For each group, find the mean.",
+    "Take the logarithm and simplify.",
+    "Read the file, and print its first rows.",
+    "Set the score to zero and solve for $p$.",
+    "Drop the missing rows, and count the rest.",
+    "Replace $x$ by $2x$ and simplify.",
+    "Split the rows at random, and fit the model.",
+    "In the residual plot, split the cars into thirds, and compute the spread.",
+    "For independent data, use the theorem to write the likelihood.",
+    "At each step, say which two clusters merge.",
+    "Use the gradient from Exercise 3, computed at the starting value of the search, to find the new weights.",
+])
+def test_an_instruction_is_a_task(sentence):
+    assert eqp.is_task(sentence)
+
+
+@pytest.mark.parametrize("verb", """
+    add approximate combine conclude confirm convert deduce design differentiate expand
+    exponentiate flatten get graph linearize locate make minimize multiply pick print propose
+    prune put recognize recompute recover refit repeat run simulate standardize substitute
+    subtract suggest sum summarize tabulate tally
+""".split())
+def test_each_verb_taken_from_the_notes_repositories_starts_a_task(verb):
+    assert eqp.is_task(f"{verb.capitalize()} the result.")
+
+
+@pytest.mark.parametrize("lead_in", """
+    after assuming at before by each for from if in on under using when with without
+""".split())
+def test_an_instruction_after_a_lead_in_is_a_task(lead_in):
+    assert eqp.is_task(f"{lead_in.capitalize()} that condition, find the mean.")
+
+
+@pytest.mark.parametrize("sentence", [
+    "Use the setup of Exercise 3.",
+    "Use the fit to the training rows.",
+    "Use the Auto data, with Python or R.",
+    "Make the assumptions of Exercise 3.",
+    "For each car, the line has an error.",
+    "\u03b2 \u2265 0.",
+    "In a group of women, 67% report a recent mammogram.",
+    "For each car, count data are recorded.",
+    "In the trial, 40 patients took the drug.",
+    "Make the same assumptions as in Exercise 3, and suppose $a > 0$.",
+    "Suppose the claim holds for $k$.",
+    "Split the observations into batches, where $B$ divides $n$.",
+])
+def test_a_setup_sentence_in_the_imperative_is_not_a_task(sentence):
+    assert not eqp.is_task(sentence)
+
+
 def test_the_motivating_exercise_is_flagged_before_the_split_and_not_after():
     before = ("Let $\\vq$ be the distribution.\n"
               "Show that the cross-entropy equals the loss.")

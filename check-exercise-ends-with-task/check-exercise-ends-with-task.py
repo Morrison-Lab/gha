@@ -10,8 +10,9 @@ a task may follow the last task sentence: a figure, table, code block or
 include shortcode after it is flagged.
 
 Task sentences are recognised by ``is_task`` in check-exercise-question-paragraph
-(a question mark, or an imperative task verb such as Show, Find or Derive), which
-this check imports rather than copies, so the two checks cannot disagree.
+(a question mark, an imperative task verb such as Show, Find or Derive, or an
+opening such as "Use the table to find" or "For each group, find"), which this check
+imports rather than copies, so the two checks cannot disagree.
 
 Not examined: nested solution divs (``#sol-``, ``.sol``, ``.solution``,
 ``.answer``), callouts (hints), HTML comments, display math, headings, lists
