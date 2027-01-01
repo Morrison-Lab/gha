@@ -6,31 +6,17 @@
 # audit_callee_permissions.py still fails on any other widening. It
 # ignores an entry more than 30 days after `checked`, and says so. Delete an
 # entry once the tag carries its change.
-- workflow: pr-ci-watchdog.yml
-  job: watchdog
-  permission: pull-requests
-  from: read
-  to: write
-  pull_request: 3363
-  checked: 2026-12-31
-  callers:
-    - Morrison-Lab/acc
-    - Morrison-Lab/ai-config
-    - Morrison-Lab/cie
-    - Morrison-Lab/csci201
-    - Morrison-Lab/dds
-    - Morrison-Lab/dsc
-    - Morrison-Lab/ifp
-    - Morrison-Lab/itds
-    - Morrison-Lab/lads
-    - Morrison-Lab/lds
-    - Morrison-Lab/mcs
-    - Morrison-Lab/mds
-    - Morrison-Lab/pds
-    - Morrison-Lab/pdv
-    - Morrison-Lab/psc
-    - Morrison-Lab/psw
-    - Morrison-Lab/qwt
-    - Morrison-Lab/rme
-    - Morrison-Lab/sds
-    - Morrison-Lab/vcods
+#
+# The form of an entry, from gha#3363 (replace the `[]` below with the list):
+#
+#   - workflow: pr-ci-watchdog.yml
+#     job: watchdog
+#     permission: pull-requests
+#     from: read
+#     to: write
+#     pull_request: 3363
+#     checked: 2026-12-31
+#     callers:
+#       - Morrison-Lab/psw
+#       - Morrison-Lab/lds
+[]
