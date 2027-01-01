@@ -17,6 +17,7 @@ code never holds write permissions. The deploy stub's
 | `pages-base-url` | string | `''` | Custom Pages base URL (e.g. `'org.github.io'` or a custom domain) to override automatic URL guessing by `pr-preview-action`. |
 | `pages-base-path` | string | `''` | Custom Pages base path prefix to override automatic path guessing by `pr-preview-action`. |
 | `pages-build-wait-minutes` | number | `15` | Before pushing to `gh-pages`, wait up to this many minutes for a running GitHub Pages build to finish, so the push does not cancel it (gha#2192). `0` turns the wait off. |
+| `live-wait-minutes` | number | `5` | After the push, wait up to this many minutes for the preview to go live before posting the comment that links it (gha#3415). The wait reads a stamp file from the preview's URL, holds the deploy job's runner, and is skipped for a preview behind a sign-in. `0` turns the wait off. |
 | `max-site-mb` | number | `6500` | Fail when the whole `gh-pages` branch, previews included, would grow over this many megabytes (gha#2240). `0` turns the check off. See [When the site grows too large](#when-the-site-grows-too-large). |
 
 ## Partial adoption and artifact contract
@@ -139,6 +140,7 @@ jobs:
     #   pages-base-url: 'example.org' # custom Pages base URL or custom domain
     #   pages-base-path: 'docs'       # custom Pages base path prefix
     #   pages-build-wait-minutes: 15  # wait for a running Pages build; 0 = off
+    #   live-wait-minutes: 5  # wait for the preview to go live before the comment; 0 = off
     #   max-site-mb: 6500  # fail when gh-pages would grow past this; 0 = off
 ```
 
