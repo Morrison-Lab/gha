@@ -7,6 +7,7 @@ Needs PyYAML.
 """
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -53,6 +54,33 @@ def case_altdoc_jobs_are_apart():
     inputs = [s.get("with") or {} for s in deploy["steps"]]
     folders = [w[k] for w in inputs for k in ("folder", "source-dir") if k in w]
     assert len(folders) == 5 and all(f.startswith(site + "/") for f in folders), folders
+
+
+def case_altdoc_uploads_the_nojekyll_file():
+    steps = jobs(WORKFLOWS / "altdoc-multiversion-docs.yml")["build"]["steps"]
+    upload = next(s for s in steps if "actions/upload-artifact@" in str(s.get("uses", "")))
+    assert "site-root/" in upload["with"]["path"].split()
+    assert upload["with"].get("include-hidden-files") is True, "the artifact would leave out .nojekyll"
+
+
+def case_altdoc_publishes_no_gitignore_file():
+    steps = jobs(WORKFLOWS / "altdoc-multiversion-docs.yml")["build"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    remove = names.index("Remove .gitignore files from the built site")
+    assert remove + 1 == names.index("Stage build artifacts"), "nothing may write a .gitignore after it"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        kept = [root / "pkg/docs/.nojekyll", root / "pkg/docs/man/f.html", root / "pkg/altdoc/.gitignore"]
+        gone = [root / "pkg/docs/.gitignore", root / "pkg/docs/man/.gitignore", root / "site-latest-tag-bootstrap/.gitignore"]
+        for file in kept + gone:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.touch()
+        for _ in range(2):  # the second time, one folder is missing, as on most runs
+            subprocess.run(["bash", "-e", "-c", steps[remove]["run"]], cwd=root, check=True,
+                           env={**os.environ, "DOCS_SOURCE_DIR": "pkg"})
+            assert all(f.exists() for f in kept) and not any(f.exists() for f in gone)
+            if (root / "site-latest-tag-bootstrap").exists():
+                (root / "site-latest-tag-bootstrap").rmdir()
 
 
 def case_altdoc_refuses_other_subdirectories():
