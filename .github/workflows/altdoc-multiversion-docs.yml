@@ -128,6 +128,7 @@ on:
           "{version}" stands for the version being rendered (e.g.
           "v1.2.3 (stable)" or "0.1.0.9000 (dev)"). The default shows that
           label alone; use "Version: {version}" to keep a word beside it.
+          The build stops when the template has no "{version}" in it.
         type: string
         default: '{version}'
       version-in-navbar-title:

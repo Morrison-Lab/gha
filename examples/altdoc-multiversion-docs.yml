@@ -22,8 +22,7 @@
 # versions side by side on gh-pages: PRs -> /pr-preview/pr-<number>/, pushes
 # to the default branch -> /dev/, published releases -> /latest-tag/ and
 # /vX.Y.Z/. The calling job must grant contents: write (the deploy steps push
-# to gh-pages) and pull-requests: write + issues: write (the PR-preview
-# sticky comment and "Report an issue" link rewrite).
+# to gh-pages) and pull-requests: write (the comment that links a PR's preview).
 #
 # One-time repo setup: Settings -> Pages -> Build and deployment -> Source =
 # "Deploy from a branch", branch `gh-pages` / `(root)`.
@@ -65,7 +64,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      issues: write
     uses: Morrison-Lab/gha/.github/workflows/altdoc-multiversion-docs.yml@v3
     with:
       dispatch-version: ${{ github.event.inputs.version }}
