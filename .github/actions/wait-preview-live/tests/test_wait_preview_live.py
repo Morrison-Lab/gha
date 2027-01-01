@@ -67,10 +67,11 @@ class WaitPreviewLive(unittest.TestCase):
         code, _, written = self.run_main([(0, ""), (200, "11-1")])
         self.assertEqual((code, written), (0, "live=true\n"))
 
-    def test_timeout_is_a_notice(self):
+    def test_timeout_is_a_log_line(self):
         code, out, written = self.run_main([(200, "10-1")], minutes="2")
         self.assertEqual((code, self.now, written), (0, 120, "live=false\n"))
-        self.assertIn("::notice::The preview was not live after 2 minutes (last answer: HTTP 200)", out)
+        self.assertIn("The preview was not live after 2 minutes (last answer: HTTP 200)", out)
+        self.assertNotIn("::notice::", out)
 
     def test_a_redirect_is_not_waited_for(self):
         code, out, written = self.run_main([(302, "")])

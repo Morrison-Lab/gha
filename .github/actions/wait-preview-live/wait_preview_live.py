@@ -50,8 +50,10 @@ def wait(url, stamp, minutes):
         if 300 <= status < 400:
             print(f"The preview answers with a redirect (HTTP {status}), so it is behind a sign-in; not waiting.")
             return "skipped"
+        # A plain line, not a notice: the annotation gate would fail every
+        # caller's commit on a routine timeout (gha#2232).
         if time.monotonic() >= deadline:
-            print(f"::notice::The preview was not live after {minutes} minutes (last answer: HTTP {status}); posting its link anyway.")
+            print(f"The preview was not live after {minutes} minutes (last answer: HTTP {status}); posting its link anyway.")
             return "false"
         time.sleep(POLL_SECONDS)
 

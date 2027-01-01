@@ -3,7 +3,7 @@ description: >-
   After preview-deploy.yml pushes a preview to gh-pages, waits until the
   preview's URL serves the stamp file written before the push, so the comment
   that links the preview is posted once the page is live (gha#3415). It reads
-  the served file, so it needs no permission. A timeout is a notice, not a
+  the served file, so it needs no permission. A timeout is a log line, not a
   failure, and a preview behind a sign-in is not waited for.
 
 inputs:
