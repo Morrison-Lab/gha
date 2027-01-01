@@ -27,6 +27,17 @@ so this split protects fully only on GitHub's own runners.
 A pull request from a fork gets no preview, because its token cannot write.
 The `preview` and `preview-deploy` pair covers that case for Quarto sites.
 
+The step that renders the site sets the environment variable `IN_ALTDOC` to `true`.
+A package can use it for an example that needs the network,
+so that the site shows the example's output and `R CMD check` skips it:
+
+```r
+#' @examplesIf interactive() || nzchar(Sys.getenv("IN_ALTDOC"))
+```
+
+pkgdown sets `IN_PKGDOWN` for the same purpose
+(see [`in_pkgdown()`](https://pkgdown.r-lib.org/reference/in_pkgdown.html)).
+
 ## Inputs
 
 | Input                       | Type    | Default                     | Description                                                                                                                          |

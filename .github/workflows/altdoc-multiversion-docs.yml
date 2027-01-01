@@ -418,6 +418,9 @@ jobs:
         timeout-minutes: ${{ inputs.timeout-minutes }}
         env:
           DOCS_SOURCE_DIR: ${{ env.DOCS_SOURCE_DIR }}
+          # Lets a package's examples tell that they run for the site,
+          # as pkgdown's IN_PKGDOWN does; altdoc sets nothing of its own.
+          IN_ALTDOC: 'true'
         run: |
           setwd(Sys.getenv("DOCS_SOURCE_DIR"))
           altdoc::render_docs(verbose = TRUE, parallel = FALSE, freeze = FALSE)
