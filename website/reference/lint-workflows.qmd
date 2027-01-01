@@ -83,6 +83,8 @@ Before you add the first `dependabot.yml` to a repository that pins its actions:
 - In a repository with submodules, set `dependabot-with-submodules: true`.
   Otherwise this workflow does not read `dependabot.yml` there,
   and prints a line in its log that says so.
+  In a caller of a bundle, such as [`check-quarto-website.yml`](check-quarto-website.qmd),
+  set `workflows-dependabot-with-submodules: true` instead.
 
 ## Landing on a repo with pre-existing findings
 

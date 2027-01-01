@@ -87,6 +87,9 @@ inputs:
   workflows-path:
     description: Path containing GitHub Actions workflow files to lint.
     default: '.'
+  workflows-dependabot-with-submodules:
+    description: In a repository with submodules, let the workflow linter audit Dependabot's file too.
+    default: 'false'
   lint-markdown:
     description: Lint tracked Markdown files with markdownlint-cli2.
     default: 'true'
@@ -262,6 +265,7 @@ runs:
       uses: Morrison-Lab/gha/lint-workflows@v3
       with:
         path: ${{ inputs.workflows-path }}
+        dependabot-with-submodules: ${{ inputs.workflows-dependabot-with-submodules }}
         fail: ${{ contains(inputs.warn-only, 'lint-workflows') && 'false' || inputs.fail }}
 
     - name: Lint Markdown
