@@ -6,7 +6,8 @@
   Those are the git calls, the `-U0` diff parser, and the rename and ignore handling.
   `anchor_index.py` beside it fetches a lab site's published `anchor-index.json`,
   for `check-duplicate-definitions`, `check-title-references`, and `check-cross-site-links`.
-  `includes.py` beside it finds the file an `include` shortcode names; its docstrings give the search order.
+  `includes.py` beside it finds the file an `include` shortcode names.
+  Its docstrings give the search order.
   The command `grep -rlE '^(from|import) includes' --include='*.py' .` lists the scripts that import it.
   A check that loads one of those scripts can use it too:
   `check-function-graphs` does through `check-geometric-figures`, and `check-heading-titles` through `check-heading-levels`.
