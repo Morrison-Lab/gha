@@ -43,6 +43,17 @@
   split/trim logic; `slide-major-tag.yml` runs on dispatch, after a
   selftest workflow finishes on `main`, and on a schedule, only in this repo.
 
+## Failures on this repository's own main branch
+
+`report-gha-main-failure.yml` opens an issue when a workflow fails on `main`, and closes it when that workflow passes again (gha#1775).
+It calls the same `report-main-failure.yml` as the other repositories do.
+
+- Add each new workflow that runs on `main` to its list, or name it there in a `not-watched:` comment with the reason.
+  A step in `_selftest.yml` runs `check-caller-permissions` on this repository's own workflows, and fails when one is missing.
+- A workflow that already files its own issue, such as the full secret scan, stays off the list, or each failure would open two.
+- A workflow whose run can pass while its fault remains stays off the list too, because a pass closes the issue.
+  The tag slide is one: a run that skips the slide passes, although the tag is still held.
+
 ## Printing text from outside in a job log
 
 A file name, a tool's output, or a model's text can hold a workflow command, and the runner obeys it wherever it is printed.
