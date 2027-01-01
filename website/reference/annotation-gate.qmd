@@ -96,6 +96,12 @@ Reviewers: check that a new row or pattern has a reason that fits the message.
   A public submodule clones without a token,
   and a private one fails the checkout step itself,
   so the notice hides no failure (gha#2347).
+- The warning "Cache save failed." from `actions/cache`.
+  The usual cause is two jobs of one build that save the same cache at once.
+  The job has done its work by then,
+  and a later run only builds the cache again (gha#3406).
+  A wrong cache path prints the same line,
+  so the gate does not catch a cache that is never saved.
 
 ## Scope
 

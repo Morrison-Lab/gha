@@ -55,7 +55,12 @@ inputs:
       hangs, reaches a usage limit, or drops, and it tries again: a review that
       never succeeds still fails its own job (gha#2634), and the notice GitHub
       puts on a job that uses a hosted macOS runner while those runners are
-      short: it reports the queue, not the job (gha#2695).
+      short: it reports the queue, not the job (gha#2695), and the warning
+      `actions/cache` emits when it could not save a cache: the job has
+      finished its work by then, and a later run only builds the cache again
+      (gha#3406). The usual cause is two jobs of one build that save the same
+      key at once. A wrong cache path prints the same line, so the gate does
+      not catch a cache that is never saved.
     default: |
       The ubuntu-latest label will migrate to
       Node\.js \d+ is deprecated\. The following actions target Node
@@ -86,6 +91,7 @@ inputs:
       ^Timed out waiting for analysis to finish processing\. Continuing\.$
       ^equation-render crawl skipped on a self-hosted runner \(gha#2108\)$
       ^CCR setting for "[A-Za-z0-9_]+" does not exist and will be ignored\.
+      ^Cache save failed\.$
       ^SUBMODULES_TOKEN is empty; cloning submodules anonymously \(works for public submodules; a private one will fail at checkout\)\.$
       ^(accessibility|slide-overflow) check skipped on a self-hosted runner \(gha#2108\)$
       ^PR #\d+ (is closed or merged|edits workflow files|targets base .+); skipping review dispatch\b
