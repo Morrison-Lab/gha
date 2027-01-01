@@ -6,6 +6,7 @@ These points come from work on this repository's own checks.
 
 - **Count first.**
   Run the draft rule over clones of the notes sites, and read 40 of its findings at random.
+  Fetch each site's `main` first, since an old checkout gives old counts (gha#3360).
   A rule whose findings are mostly false gets a comment with the numbers on its issue, not a check.
 - **Excuse a word only in a phrase when it has another sense.**
   "Test set" says that a term is computed from data, but "test" alone also appears in "a diagnostic test".
