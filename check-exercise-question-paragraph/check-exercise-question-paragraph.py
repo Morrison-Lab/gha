@@ -19,10 +19,11 @@ the comment below. A sentence that opens like setup (``SETUP_RE``: "Use", "Take"
 ("Use the table to find the risk."). After a lead-in (``LEAD_IN_RE``: "For each
 group, ...", "Using ..., ..."), the text that follows a comma is judged.
 The label of a part ("(d)", "**(d)**") is dropped first. A sentence that opens
-with a step verb (``STEP_RE``: "Look", "Keep", "Start", ...) and has no task verb
-after it counts as neither kind, because it can belong to either.
-A noun that looks like a verb can fool both rules ("Use the training and test
-sets."); exempt an exercise it makes this check report with the comment below.
+with a step verb (``STEP_RE``: "Look", "Keep", "Start", ...) counts as neither
+kind, because it can belong to either, unless a task verb follows a comma, "and"
+or "to". A noun that looks like a verb can fool these rules ("Use the training
+and test sets.", "Start dates vary."); exempt an exercise it makes this check
+report with the comment below.
 Every other sentence in prose counts as scenario.
 An exercise nested inside another exercise is not examined separately, and a
 skip div (solution or callout) nested inside a skipped div is part of it. A
@@ -126,6 +127,12 @@ def sentences(paragraph: str) -> List[str]:
     return [s.strip() for s in SPLIT_RE.split(" ".join(text.split())) if s.strip()]
 
 
+def has_own_verb(text: str) -> bool:
+    """Whether a verb form follows the first word within two words."""
+    words = re.findall(r"[A-Za-z]+", text[:60])
+    return bool(VERB_FORMS.intersection(w.lower() for w in words[1:3]))
+
+
 def is_instruction(text: str) -> bool:
     """Whether text opens with an instruction, with no lead-in before it."""
     text = LEAD_RE.sub("", text.lstrip("(*_\"' "))
@@ -136,7 +143,7 @@ def is_instruction(text: str) -> bool:
     if not words or not text[0].isalpha() or words[0] not in TASK_VERBS:
         return False
     # "Count data are skewed." has a verb of its own after the noun phrase.
-    return not VERB_FORMS.intersection(words[1:3])
+    return not has_own_verb(text)
 
 
 def is_task(sentence: str) -> bool:
@@ -152,8 +159,9 @@ def is_task(sentence: str) -> bool:
 
 def is_step(sentence: str) -> bool:
     """Whether a sentence opens with a verb that fits setup and task alike."""
-    text = PART_LABEL_RE.sub("", sentence).lstrip("(*_\"' ")
-    return STEP_RE.match(LEAD_RE.sub("", text)) is not None
+    text = LEAD_RE.sub("", PART_LABEL_RE.sub("", sentence).lstrip("(*_\"' "))
+    # "Work hours are recorded." has a verb of its own after the noun phrase.
+    return STEP_RE.match(text) is not None and not has_own_verb(text)
 
 
 def mixed(paragraph: str) -> bool:
