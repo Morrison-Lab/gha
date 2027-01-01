@@ -13,3 +13,10 @@
 
 - `check-term-links/` (Python, stdlib only) takes its git, diff, and listing helpers from `check-common/diffscope.py` (gha#1856), so keep `check-common` beside it.
   Its `paths-ignore` still ignores what is under any pattern, not only under a bare directory.
+- `kind-only-link` (gha#3360) reads the names that a definition div gives itself: its title, its bold terms, and its id.
+  A link inside the div counts by its text only, or `[model](#def-statistical-model)` inside the definition of logistic regression would name that definition "model".
+  "Definition" is not one of the kinds, because `([definition](#def-x))` says what it links.
+  On 2027-01-01 a whole-tree run over `main` of 17 sites
+  (acc, cie, csci201, dds, dsc, ifp, itds, lads, lds, mcs, mds, pds, psw, rme, sds, vcods, and win)
+  reported 31 links: 14 in lds, 13 in rme, 2 in sds, and 1 each in cie and itds.
+  The target of each one defines something more specific than the link's text.

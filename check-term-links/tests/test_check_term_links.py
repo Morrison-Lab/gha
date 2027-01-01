@@ -1713,6 +1713,103 @@ def test_a_warning_beside_an_error_still_fails(tmp_path):
     assert len(found) == 1 and "::error" in res.stdout and res.returncode == 1
 
 
+LOGISTIC_DEF = """\
+::: {#def-logistic-regression}
+
+#### Logistic regression
+
+A **logistic regression** is a [model](#def-statistical-model) for a binary outcome.
+
+:::
+"""
+
+
+def kind_findings(tmp_path, page, site=False, definition=LOGISTIC_DEF, **env):
+    """The kind-only-link lines and the result of a whole-tree run over `page`."""
+    res = alias_findings(tmp_path, page, site, definition, **env)[1]
+    return [ln for ln in res.stdout.splitlines() if ln.startswith("::") and "kind-only-link" in ln], res
+
+
+@pytest.mark.parametrize("site", [False, True])
+@pytest.mark.parametrize("link", [
+    "[model](#def-logistic-regression)",
+    "[models](https://x.io/rme/logistic.html#def-logistic-regression)",
+    "[The\nmodel](@rme:def-logistic-regression)",
+    "[our model](logistic.qmd#def-logistic-regression)",
+    "[estimate](#def-estimated-balanced-accuracy)",
+    "[an estimator](@sds:def-sample-mean)",
+    "[probabilities](#def-surv-fn)",
+])
+def test_a_link_that_names_only_a_kind_is_reported(tmp_path, link, site):
+    """gha#3360: the definition may be known, or named by its id alone."""
+    found, res = kind_findings(tmp_path, f"Plain.\n\nFit {link} here.\n", site)
+    assert len(found) == 1
+    assert found[0].startswith("::warning file=page.qmd,line=3,")
+    assert "names only a kind of object" in found[0]
+    assert res.returncode == 0
+
+
+@pytest.mark.parametrize("link", [
+    "[logistic regression model](#def-logistic-regression)",
+    "[estimated balanced accuracy](#def-estimated-balanced-accuracy)",
+    "[definition](#def-logistic-regression)",
+    "[model](#def-model)",
+    "[model](@sds:def-statistical-model)",
+    "[probability](@pds:def-probability-measure)",
+    "[estimates](https://x.io/sds/estimation.html#def-estimate)",
+    "[model](#exm-logistic-regression)",
+    "[model](logistic.qmd)",
+    "`[model](#def-logistic-regression)`",
+    "![[model](#def-logistic-regression)](fit.png)",
+    "[model](#def-logistic-regression) <!-- check-term-links: allow: named in the title -->",
+])
+def test_a_link_with_a_name_or_to_the_kind_itself_passes(tmp_path, link):
+    found, res = kind_findings(tmp_path, f"Fit {link} here.\n")
+    assert found == []
+    assert "stale-allow" not in res.stdout
+
+
+@pytest.mark.parametrize("site", [False, True])
+@pytest.mark.parametrize("body", ["#### Statistical model\n\nText.", "A **model** is a set of distributions."])
+def test_a_definition_that_names_itself_by_the_kind_defines_the_kind(tmp_path, body, site):
+    definition = f"::: {{#def-family}}\n\n{body}\n\n:::\n"
+    assert kind_findings(tmp_path, "Fit the [model](#def-family).\n", site, definition)[0] == []
+
+
+def test_a_kind_on_the_allow_list_still_names_its_definition(tmp_path):
+    """The allow-list excuses unlinked uses of a term, and the definition keeps its name."""
+    (tmp_path / "allow.txt").write_text("statistical model\n")
+    definition = "::: {#def-family}\n\n#### Statistical model\n\nText.\n\n:::\n"
+    assert kind_findings(tmp_path, "Fit the [model](#def-family).\n", definition=definition,
+                         ALLOW_FILE=str(tmp_path / "allow.txt"))[0] == []
+
+
+def test_a_phrases_site_names_its_definitions(tmp_path):
+    site = tmp_path / "phrases"
+    site.mkdir()
+    (site / "models.qmd").write_text("::: {#def-family}\n\n#### Statistical model\n\nText.\n\n:::\n")
+    assert kind_findings(tmp_path, "Fit the [model](@sds:def-family).\n", PHRASES_DIRS=str(site))[0] == []
+
+
+def test_a_definition_whose_id_is_the_kind_defines_the_kind(tmp_path):
+    definition = "::: {#def-model}\n\n#### Family of distributions\n\nText.\n\n:::\n"
+    assert kind_findings(tmp_path, "Fit the [model](#def-model).\n", definition=definition)[0] == []
+
+
+def test_an_old_link_that_names_only_a_kind_is_left_alone(repo):
+    line = "Fit the [model](#def-logistic-regression).\n"
+    git(repo, "checkout", "-q", "main")
+    (repo / "fit.qmd").write_text(line)
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "old link")
+    git(repo, "checkout", "-q", "-b", "later")
+    (repo / "fit.qmd").write_text(line + "\n# Next\n\nUse the [estimate](#def-sample-mean).\n")
+    git(repo, "add", ".")
+    out = run_cli(repo, BASE_REF="main").stdout
+    assert "fit.qmd:5: [kind-only-link]" in out
+    assert "fit.qmd:1: [kind-only-link]" not in out
+
+
 CIRCUIT_LINK = "::: {#prf-shannon}\n\nBuild a [circuit](https://x.io/dsa#def-boolean-circuit).\n\n:::\n"
 CIRCUIT_USE = "::: {#exm-c}\n\nEach circuit is small.\n\n:::\n"
 

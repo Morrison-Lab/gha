@@ -144,6 +144,20 @@ Never link its first word alone to the other concept
   The aliases are read from the scanned files and the prerequisite sites.
   This rule is always a warning, whatever `fail` says;
   a repository with an annotation gate still stops on it.
+- **`kind-only-link`.**
+  A link whose text is only the name of a kind of object,
+  "estimate", "estimator", "probability", or "model",
+  and whose target defines something more specific,
+  such as "[model](...#def-logistic-regression)"
+  ([gha#3360](https://github.com/Morrison-Lab/gha/issues/3360)).
+  Write that term in the link,
+  as "[logistic regression model](...#def-logistic-regression)".
+  A link to the definition of the kind itself passes,
+  such as "[model](...#def-statistical-model)".
+  A definition on a site that the run does not read is judged by its id alone.
+  For a link that should stay short, put the allow comment on its line.
+  This rule is always a warning, whatever `fail` says;
+  a repository with an annotation gate still stops on it.
 - **`no-definition`.**
   A bold term in a passage that is not a definition div, and that matches no
   known term: it is introduced as technical and defined nowhere.
