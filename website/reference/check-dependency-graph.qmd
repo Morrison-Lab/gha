@@ -24,13 +24,13 @@ can break it without any check going red.
 
 Forward references are printed and never fail the job.
 
-The script reads the page behind a label on another lab site,
+The script looks up the page behind a label or link to another lab site,
 such as `@sds:def-bias`,
 from the `anchor-index.json` that the site publishes.
 When it can't read one,
-it prints a warning,
-the labels into that site add no edge,
-and the job does not fail for it.
+the links into that site keep the page that they name,
+and the labels add no edge, which a warning says.
+The job does not fail for it.
 
 ## Inputs
 
