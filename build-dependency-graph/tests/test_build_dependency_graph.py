@@ -198,6 +198,7 @@ LABEL_PAGE = """::: {#def-user}
 Uses [risk](https://morrison-lab.github.io/lds/chapters/big-ideas.html#def-risk),
 [an old preview](https://morrison-lab.github.io/lds/pr-preview/pr-9/chapters/big-ideas.html#def-preview),
 [a source file](https://github.com/Morrison-Lab/lds/blob/main/chapters/big-ideas.qmd#def-source),
+[its old page](https://morrison-lab.github.io/lds/chapters/old.html#def-moved), [no lab site](https://example.org/lds/copy.html#def-moved),
 [a formula title](@sds:def-sigma-algebra), [a bad page](@sds:def-number), [a bad entry](@sds:def-list),
 [its own page](https://morrison-lab.github.io/t/chapters/other.html#def-other),
 @sds:def-bias, [the variance](@sds:def-variance), [loss](https://morrison-lab.github.io/lds/chapters/big-ideas.html#def-loss)
@@ -212,7 +213,8 @@ INDEXES = {
             "xrefs": {"def-variance": {"number": "3", "page": "chapters/spread.html", "title": "Variance of a sample"},
                       "def-bias": "not an entry", "def-list": {"page": ["a"]},
                       "def-sigma-algebra": {"page": "old.html", "title": "Borel \\(\\sigma\\)-algebra"}}},
-    "lds": {"ids": {"def-loss": "chapters/big-ideas.html"}},
+    "lds": {"ids": {"def-loss": "chapters/big-ideas.html", "def-moved": "chapters/new.html"},
+            "xrefs": {"def-moved": {"page": "chapters/new.html", "title": "A moved term"}}},
 }
 
 
@@ -260,12 +262,17 @@ def label_results():
         (cache / "sds.json").write_text("<html>")
         (cache / "sds.time").write_text("99999999999")
         broken_used = run(fetch)[1]
-    by_address = {"lds/big-ideas#def-risk", "lds/big-ideas#def-loss", "t/other#def-other", "t/other#def-self"}
+    unmoved = {"lds/big-ideas#def-risk", "lds/big-ideas#def-loss", "lds/copy#def-moved", "t/other#def-other", "t/other#def-self"}
+    in_place = unmoved | {"lds/old#def-moved"}
+    by_address = unmoved | {"lds/new#def-moved"}
+    moved = nodes.get("lds/new#def-moved", {})
     labels = {"sds/estimation#def-bias", "sds/spread#def-variance", "sds/old#def-sigma-algebra"}
     variance = nodes.get("sds/spread#def-variance", {})
     return {
         "a page in a folder is keyed by its own name, a label by the page its site's index gives, and nothing else is an edge":
             used == by_address | labels,
+        "an address whose id has moved takes the page, title, and address of the index": moved.get("title") == "A moved term"
+            and moved.get("url") == "https://morrison-lab.github.io/lds/chapters/new.html#def-moved",
         "a label's node takes its title and address from the index": variance.get("title") == "Variance of a sample"
             and variance.get("url") == "https://morrison-lab.github.io/sds/chapters/spread.html#def-variance",
         "a label whose index has no title keeps the title made from its id": nodes["sds/estimation#def-bias"]["title"] == "bias",
@@ -277,9 +284,9 @@ def label_results():
         "an old cached index is fetched again": new_asked == ["lds", "nosite", "sds"],
         "with no network an old cached index still serves": old_used == used and old_asked == ["lds", "nosite", "sds"]
             and "an old cached copy is used" in old_said,
-        "with no network and no cache the labels add no edge, and the build goes on": none_used == by_address
+        "with no network and no cache the labels add no edge, and an address keeps its page": none_used == in_place
             and "labels into sds add no edge" in none_said,
-        "a reply that is cut short adds no edge, and the build goes on": cut_used == by_address,
+        "a reply that is cut short adds no edge, and the build goes on": cut_used == in_place,
         "an index that is not JSON adds no edge": broken_used == by_address,
     }
 
@@ -318,7 +325,8 @@ def main() -> int:
         (root / "chapters" / "c.qmd").write_text(PAGE_C)
         (root / "chapters" / "_subfiles" / "a" / "_def-one.qmd").write_text(SUB)
         (root / "chapters" / "_include.qmd").write_text("::: {#def-hidden}\nHidden\n:::\n")
-        nodes, edges, forward, _ = bdg.build(root, "t")
+        with mock.patch.object(bdg, "fetch_index", return_value=""):
+            nodes, edges, forward, _ = bdg.build(root, "t")
         cycles = bdg.find_cycles(nodes, edges)
         (root / "_quarto-website.yml").write_text(SIDEBAR)
         mods = bdg.modules(root, "chapters")

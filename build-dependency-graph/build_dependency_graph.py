@@ -9,9 +9,11 @@ other such divs each one uses, through an `@id` cross-reference or a link to
 (`@sds:def-x` or `[text](@sds:def-x)`).  An edge A -> B means
 "A uses B", so B is a prerequisite of A and A is a postrequisite of B.
 A label names no page, so the page comes from the `anchor-index.json` that the other site
-publishes.  Each index is cached in `<root>/.quarto/cross-site-xrefs/`, in the files that
+publishes.  A URL into another lab site is looked up there too, in case its id has moved.
+Each index is cached in `<root>/.quarto/cross-site-xrefs/`, in the files that
 `cross-site-xrefs.lua` reads and writes, so a render fetches a site once.  With no network and
-no cached copy, the labels into that site add no edge, and a warning says so.
+no cached copy, the URLs into that site keep their pages, and the labels add no edge, which a
+warning says.
 An `@id` or `#id` whose div is on another page of the site points at that page,
 as `cross-page-refs.lua` links it.
 
@@ -397,8 +399,14 @@ def site_index(site, cache_dir):
             for i, page, title in entries if isinstance(page, str) and page}
 
 
-def label_target(t_site, ref, index):
-    """The ((site, page, id), {"url", "title"}) that a label points at, or None when the index lacks it."""
+def indexed_target(t_site, ref, indexes, cache_dir):
+    """The ((site, page, id), {"url", "title"}) of an id on another site, or None when its index lacks the id.
+
+    `indexes` keeps each site's index, so that a build reads it once.
+    """
+    if t_site not in indexes:
+        indexes[t_site] = site_index(t_site, cache_dir)
+    index = indexes[t_site]
     if ref not in index:
         return None
     page, title = index[ref]
@@ -429,6 +437,7 @@ def build(root, site, pages_dir="chapters"):
         for d in divs:
             home.setdefault(d["id"], page)
     edges, indexes, unknown = set(), {}, set()
+    cache_dir = root / ".quarto" / "cross-site-xrefs"
     for page, divs in pages.items():
         here = {d["id"] for d in divs}
         for d in divs:
@@ -440,9 +449,7 @@ def build(root, site, pages_dir="chapters"):
                 if t_site == site:  # a label on this site itself
                     local_refs.append(ref)
                     continue
-                if t_site not in indexes:
-                    indexes[t_site] = site_index(t_site, root / ".quarto" / "cross-site-xrefs")
-                found = label_target(t_site, ref, indexes[t_site])
+                found = indexed_target(t_site, ref, indexes, cache_dir)
                 if found:
                     targets[found[0]] = found[1]
                 else:
@@ -456,6 +463,12 @@ def build(root, site, pages_dir="chapters"):
                 if um and not href.startswith("#"):
                     t_site, t_page = um.group(1) or um.group(2), um.group(3)
                     url = re.sub(r"\.qmd$", ".html", href) + "#" + ref
+                    if t_site != site and href.startswith(SITE_URL % t_site):
+                        # The id can have moved since the address was written, so the site's index decides the page.
+                        found = indexed_target(t_site, ref, indexes, cache_dir)
+                        if found:
+                            targets.setdefault(*found)
+                            continue
                 elif href == "":
                     t_site, t_page = site, page if ref in here else home.get(ref, page)
                 else:
