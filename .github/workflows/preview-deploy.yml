@@ -273,6 +273,10 @@ jobs:
       # carries this push too.
       # The wait is bounded, and a timeout is a notice rather than a failure,
       # since a late preview is better than none.
+      # List the runs without a `status` filter: GitHub's filtered lists for
+      # `queued` and `in_progress` both left out a build for a few seconds
+      # while it changed state, so a deploy pushed and cancelled a build that
+      # was almost live (gha#3413).
       - name: Wait for a running Pages build to finish
         if: >-
           inputs.pages-build-wait-minutes > 0 &&
@@ -284,12 +288,8 @@ jobs:
           set -euo pipefail
           deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
           while :; do
-            running=0
-            for status in queued in_progress; do
-              n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=dynamic&status=${status}&per_page=100" \
-                --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment")] | length')
-              running=$(( running + n ))
-            done
+            running=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=dynamic&per_page=100" \
+              --jq '[.workflow_runs[] | select(.path == "dynamic/pages/pages-build-deployment" and .status != "completed")] | length')
             if [ "$running" -eq 0 ]; then
               echo "No Pages build is running; deploying."
               exit 0
@@ -382,7 +382,7 @@ jobs:
             :---:
             :rocket: **Preview available at:** ${{ steps.preview.outputs.preview-url }}
 
-            <sub>Built to branch [`gh-pages`](${{ github.server_url }}/${{ github.repository }}/tree/gh-pages) at ${{ steps.preview.outputs.action-start-time }}.</sub>
+            <sub>Built to branch [`gh-pages`](${{ github.server_url }}/${{ github.repository }}/tree/gh-pages) at ${{ steps.preview.outputs.action-start-time }}. The link shows this version once GitHub Pages finishes its next build, usually within a few minutes.</sub>
 
       - name: Remove preview comment
         uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
