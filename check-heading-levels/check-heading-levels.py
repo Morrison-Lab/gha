@@ -85,6 +85,7 @@ ods = _load_sibling("check-one-div-per-subfile")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+from includes import include_paths  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd"
 _DEFAULT_FAIL = True
@@ -220,11 +221,11 @@ def _block_scalar(lines: List[str], idx: int) -> List[str]:
     return body
 
 
-def resolve_include(target: str, current: str, root: str) -> Optional[str]:
-    """Find an include's file: beside the includer, at the root, or minus a
+def resolve_include(target: str, current: str, root: str,
+                    page: Optional[str] = None) -> Optional[str]:
+    """Find an include's file: among ``include_paths``, or at the root minus a
     leading repository directory (``mds/_subfiles/x.qmd`` in a host site)."""
-    candidates = [os.path.join(os.path.dirname(current), target),
-                  os.path.join(root, target)]
+    candidates = list(include_paths(target, current, root, page))
     if "/" in target:
         candidates.append(os.path.join(root, target.split("/", 1)[1]))
     for cand in candidates:
@@ -233,8 +234,8 @@ def resolve_include(target: str, current: str, root: str) -> Optional[str]:
     return None
 
 
-def scan_headings(path: str, root: str, seen: Tuple[str, ...] = ()
-                  ) -> List[Tuple[Heading, bool]]:
+def scan_headings(path: str, root: str, seen: Tuple[str, ...] = (),
+                  page: Optional[str] = None) -> List[Tuple[Heading, bool]]:
     """Headings in the order the page renders them, following includes.
 
     Each is paired with whether it sits in ``path`` itself (not an include).
@@ -242,8 +243,10 @@ def scan_headings(path: str, root: str, seen: Tuple[str, ...] = ()
     ``scan_page`` compares every heading the page renders, includes too, so
     an include that opens a level too deep also breaks the next heading.
     ``seen`` holds the real paths of the files being expanded, so a cycle,
-    including one back to the top-level page, stops.
+    including one back to the top-level page, stops. ``page`` is the page
+    that ``path`` is part of, and is ``path`` itself when not given.
     """
+    page = path if page is None else page
     lines = read_lines(path)
     if lines is None:
         return []
@@ -276,10 +279,10 @@ def scan_headings(path: str, root: str, seen: Tuple[str, ...] = ()
             continue
         inc = INCLUDE_RE.search(raw)
         if inc:
-            target = resolve_include(inc.group(1), path, root)
+            target = resolve_include(inc.group(1), path, root, page)
             if depth == 0 and target and target != real and target not in seen:
                 out.extend((h, False) for h, _ in
-                           scan_headings(target, root, seen + (real,)))
+                           scan_headings(target, root, seen + (real,), page))
             continue
         hm = HEADING_RE.match(raw)
         if hm and depth == 0:

@@ -73,6 +73,42 @@ def test_includes_are_expanded_with_origin(tmp_path):
     assert len(found) == 8 and found[0].path.endswith("_sub.qmd")
 
 
+def nested_site(tmp_path, body):
+    """A page in ``ch/`` whose subfile names another by its path from ``ch/``."""
+    (tmp_path / "ch" / "_s" / "u").mkdir(parents=True)
+    (tmp_path / "ch" / "p.qmd").write_text('---\ntitle: "P"\n---\n\n{{< include _s/u/_a.qmd >}}\n')
+    (tmp_path / "ch" / "_s" / "u" / "_a.qmd").write_text("{{< include _s/u/_b.qmd >}}\n")
+    (tmp_path / "ch" / "_s" / "u" / "_b.qmd").write_text(body + "\n")
+
+
+def test_nested_include_written_from_the_pages_folder_is_expanded(tmp_path, monkeypatch):
+    nested_site(tmp_path, sections(8))
+    monkeypatch.chdir(tmp_path)
+    out = chs.scan_page("ch/p.qmd", str(tmp_path), {"ch/_s/u/_b.qmd": [1]}, 7)
+    assert [(f.path, f.count) for f in out] == [("ch/_s/u/_b.qmd", 8)]
+
+
+def test_the_pages_folder_wins_over_the_subfiles(tmp_path, monkeypatch):
+    nested_site(tmp_path, "# Read")
+    decoy = tmp_path / "ch" / "_s" / "u" / "_s" / "u"
+    decoy.mkdir(parents=True)
+    (decoy / "_b.qmd").write_text("# Not read\n")
+    monkeypatch.chdir(tmp_path)
+    found = chs.headings(chs.expand("ch/p.qmd", str(tmp_path)))
+    assert [h.title for h in found] == ["Read"]
+
+
+def test_page_outside_the_folders_above_the_subfile_is_searched(tmp_path, monkeypatch):
+    (tmp_path / "slides").mkdir()
+    (tmp_path / "ch").mkdir()
+    (tmp_path / "slides" / "d.qmd").write_text("{{< include ../ch/_a.qmd >}}\n")
+    (tmp_path / "ch" / "_a.qmd").write_text("{{< include _b.qmd >}}\n")
+    (tmp_path / "slides" / "_b.qmd").write_text("# Read\n")
+    monkeypatch.chdir(tmp_path)
+    found = chs.headings(chs.expand("slides/d.qmd", str(tmp_path)))
+    assert [h.title for h in found] == ["Read"]
+
+
 def test_include_cycle_terminates(tmp_path):
     a = tmp_path / "a.qmd"
     a.write_text("{{< include a.qmd >}}\n## X\n")

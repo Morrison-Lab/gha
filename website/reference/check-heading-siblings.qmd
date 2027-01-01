@@ -28,8 +28,10 @@ The check counts headings on the *expanded* page,
 the page's own text with each `{{< include >}}` shortcode
 replaced by the file it names,
 since a chapter's headings are often split across subfiles.
-An include path that begins with `/` starts at the project root,
-and a subfile reached through a symlink to the site itself (`lads -> .`)
+An include path that begins with `/` starts at the project root.
+Any other path starts at the page's folder, even in an included file,
+as in Quarto.
+A subfile reached through a symlink to the site itself (`lads -> .`)
 is matched to the path the diff gives it.
 Headings inside fenced code blocks and HTML comments do not count.
 Nor do headings inside fenced divs,

@@ -72,6 +72,39 @@ def test_include_headings_set_the_level_for_the_page(tmp_path):
     assert kinds(tmp_path, "{{< include _cfg.qmd >}}\n\n## A\n") == []
 
 
+def nested_site(tmp_path, body):
+    """A page in ``ch/`` whose subfile names another by its path from ``ch/``."""
+    (tmp_path / "ch" / "_s" / "u").mkdir(parents=True)
+    (tmp_path / "ch" / "_s" / "u" / "_a.qmd").write_text("{{< include _s/u/_b.qmd >}}\n")
+    (tmp_path / "ch" / "_s" / "u" / "_b.qmd").write_text(body + "\n")
+    page(tmp_path, "{{< include _s/u/_a.qmd >}}\n", name="ch/p.qmd")
+
+
+def test_nested_include_written_from_the_pages_folder_is_read(tmp_path, monkeypatch):
+    nested_site(tmp_path, "## Deep")
+    monkeypatch.chdir(tmp_path)
+    found = hlv.scan_page("ch/p.qmd", str(tmp_path))
+    assert [(f.kind, Path(f.path).name) for f in found] == [("deep", "_b.qmd")]
+
+
+def test_the_pages_folder_wins_over_the_subfiles(tmp_path, monkeypatch):
+    nested_site(tmp_path, "# Read")
+    decoy = tmp_path / "ch" / "_s" / "u" / "_s" / "u"
+    decoy.mkdir(parents=True)
+    (decoy / "_b.qmd").write_text("# Not read\n")
+    monkeypatch.chdir(tmp_path)
+    assert [h.text for h, _ in hlv.scan_headings("ch/p.qmd", str(tmp_path))] == ["Read"]
+
+
+def test_include_that_starts_with_the_sites_own_name_is_read(tmp_path, monkeypatch):
+    (tmp_path / "_s").mkdir()
+    (tmp_path / "_s" / "_a.qmd").write_text("{{< include mds/_s/_b.qmd >}}\n")
+    (tmp_path / "_s" / "_b.qmd").write_text("# Read\n")
+    page(tmp_path, "{{< include mds/_s/_a.qmd >}}\n")
+    monkeypatch.chdir(tmp_path)
+    assert [h.text for h, _ in hlv.scan_headings("page.qmd", str(tmp_path))] == ["Read"]
+
+
 # -- title repeated ----------------------------------------------------------
 
 def test_first_heading_repeating_the_title_is_flagged(tmp_path):

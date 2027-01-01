@@ -103,6 +103,7 @@ from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
+from includes import include_paths  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -195,18 +196,17 @@ def is_page(text: str) -> bool:
     return end > 0 and bool(TITLE_RE.search(text[:end]))
 
 
-def resolve_include(target: str, current: str, root: str) -> Optional[str]:
-    """An include's file: beside the includer, or at the root.
+def resolve_include(target: str, current: str, root: str,
+                    page: Optional[str] = None) -> Optional[str]:
+    """An include's file: the first one there is among ``include_paths``.
 
-    A leading ``/`` means the project root, as in Quarto. The notes sites
-    write their includes through a symlink to the site itself (``lads -> .``),
-    so a file inside the root is named by its real path from the root, which
-    is the path a diff gives it.
+    ``page`` is the page being expanded. The notes sites write their includes
+    through a symlink to the site itself (``lads -> .``), so a file inside the
+    root is named by its real path from the root, which is the path a diff
+    gives it.
     """
-    bases = [root] if target.startswith("/") else [os.path.dirname(current), root]
     real_root = os.path.realpath(root)
-    for base in bases:
-        cand = os.path.normpath(os.path.join(base, target.lstrip("/")))
+    for cand in include_paths(target, current, root, page):
         if not os.path.isfile(cand):
             continue
         # An absolute page path (the unit tests) keeps absolute names.
@@ -218,12 +218,16 @@ def resolve_include(target: str, current: str, root: str) -> Optional[str]:
 
 
 def expand(path: str, root: str, seen: Tuple[str, ...] = (),
-           files: Optional[Set[str]] = None) -> List[Source]:
+           files: Optional[Set[str]] = None,
+           page: Optional[str] = None) -> List[Source]:
     """The page's lines with includes inlined, each with its origin.
 
+    ``page`` is the page that ``path`` is part of, and is ``path`` itself when
+    not given.
     ``files``, when given, collects the path of every file the page is made
     of, since an include line itself leaves no line in the result.
     """
+    page = path if page is None else page
     real = os.path.realpath(path)
     text = read_text(path)
     if text is None or real in seen:
@@ -233,9 +237,9 @@ def expand(path: str, root: str, seen: Tuple[str, ...] = (),
     out: List[Source] = []
     for number, line in enumerate(text.split("\n"), start=1):
         m = INCLUDE_RE.search(COMMENT_RE.sub("", line))
-        target = resolve_include(m.group(1), path, root) if m else None
+        target = resolve_include(m.group(1), path, root, page) if m else None
         if target:
-            out.extend(expand(target, root, seen + (real,), files))
+            out.extend(expand(target, root, seen + (real,), files, page))
         else:
             out.append(Source(os.path.normpath(path), number, line))
     return out

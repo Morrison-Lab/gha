@@ -76,14 +76,14 @@ import os
 import re
 import sys
 from collections import Counter
-from typing import (Callable, Collection, Dict, Iterator, List, NamedTuple, Optional,
+from typing import (Callable, Collection, Dict, List, NamedTuple, Optional,
                     Set, Tuple)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
 import diffscope  # noqa: E402
 import mdmask  # noqa: E402
-from includes import include_folders  # noqa: E402
+from includes import include_paths  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -146,20 +146,6 @@ def is_page(text: str) -> bool:
         return False
     end = text.find("\n---", 3)
     return end > 0 and bool(TITLE_RE.search(text[:end]))
-
-
-def include_paths(target: str, current: str, root: str,
-                  page: Optional[str] = None) -> Iterator[str]:
-    """Each path that an include in ``current`` may name, the likeliest first.
-
-    Quarto reads a target that starts with ``/`` from the project root, and
-    ``os.path.join`` would read it from the filesystem root (gha#2402). It reads
-    any other target from the folder of ``page``, the page being expanded.
-    """
-    folders = ((root,) if target.startswith("/")
-               else include_folders(current, root, page))
-    for folder in folders:
-        yield os.path.normpath(os.path.join(folder, target.lstrip("/")))
 
 
 def resolve_include(target: str, current: str, root: str,
