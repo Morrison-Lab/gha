@@ -1,0 +1,132 @@
+---
+title: "check-definition-comparison.yml"
+---
+
+Blocking check that fails a pull request
+which adds or changes a definition
+and does not compare it with published ones in its description.
+A definition can read well and still leave out a condition
+that the textbooks state.
+One set of notes let a proof use any assumption,
+because [its definition of a proof never said which](https://github.com/Morrison-Lab/mcs/issues/627).
+The Principles of Scientific Writing asks for the comparison in
+[its chapter on defining terms](https://morrison-lab.github.io/psw/chapters/defining-terms.html).
+
+## What to write
+
+Put one line in the description for each new or changed definition.
+It gives two sources from outside the lab,
+each with its defining words in quotation marks,
+and then says how your version differs:
+
+```markdown
+Definition compared: proof: [Wikipedia](https://en.wikipedia.org/wiki/Formal_proof) "a finite sequence of sentences, each of which is an axiom, is an assumption, or follows from the preceding sentences", [MIT](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/mit6_042js15_textbook.pdf) "a chain of logical deductions leading to the proposition from a base set of axioms". Difference: ours names the assumptions, as the textbook does.
+```
+
+Write `Difference: none` when the definitions agree.
+Name the term as the definition's title, its bold words, or its id does.
+The line may wrap, and it may be a list item.
+
+Three other forms cover the cases with fewer than two sources:
+
+- only one source defines the term:
+  `Definition compared: <term>: <link> "<its words>", none other: <names searched>. Difference: <none, or what differs and why>.`
+- no source defines it:
+  `Definition compared: <term>: none: <names searched>`
+- you reworded definitions and changed nothing that they require:
+  `Definition compared: <term>, <term>: same meaning: <reason>`
+
+Reviewers:
+the check sees only that sources are named and quoted.
+Open them, confirm the quoted words,
+and repeat the comparison.
+For `same meaning`, compare the old and new wording.
+For `none`, repeat the search.
+
+## What counts as a change
+
+The check reads each `::: {#def-...}` div in the files that the diff changes,
+and compares its words and math with the definitions
+that those files held before.
+These changes do not count:
+
+- a definition that moves to another file or takes a new id;
+- a change to links, labels, citations, comments, or emphasis alone;
+- a change to line breaks,
+  or to the punctuation at the end of a word.
+
+A definition inside a code fence or a `.recall` div is not read.
+A line of the description inside a code fence or an HTML comment
+does not count.
+
+## Scope
+
+The check compares the pull request with its merge base,
+so existing definitions are never flagged.
+With no `base-ref` it skips, and when the diff cannot be computed
+(a shallow clone, an unresolvable ref) it skips with a warning.
+It reads the description as it is now,
+so a re-run sees an edit made after the run started.
+
+[`content-checks`](content-checks.qmd) does not run this check.
+A site opts in with its own caller,
+which runs again when the description changes.
+
+## Inputs
+
+::: {#tbl-check-definition-comparison-inputs}
+
+| Input | Type | Default | Description |
+| ----- | ---- | ------- | ----------- |
+| `globs` | string | `'*.qmd'` | Space-separated git pathspecs of tracked files to check (recursive). |
+| `paths-ignore` | string | `''` | Comma/newline-separated glob patterns (relative paths) to skip. Supports `*`, `?`, and recursive `**`. |
+| `own-sites` | string | empty (the Morrison Lab's) | Comma/newline-separated starts of URLs, without the scheme, of the lab's own sites and repositories, which do not count as sources. |
+| `fail` | boolean | `true` | Fail when the check finds something (else warn). |
+| `python-version` | string | `'3.x'` | Python version to set up. |
+| `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
+
+The inputs of `check-definition-comparison.yml`.
+
+:::
+
+## Permissions
+
+`contents: read`, and `pull-requests: read` for the current description.
+Both are granted on the calling job as in the example:
+zizmor and CodeQL flag a caller with no `permissions:` block.
+
+## Example
+
+```yaml
+# Copy to .github/workflows/check-definition-comparison.yml in a notes site.
+# Blocking check: a PR that adds a definition div, or changes its words or math,
+# compares it with two published definitions in its description:
+#   Definition compared: <term>: <link> "<its defining words>", <link> "<its
+#   defining words>". Difference: <none, or what differs and why>.
+# `edited` runs it again when the description changes.
+# The content-checks bundle does not run this check.
+# Needs contents: read and pull-requests: read, granted on the job.
+name: Check definition comparison
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  check:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: Morrison-Lab/gha/.github/workflows/check-definition-comparison.yml@v3
+    # with:
+    #   globs: '*.qmd'                       # pathspecs to check (recursive)
+    #   paths-ignore: 'chapters/outtakes/**' # pages that no reader sees
+    #   own-sites: 'example.github.io'       # the lab's own sites, not sources
+    #   fail: false                          # warn only (defaults to true)
+```
+
+See
+[`examples/check-definition-comparison.yml`](https://github.com/Morrison-Lab/gha/blob/main/examples/check-definition-comparison.yml)
+for the full caller stub.

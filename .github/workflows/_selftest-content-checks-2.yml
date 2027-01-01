@@ -3406,3 +3406,92 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-estimand-definitions || true
           rm -rf _ci-estimand-definitions
+
+  # check-definition-comparison is brand new, so its reusable workflow's internal
+  # `uses: Morrison-Lab/gha/check-definition-comparison@v3` does not resolve until the
+  # tag slides past the merge. Exercise the local composite directly.
+  definition-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Run check-definition-comparison unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pytest==9.1.1 -r content-checks/requirements.txt
+          python3 -m pytest check-definition-comparison/tests/ -v
+      - name: Stage a page with a new definition
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-definition-comparison
+          printf '%s\n' '::: {#def-widget}' '' 'A **widget** is a small part.' '' ':::' > _ci-definition-comparison/page.qmd
+          git add -f _ci-definition-comparison
+      # The staged page is an uncommitted change, so a diff against HEAD reads it.
+      - name: Check with no line in the description, expecting a failure
+        id: definition-comparison-none
+        continue-on-error: true
+        uses: ./check-definition-comparison
+        with:
+          base-ref: HEAD
+      - name: Check with one of the sources listed as an own site, expecting a failure
+        id: definition-comparison-own
+        continue-on-error: true
+        uses: ./check-definition-comparison
+        with:
+          base-ref: HEAD
+          own-sites: 'example.org'
+          pr-body: 'Definition compared: widget: https://example.org/w "a small part", https://example.com/w "a part". Difference: none.'
+      - name: Assert that both calls failed
+        shell: bash
+        env:
+          NONE: ${{ steps.definition-comparison-none.outcome }}
+          OWN: ${{ steps.definition-comparison-own.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$NONE" != "failure" ] || [ "$OWN" != "failure" ]; then
+            echo "::error::expected check-definition-comparison to fail on the staged page, got none='$NONE' own='$OWN'"
+            exit 1
+          fi
+      # Each of these must pass over the same page, so each proves its input
+      # reached the script: were it dropped, the call would fail.
+      - name: Check again with the comparison in the description
+        uses: ./check-definition-comparison
+        with:
+          base-ref: HEAD
+          pr-body: 'Definition compared: widget: https://example.org/w "a small part", https://example.com/w "a part". Difference: none.'
+      - name: Check again with fail off
+        uses: ./check-definition-comparison
+        with:
+          base-ref: HEAD
+          fail: 'false'
+      - name: Check again with the page under paths-ignore
+        uses: ./check-definition-comparison
+        with:
+          base-ref: HEAD
+          paths-ignore: '_ci-definition-comparison/**'
+      - name: Check again with globs that miss the page
+        uses: ./check-definition-comparison
+        with:
+          base-ref: HEAD
+          globs: '_ci-definition-comparison/other*.qmd'
+      - name: Check again with no base, expecting a skip
+        uses: ./check-definition-comparison
+        with:
+          base-ref: ''
+      - name: Remove the staged files
+        if: always()
+        shell: bash
+        run: |
+          git rm -q -r --cached --ignore-unmatch _ci-definition-comparison || true
+          rm -rf _ci-definition-comparison

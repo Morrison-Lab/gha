@@ -1,0 +1,69 @@
+name: Check definition comparison (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: >-
+          Runner label for the job. Use a self-hosted label only for a
+          private repository; never for a public one, whose pull requests
+          can run arbitrary code on it.
+        type: string
+        default: ''
+      python-version:
+        description: Python version to set up.
+        type: string
+        default: '3.x'
+      own-sites:
+        description: >-
+          Comma/newline-separated starts of URLs, without the scheme, of the
+          lab's own sites and repositories, which do not count as sources.
+          Empty means the Morrison Lab's.
+        type: string
+        default: ''
+      globs:
+        description: >-
+          Space-separated git pathspecs of tracked files to check (recursive).
+        type: string
+        default: '*.qmd'
+      paths-ignore:
+        description: >-
+          Comma/newline-separated glob patterns (relative paths) to skip.
+          Supports `*`, `?`, and recursive `**`.
+        type: string
+        default: ''
+      fail:
+        description: >-
+          Fail when the check finds something (else warn).
+        type: boolean
+        default: true
+
+jobs:
+  check-definition-comparison:
+    runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      # So a re-run reads the current description, not the event's.
+      PR_BODY_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Full history so PR runs can diff against the base.
+          fetch-depth: 0
+
+      - name: Check definition comparison
+        uses: Morrison-Lab/gha/check-definition-comparison@v3
+        with:
+          python-version: ${{ inputs.python-version }}
+          pr-body: ${{ github.event.pull_request.body }}
+          own-sites: ${{ inputs.own-sites }}
+          globs: ${{ inputs.globs }}
+          paths-ignore: ${{ inputs.paths-ignore }}
+          fail: ${{ inputs.fail }}
+          # On pull_request, HEAD is GitHub's merge ref and HEAD^1 is the base tip
+          # it was built on (gha#1007). On a push there is no base, so it skips.
+          base-ref: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
