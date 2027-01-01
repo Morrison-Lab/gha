@@ -94,7 +94,8 @@ URL_RE = re.compile(r"(?:\[[^\[\]]*\]\()?https?://([^\s<>\"“”]+)", re.I)
 LINK_TITLE_RE = re.compile(r"\s+\"[^\"]*\"\)")
 # From the first quotation mark to the last, since a quotation can hold another.
 QUOTED_RE = re.compile(r"[\"“](.+)[\"”]")
-DIFFERENCE_RE = re.compile(r"\bDifference:\s*(.*)", re.I | re.S)
+# The last one, with its capital, since a source can say "symmetric difference:" itself.
+DIFFERENCE_RE = re.compile(r"(.*)\bDifference:\s*(.*)", re.S)
 REASON_RE = re.compile(r"(?:none|same meaning):\s*(.*)", re.I | re.S)
 NONE_OTHER_RE = re.compile(r"\bnone other:\s*([^.]*)", re.I)
 WORD_RE = re.compile(r"[^\W\d_]{3}")
@@ -245,8 +246,8 @@ def lacks(record: str, own_sites: List[str]) -> str:
         return "" if filled(reason.group(1)) else "gives no reason or searched names after the colon"
     quoted: Set[str] = set()
     # The difference often quotes the page's own words, which are not a source's.
-    difference = DIFFERENCE_RE.search(record)
-    record = record[:difference.start()] if difference else record
+    difference = DIFFERENCE_RE.match(record)
+    record = difference.group(1) if difference else record
     links = list(URL_RE.finditer(record))
     for link, following in zip(links, [*links[1:], None]):
         address = re.sub(r"^www\.", "", link.group(1).split("#")[0].rstrip(").,;/").casefold())
@@ -263,7 +264,7 @@ def lacks(record: str, own_sites: List[str]) -> str:
     if len(quoted) < wanted:
         return (f"has {len(quoted)} of the {wanted} sources it needs "
                 "(a link outside the lab, followed by the source's defining words in quotation marks)")
-    if not difference or not filled(difference.group(1)):
+    if not difference or not filled(difference.group(2)):
         return "does not end with 'Difference: none' or what differs and why"
     return ""
 

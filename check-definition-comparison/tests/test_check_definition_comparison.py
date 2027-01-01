@@ -68,6 +68,7 @@ def run(repo, body="", **env):
     GOOD.replace("a chain of logical deductions", "$p_n$"),
     GOOD.replace('pdf "a', 'pdf, p.\n12. "a'),
     f"```js``` is code.\n\n{GOOD}",
+    GOOD.replace("[Wikipedia]", "[Set Difference: overview]").replace("a chain", "symmetric difference: a chain"),
 ])
 def test_accepted_lines(repo, body):
     write(repo, "a.qmd", NEW)
