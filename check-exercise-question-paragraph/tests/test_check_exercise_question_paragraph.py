@@ -136,6 +136,14 @@ def test_a_scenario_sentence_that_starts_with_a_task_verb_is_not_a_task(sentence
     "Load the data and count the rows.",
     "Use the table to **find** the risk.",
     "For each group, find the mean.",
+    "Take the logarithm and simplify.",
+    "Read the file, and print its first rows.",
+    "Set the score to zero and solve for $p$.",
+    "Drop the missing rows, and count the rest.",
+    "Replace $x$ by $2x$ and simplify.",
+    "Split the rows at random, and fit the model.",
+    "In the residual plot, split the cars into thirds, and compute the spread.",
+    "For independent data, use the theorem to write the likelihood.",
     "At each step, say which two clusters merge.",
     "Use the gradient from Exercise 3, computed at the starting value of the search, to find the new weights.",
 ])
@@ -153,12 +161,22 @@ def test_each_verb_taken_from_the_notes_repositories_starts_a_task(verb):
     assert eqp.is_task(f"{verb.capitalize()} the result.")
 
 
+@pytest.mark.parametrize("lead_in", """
+    after assuming at before by each for from if in on under using when with without
+""".split())
+def test_an_instruction_after_a_lead_in_is_a_task(lead_in):
+    assert eqp.is_task(f"{lead_in.capitalize()} that condition, find the mean.")
+
+
 @pytest.mark.parametrize("sentence", [
     "Use the setup of Exercise 3.",
     "Use the fit to the training rows.",
     "Use the Auto data, with Python or R.",
     "Make the assumptions of Exercise 3.",
     "For each car, the line has an error.",
+    "\u03b2 \u2265 0.",
+    "In a group of women, 67% report a recent mammogram.",
+    "For each car, count data are recorded.",
     "In the trial, 40 patients took the drug.",
     "Make the same assumptions as in Exercise 3, and suppose $a > 0$.",
     "Suppose the claim holds for $k$.",

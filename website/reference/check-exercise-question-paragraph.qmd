@@ -16,8 +16,11 @@ A sentence that opens like setup
 is a task only when a task verb follows a comma, "and", or "to":
 "Use the Wage data." is scenario,
 and "Use the Wage data to find the mean." is a task.
-A sentence with a lead-in is a task when a task verb follows a comma,
-as in "For each group, find the mean."
+A sentence can also open with a lead-in:
+After, Assuming, At, Before, By, Each, For, From, If, In, On, Under,
+Using, When, With, or Without.
+Then the text after a comma decides,
+so "For each group, find the mean." is a task.
 Every other sentence of prose counts as scenario.
 A paragraph with both kinds is reported.
 Sentences are found by punctuation,
