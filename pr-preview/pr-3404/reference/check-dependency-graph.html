@@ -1822,7 +1822,7 @@ cookieconsent.run({
 <li>Runs <code>&lt;script-dir&gt;/build_dependency_graph.py</code> on the pages, writing the JSON to the runner’s temporary directory. With <code>fail-on-cycle</code> it exits non-zero when a definition or result div depends on itself through other divs.</li>
 </ol>
 <p>Forward references are printed and never fail the job.</p>
-<p>The script reads the page behind a label on another lab site, such as <code>@sds:def-bias</code>, from the <code>anchor-index.json</code> that the site publishes. When it can’t read one, it prints a warning, the labels into that site add no edge, and the job does not fail for it.</p>
+<p>The script looks up the page behind a label or link to another lab site, such as <code>@sds:def-bias</code>, from the <code>anchor-index.json</code> that the site publishes. When it can’t read one, the links into that site keep the page that they name, and the labels add no edge, which a warning says. The job does not fail for it.</p>
 </section>
 <section id="inputs" class="level2">
 <h2 class="anchored" data-anchor-id="inputs">Inputs</h2>
