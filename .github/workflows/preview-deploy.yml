@@ -382,7 +382,7 @@ jobs:
             :---:
             :rocket: **Preview available at:** ${{ steps.preview.outputs.preview-url }}
 
-            <sub>Built to branch [`gh-pages`](${{ github.server_url }}/${{ github.repository }}/tree/gh-pages) at ${{ steps.preview.outputs.action-start-time }}. The link shows this version once GitHub Pages finishes its next build, usually within a few minutes.</sub>
+            <sub>Built to branch [`gh-pages`](${{ github.server_url }}/${{ github.repository }}/tree/gh-pages) at ${{ steps.preview.outputs.action-start-time }}. The link shows this version once a GitHub Pages build that includes it succeeds, usually within a few minutes.</sub>
 
       - name: Remove preview comment
         uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
