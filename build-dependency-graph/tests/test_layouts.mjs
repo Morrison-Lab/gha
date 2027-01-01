@@ -1,6 +1,6 @@
 // Tests of how dependency-graph.js arranges a graph, with no browser (gha#2355): the rows of the
 // layered layout (layers), the rings (ringTiers), the groups (hierarchy), and the order of the
-// sites (prerequisitesFirst).
+// sites (prerequisitesFirst), and the divs that the Show menu keeps (focusKeys).
 //
 // Run: node --test build-dependency-graph/tests/test_layouts.mjs
 //
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-const NAMES = ['layers', 'ringTiers', 'hierarchy', 'prerequisitesFirst', 'namedGroups'];
+const NAMES = ['layers', 'ringTiers', 'hierarchy', 'prerequisitesFirst', 'namedGroups', 'focusKeys'];
 const SCRIPT = readFileSync(new URL('../dependency-graph.js', import.meta.url), 'utf8');
 const END = /\}\)\(\);\s*$/;
 assert.match(SCRIPT, END, 'dependency-graph.js no longer ends its closure as this test expects');
@@ -131,6 +131,26 @@ test('prerequisitesFirst: a site follows the sites it uses, also when two use ea
   // With no site free of the others, the one that still needs the fewest goes first.
   const cycles = [['x/p#a', 'y/p#b'], ['x/p#a', 'z/p#c'], ['y/p#b', 'x/p#a'], ['z/p#c', 'x/p#a']];
   assert.deepEqual(order(cycles), ['y', 'x', 'z']);
+});
+
+test('focusKeys: a site keeps its own divs and what they use, also through a chain', () => {
+  // x uses y, y uses z, and w uses x.
+  const [W, X, Y, Z] = ['w/p#w', 'x/p#x', 'y/p#y', 'z/p#z'];
+  const keys = [W, X, Y, Z], uses = { [W]: [X], [X]: [Y], [Y]: [Z, 'gone/p#g'] };
+  assert.deepEqual(run('focusKeys', 'x', keys, nodesOf(keys), uses), [X, Y, Z]);
+  assert.deepEqual(run('focusKeys', 'z', keys, nodesOf(keys), uses), [Z]);
+  // A cycle ends.
+  assert.deepEqual(run('focusKeys', 'z', keys, nodesOf(keys), { ...uses, [Z]: [Y] }), [Y, Z]);
+});
+
+test('focusKeys: with no div from the site itself, nothing is kept apart', () => {
+  const [X, Y] = ['x/p#x', 'y/p#y'];
+  const nodes = nodesOf([X, Y]);
+  assert.equal(run('focusKeys', 'absent', [X, Y], nodes, {}), null);
+  assert.equal(run('focusKeys', null, [X, Y], nodes, {}), null);
+  // x's own graph did not load, and y's graph links to one of its divs.
+  nodes[X].external = true;
+  assert.equal(run('focusKeys', 'x', [X, Y], nodes, { [Y]: [X] }), null);
 });
 
 test('namedGroups: a graph with a groupNoun names its sections by it, and one without keeps "module"', () => {

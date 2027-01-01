@@ -79,6 +79,9 @@ An element with id `dependency-graph-site` gets one tree of every definition and
 An element with id `dependency-graph-all` and a `data-json` attribute,
 a comma-separated list of several sites' `dependency-graph.json` URLs,
 gets one tree of all those sites.
+Add `data-focus="<site>"`, one of those sites' names, to give that tree a Show menu.
+By default the tree then holds only that site's definitions and results and what they use, directly or through a chain,
+and "All notes" in the menu shows every site's.
 Those two large trees have a Layout menu (radial, the default, rings, or layered) and a Group-by menu.
 They also have a Curvature slider, from straight arrows (0) to the bend of earlier versions (1), at 0.3 by default.
 Every other graph draws its arrows at that default.

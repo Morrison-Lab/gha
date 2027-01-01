@@ -1,5 +1,6 @@
 // Browser tests of how a node of a dependency tree answers clicks, taps, hovering and the keyboard
-// (highlight() in dependency-graph.js, gha#2472), and of how a wide graph under a div fits its page.
+// (highlight() in dependency-graph.js, gha#2472), of how a wide graph under a div fits its page,
+// and of the Show menu.
 //
 // Run: node --test build-dependency-graph/tests/test_highlight_clicks.mjs
 // It needs playwright or playwright-core on NODE_PATH, and a Chromium.  DG_BROWSER_CHANNEL=chrome
@@ -28,9 +29,9 @@ const [E, F, G] = TRIANGLE.map((n) => n.id);
 const TRIANGLE_GRAPH = { site: 'fx', pages: '', nodes: TRIANGLE, edges: [[E, F], [E, G], [F, G]] };
 const GRAPH = { site: 'fx', pages: '', nodes: NODES, edges: [[B, A], [C, B]] };
 
-function pageHtml(id, json = 'dependency-graph.json') {
+function pageHtml(id, json = 'dependency-graph.json', more = '') {
   return `<!doctype html><meta name="viewport" content="width=device-width"><body>
-<div id="${id}" data-json="${json}"></div>
+<div id="${id}" data-json="${json}"${more}></div>
 <script src="dependency-graph.js"></script></body>`;
 }
 
@@ -53,6 +54,7 @@ const server = createServer((request, response) => {
     '/dependency-graph.js': ['text/javascript', SCRIPT],
     '/dependency-graph.json': ['application/json', JSON.stringify({ ...GRAPH, base: ORIGIN })],
     '/tree.html': ['text/html', pageHtml('dependency-graph-all')],
+    '/focus.html': ['text/html', pageHtml('dependency-graph-all', undefined, ' data-focus="fx"')],
     '/triangle.json': ['application/json', JSON.stringify({ ...TRIANGLE_GRAPH, base: ORIGIN })],
     '/triangle.html': ['text/html', pageHtml('dependency-graph-all', 'triangle.json')],
     '/wide/dependency-graph.js': ['text/javascript', SCRIPT],
@@ -336,4 +338,26 @@ test('no layout marks a drawing that holds links as one image', () =>
       assert.equal(await inImage.count(), 0, `${layout}, grouped by ${group}`);
       assert.ok(await svg.getAttribute('aria-label'), 'the drawing keeps its name');
     }
+  }));
+
+const drawn = (page) => page.locator('.dg-scroll .dg-node').evaluateAll((all) => all.map((n) => n.getAttribute('data-k')).sort());
+
+test('with data-focus the tree opens on that site, and the Show menu brings in the rest', () =>
+  withTree(async ({ page }) => {
+    const [own, all] = [[A, B, D].sort(), [A, B, C, D].sort()];
+    assert.deepEqual(await drawn(page), own, 'c is on another site, and no div of fx uses it');
+    assert.match(await page.locator('body').innerText(), /3 definitions and results/);
+    await page.getByLabel('Show').selectOption('all');
+    assert.deepEqual(await drawn(page), all);
+    assert.match(await page.locator('body').innerText(), /4 definitions and results/);
+    await page.getByLabel('Layout').selectOption('layered');
+    assert.deepEqual(await drawn(page), all, 'a change of layout keeps the choice');
+    await page.getByLabel('Show').selectOption('focus');
+    assert.deepEqual(await drawn(page), own);
+  }, {}, 'focus.html'));
+
+test('without data-focus the tree draws every site and has no Show menu', () =>
+  withTree(async ({ page }) => {
+    assert.equal(await page.getByLabel('Show').count(), 0);
+    assert.equal((await drawn(page)).length, 4);
   }));
