@@ -49,8 +49,8 @@ and when a relative link in this file or the notes names a missing file (gha#186
   Its gates are:
   every check run on the exact commit is green or skipped,
   no independent review of the commits is pending,
-  and `audit_callee_permissions.py` finds no added or widened permission since the tagged commit,
-  other than one that `.github/verified-permission-widenings.yml` lists because every caller grants it.
+  and `audit_callee_permissions.py` finds no added or widened permission since the tagged commit.
+  Ask Ezra each time before a wider permission ships; `docs/tag-slide.md` has the steps.
   Dispatch `slide-major-tag.yml` with the commit you checked as `expected_sha`.
 - **Verify the slide from the remote, never a local tag**, then report the old SHA, the new SHA, and the merged PRs the tag now carries.
   A slide is effectively one-way.

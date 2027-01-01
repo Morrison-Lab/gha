@@ -21,7 +21,7 @@
   A held run exits green with a notice that says why.
   `secrets-full-scan.yml` runs on `main` every Sunday, so it holds the tag while it runs,
   and after a failure until it is re-run or `main` moves.
-  The callee permission audit below still runs before the tag moves, and fails the run on a widening that is not recorded as verified.
+  The callee permission audit below still runs before the tag moves, and fails the run on a widening.
   Label a PR `hold-slide` before merging it when its change should wait for callers,
   such as a widened `permissions:` block whose caller PRs are not merged yet;
   the hold lasts until the label is removed.
@@ -147,8 +147,7 @@
   # (parsed YAML per-job set comparison, gha#836):
   python3 .github/workflows/scripts/audit_callee_permissions.py \
     --base-ref "refs/tags/$major" \
-    --head-ref FETCH_HEAD \
-    --verified-widenings .github/verified-permission-widenings.yml
+    --head-ref FETCH_HEAD
   ```
 
   A removed key is fine; additions and widenings break callers.
@@ -161,27 +160,25 @@
   `slide-major-tag.yml` runs this audit directly before advancing the tag.
   Confirm each hit against the two commits before treating it as a stop.
 
-- **Record a widening whose callers all grant it** in
-  [`.github/verified-permission-widenings.yml`](../.github/verified-permission-widenings.yml).
-  The audit cannot read the callers, so without an entry it stops every later slide,
-  even after each caller has the grant (gha#3381).
-  An entry passes one change to one permission, for 30 days after its `checked` date.
-  Every other widening still fails, and so does a `permissions:` block that a job gains or drops.
+- **Ask Ezra each time before a wider permission ships.**
+  The audit cannot read the callers, so it stops every later slide,
+  even after each caller grants the permission (gha#3381).
+  Ezra, 2027-01-01, chose "Keep asking me each time"
+  over a reviewed list of permissions that the audit would let through (gha#3382).
+  A yes covers one change in one workflow.
 
-  - **Fields:** copy the values from the audit's error message, run without `--verified-widenings`.
-    `from` is the level it gives as the old one.
-    For a job, that is the highest level that any job of the tagged workflow asked for.
-    For a permission that it calls added, `from` is `none`.
-    For a change at the workflow level, `job` is `(workflow)`.
-  - **Do:** find the callers with the searches above,
-    read the permission that each one grants on its default branch, and list them all.
-    Add the entry in the pull request that widens the permission when the callers have already changed,
-    or in a later one.
-    Delete it once the tag carries the change.
-  - **Don't:** copy the callers from a pull request description, list a caller whose change is still open,
-    or use the `force` input, which also skips the check that every run is green.
-  - **Reviewers:** run the searches again, and compare their result with the entry's `callers`.
-    A caller that is missing, or that grants less, blocks the pull request.
+  1. Find the callers with the searches above, and read what each one grants on its default branch.
+     Open a pull request for each caller that grants less, and wait until they have all merged.
+  2. Ask Ezra whether to allow the change, and name the workflow, the permission, and the callers.
+     Ask as soon as the callers are ready, since every gha fix merged after the change waits too.
+  3. After the yes, check by hand what the `force` input skips:
+     every check run on `main`'s tip is green or skipped,
+     and the audit rejects only the change that Ezra allowed.
+  4. Dispatch the slide with `force: true` and that commit as `expected_sha`.
+
+  - **Do:** label the pull request `hold-slide` before it merges when Ezra has not answered yet,
+    so that the automatic slides wait instead of failing.
+  - **Don't:** use `force` without Ezra's yes to this change, or for a run that is red.
 
 - **Re-read `main`'s tip immediately before dispatching, and again after.**
   `slide-major-tag.yml` tags `$GITHUB_SHA` --- whatever `main` points at when
@@ -239,11 +236,11 @@
 
 - **Do:** (any thread, without waiting to be asked) slide when the
   commit is green, the callees' `permissions:` blocks gained no key and
-  widened no value since the tagged commit beyond a recorded widening,
-  and consumers need it
+  widened no value since the tagged commit, and consumers need it
   --- then report both SHAs.
 - **Don't:** ask Ezra or the coordinator whether to slide, or leave the slide
   to a runner thread; a failing gate is a hold to report, not a question.
+  A wider permission is the one exception: Ezra decides each one.
 
 - **Don't:** read a green readiness bar as the whole gate; it was green when
   gha#830 shipped the outage.
