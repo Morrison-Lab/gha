@@ -100,6 +100,10 @@ BUNDLED_FORMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "forms.
 # be told about, so macros mode never asks for their introduction.
 BUNDLED_LAYOUT_MACROS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                      "layout-macros.txt")
+# Shared macros that print a familiar shape, such as a sum. Macros mode skips them
+# too, but a site may define one, so its removal is still reported.
+BUNDLED_SHAPE_MACROS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                    "shape-macros.txt")
 
 
 def load_macro_list(paths: List[str]) -> Set[str]:
@@ -121,6 +125,9 @@ MACRO_DEFINITION_RE = re.compile(
 
 # A defining relation: what sits left of it in the same span is being defined.
 DEFINES_RE = re.compile(r"\\(?:eqdef|coloneqq|defeq|triangleq)(?![A-Za-z])|:=")
+
+# Any relation that can hold a definition's display together (\eqdef, =, \equiv).
+RELATION_RE = re.compile(DEFINES_RE.pattern + r"|\\equiv(?![A-Za-z])|=")
 
 # Prose that announces notation.
 NOTATION_PROSE_RE = re.compile(
@@ -165,6 +172,7 @@ displaystyle textstyle scriptstyle begin end tag label nonumber notag
 mathop limits nolimits binom tbinom dbinom overset underset stackrel
 hspace vspace phantom hphantom vphantom color textcolor cancel boxed
 eqdef coloneqq defeq triangleq
+Longleftrightarrow Longrightarrow Longleftarrow longleftrightarrow
 uparrow downarrow updownarrow Uparrow Downarrow longrightarrow longleftarrow
 xrightarrow xleftarrow bigcup bigcap bigoplus bigotimes tprod tsum dprod dsum
 substack not neq ncong nsubseteq aligned gathered cases matrix pmatrix bmatrix
@@ -187,6 +195,7 @@ def family_introduced(macro: str, introduced: Set[str]) -> bool:
     return len(macro) > 4 and macro.endswith("f") and macro[:-1] in introduced
 
 DIV_FENCE_RE = re.compile(r"^\s*(:{3,})\s*(.*?)\s*$")
+DEFINITION_DIV_RE = re.compile(r"[{ ]#def-")
 NOTATION_CLASS_RE = re.compile(r"(?:^|[\s{])\.?notation(?:[\s}]|$)")
 
 
@@ -236,6 +245,8 @@ class MathLine(NamedTuple):
     notation_prose: bool   # a "denotes" sentence, or a display it announces
     in_display: bool       # part of a $$ display that spans several lines
     display_ends: bool     # ... and that display closes on this line
+    definition: int        # the line that opened the #def- div this line is in, or 0
+    display: bool          # part of a $$ display, on one line or several
 
 
 def _math_lines(lines: List[str], notation_file: bool) -> Iterator[MathLine]:
@@ -245,6 +256,7 @@ def _math_lines(lines: List[str], notation_file: bool) -> Iterator[MathLine]:
     in_display = False
     announcing = False
     divs: List[bool] = []
+    definitions: List[int] = []   # for each open div, its line when it is a #def- div, else 0
     in_front = bool(lines) and lines[0].strip() == "---"
     for number, raw in enumerate(lines, 1):
         if in_front:
@@ -264,8 +276,10 @@ def _math_lines(lines: List[str], notation_file: bool) -> Iterator[MathLine]:
         if div and not in_comment and not in_display:
             if div.group(2):
                 divs.append(_is_notation_div(div.group(2)))
+                definitions.append(number if DEFINITION_DIV_RE.search(div.group(2)) else 0)
             elif divs:
                 divs.pop()
+                definitions.pop()
             continue
         started_in_display = in_display
         masked, in_comment = mdmask.mask_markdown_line(raw, in_comment)
@@ -290,7 +304,8 @@ def _math_lines(lines: List[str], notation_file: bool) -> Iterator[MathLine]:
         prose_says = announced or bool(NOTATION_PROSE_RE.search(prose))
         multi = started_in_display or in_display
         yield MathLine(number, masked, spans, block or prose_says, allowed, block,
-                       prose_says, multi, multi and not in_display)
+                       prose_says, multi, multi and not in_display,
+                       max(definitions, default=0), display_line)
 
 
 def scan_file(lines: List[str], forms: List[Form],
@@ -353,6 +368,37 @@ def introduced_macros(lines: List[str], notation_file: bool = False,
                     found.add(macro)
             if lenient and line.notation_block:
                 found.update(MACRO_RE.findall(math))
+    return {macro for macro in found if macro[1:] not in TEX_COMMANDS}
+
+
+def defined_macros(lines: List[str]) -> Set[str]:
+    r"""The semantic macros a file's ``#def-`` divs explain, for the macros mode (gha#2419).
+
+    A definition often shows its notation without ``\eqdef`` or "denotes", as in
+    "the **transpose** of $\mA$ is the matrix $\tp{\mA}$". So every macro in
+    a definition's inline math counts, and every macro left of the relation in
+    its first display. A macro right of that relation is used, not explained.
+    This rule is loose on purpose, and only the macros mode reads it: when a
+    diff removes an introduction, one of these does not stand in for it.
+    """
+    found: Set[str] = set()
+    shown: Set[int] = set()   # definitions whose first display has been read
+    display: List[str] = []
+    for line in _math_lines(lines, False):
+        if not line.definition:
+            continue
+        pieces = [line.masked[start:end] for start, end in line.spans]
+        if not line.display:
+            found.update(macro for math in pieces for macro in MACRO_RE.findall(math))
+            continue
+        display.extend(pieces)
+        if line.in_display and not line.display_ends:
+            continue
+        math, display = " ".join(display), []
+        relation = RELATION_RE.search(math)
+        if relation and line.definition not in shown:
+            found.update(MACRO_RE.findall(math[:relation.start()]))
+        shown.add(line.definition)
     return {macro for macro in found if macro[1:] not in TEX_COMMANDS}
 
 
@@ -455,6 +501,7 @@ def _site_files(root: str, globs: List[str]) -> Iterator[Tuple[str, List[str]]]:
 class SiteIntroductions(NamedTuple):
     forms: Set[str]
     macros: Set[str]
+    defined: Set[str]   # what its #def- divs explain, for the macros mode only
 
 
 def site_introductions(dirs: List[str], globs: List[str], forms: List[Form],
@@ -465,13 +512,15 @@ def site_introductions(dirs: List[str], globs: List[str], forms: List[Form],
     """
     form_ids: Set[str] = set()
     macros: Set[str] = set()
+    defined: Set[str] = set()
     for root in dirs:
         for rel, lines in _site_files(root, globs):
             notation_file = _notation_file(rel, notation_files)
             form_ids.update(use.form for use in scan_file(lines, forms, notation_file)[0]
                             if use.introduces)
             macros.update(introduced_macros(lines, notation_file, lenient=True))
-    return SiteIntroductions(form_ids, macros)
+            defined.update(defined_macros(lines))
+    return SiteIntroductions(form_ids, macros, defined)
 
 
 def used_macros(lines: List[str], notation_file: bool = False) -> Set[str]:
@@ -488,12 +537,14 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
               notation_files: List[str],
               intro_dirs: Optional[List[str]] = None,
               all_macros: bool = False,
-              macros_ignore: Optional[Set[str]] = None) -> Report:
+              macros_ignore: Optional[Set[str]] = None,
+              macros_shapes: Optional[Set[str]] = None) -> Report:
     """Scan the added lines since ``base_ref``, or every line when whole-tree.
 
     ``intro_dirs`` are prerequisite sites whose introductions count here.
     ``all_macros`` makes every semantic macro used in math a form (gha#2419),
-    except the layout macros in ``macros_ignore``, which name no notation.
+    except the layout macros in ``macros_ignore``, which name no notation, and
+    the familiar shapes in ``macros_shapes``, whose removed definitions still count.
     """
     tree = diffscope.git_paths(["ls-files", "--", *globs])
     if tree is None:
@@ -538,11 +589,13 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
                 continue
             notation_file = _notation_file(rel, notation_files)
             local |= introduced_macros(content, notation_file, lenient=True)
+            local |= defined_macros(content)
             if rel in wanted:
                 used |= used_macros(content, notation_file)
-        introduced_here = local | site.macros
+        introduced_here = local | site.macros | site.defined
         known = {form.id for form in forms}
-        forms = forms + [macro_form(m) for m in sorted(used - set(macros_ignore or ()))
+        skipped = set(macros_ignore or ()) | set(macros_shapes or ())
+        forms = forms + [macro_form(m) for m in sorted(used - skipped)
                          if not family_introduced(m, introduced_here)
                          and macro_form(m).id not in known]
     if not whole_tree:
@@ -651,7 +704,8 @@ def main() -> int:
     macros_ignore = load_macro_list(ignore_files)
 
     report = run_check(base_ref, globs, ignores, whole_tree, forms, notation_files,
-                       intro_dirs, all_macros, macros_ignore)
+                       intro_dirs, all_macros, macros_ignore,
+                       load_macro_list([BUNDLED_SHAPE_MACROS]))
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"

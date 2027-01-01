@@ -66,9 +66,12 @@ inputs:
       forms in the forms files, so a macro that no file here and no
       `intro-dirs` site introduces is reported. A macro and its applied `f`
       form (`\cdf` and `\cdff`) count as one notation, and the layout macros
-      in the bundled `layout-macros.txt` (`\paren`, `\cd`, ...) are never
-      reported. Off by default: on pds it still reports about 70 macros
-      (gha#2419).
+      in the bundled `layout-macros.txt` (`\paren`, `\cd`, ...) and the
+      shapes in `shape-macros.txt` (a sum, a square, ...) are never
+      reported by this mode. A macro that a `#def-` div shows in its inline
+      math, or left of the relation in its first display, counts as
+      explained. Off by default: on pds it still reports about 30
+      macros (gha#2419).
     default: 'false'
   macros-ignore-file:
     description: >-

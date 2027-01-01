@@ -507,6 +507,87 @@ def test_intro_dirs_count_a_sibling_introduction(uses_macros, sibling):
     assert "the macro \\Normal" in result.stdout
 
 
+@pytest.mark.parametrize("text, macros", [
+    # lads's transpose: inline math only, no defining relation.
+    ("::: {#def-transpose}\nThe **transpose** of $\\mA$ is the matrix $\\tp{\\mA}$.\n:::\n",
+     {"\\mA", "\\tp"}),
+    # pds's i.i.d. and normal definitions, with and without the space after the fence.
+    (":::{#def-normal}\nWe write $X \\sim \\Normal(0, 1)$.\n:::\n", {"\\Normal"}),
+    # Left of the first display's relation, on one line or on several.
+    ("::: {#def-a}\n$$\\cdf(t) = \\used(t)$$\n:::\n", {"\\cdf"}),
+    ("::: {#def-a}\n$$\n\\cdf(t)\n\\equiv \\used(t)\n$$\n:::\n", {"\\cdf"}),
+    # A later display in the same definition uses what it shows.
+    ("::: {#def-a}\n$$\\cdf = 1$$\n$$\\used = 2$$\n:::\n", {"\\cdf"}),
+    # ... and each definition has a first display of its own.
+    ("::: {#def-a}\n$$\\cdf = 1$$\n:::\n::: {#def-b}\n$$\\pmf = 2$$\n:::\n",
+     {"\\cdf", "\\pmf"}),
+    # A display with no relation names nothing.
+    ("::: {#def-a}\n$$\\used(t)$$\n:::\n", set()),
+    # A div nested in the definition belongs to it; text after it does not.
+    ("::: {#def-a}\n::: {.notes}\nAlso $\\pmf$.\n:::\n:::\nThen $\\used$.\n", {"\\pmf"}),
+    # Other divs explain nothing by this rule.
+    ("::: {#exm-a}\nTake $\\used$.\n:::\n", set()),
+])
+def test_defined_macros(text, macros):
+    assert cun.defined_macros(text.split("\n")) == macros
+
+
+DEFINES_NORMAL = ("::: {#def-normal}\nA **normal** variable, "
+                  "written $X \\sim \\Normal(0, 1)$, has a density.\n:::\n")
+
+
+def test_macros_mode_reads_definitions(uses_macros):
+    (uses_macros / "b.qmd").write_text(DEFINES_NORMAL)
+    git(uses_macros, "add", "-A")
+    git(uses_macros, "commit", "-qm", "define")
+    result = run(uses_macros, {"CUN_BASE_REF": "main", "CUN_MACROS": "true"})
+    assert "the macro \\Normal" not in result.stdout
+    assert "the macro \\set" in result.stdout
+
+
+def test_macros_mode_reads_definitions_of_a_sibling(uses_macros, sibling):
+    (sibling / "normal.qmd").write_text(DEFINES_NORMAL)
+    result = run(uses_macros, {"CUN_BASE_REF": "main", "CUN_MACROS": "true",
+                               "CUN_INTRO_DIRS": str(sibling)})
+    assert result.returncode == 0, result.stdout
+
+
+def test_a_mention_in_a_definition_does_not_hide_a_removal(defined):
+    """The looser rule is the macros mode's own: a removed definition is still reported."""
+    (defined / "other.qmd").write_text("::: {#def-other}\nTake $\\Nat$ here.\n:::\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "mention")
+    git(defined, "branch", "-f", "main")
+    (defined / "defs.qmd").write_text("Let $\\Pr(X \\in dx)$ denote a small interval.\n")
+    git(defined, "commit", "-qam", "remove")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "macro \\Nat" in result.stdout
+
+
+def test_macros_mode_skips_familiar_shapes(uses_macros):
+    (uses_macros / "b.qmd").write_text(DEFINES_NORMAL + "\nAdd $\\sumto{i}{n} x_i$.\n")
+    git(uses_macros, "add", "-A")
+    git(uses_macros, "commit", "-qm", "sum")
+    result = run(uses_macros, {"CUN_BASE_REF": "main", "CUN_MACROS": "true"})
+    assert "the macro \\set" in result.stdout
+    assert "\\sumto" not in result.stdout
+
+
+def test_removing_the_definition_of_a_shape_is_reported(defined):
+    """mds defines \\sumto, so the list of shapes must not reach the removal report."""
+    (defined / "sum.qmd").write_text("$$\n\\sumto{i}{n} x_i \\eqdef x_1 + x_2\n$$\n")
+    (defined / "other.qmd").write_text("Add $\\sumto{i}{n} y_i$.\n")
+    git(defined, "add", "-A")
+    git(defined, "commit", "-qm", "define the sum")
+    git(defined, "branch", "-f", "main")
+    (defined / "sum.qmd").write_text("No sum here.\n")
+    git(defined, "commit", "-qam", "remove")
+    result = run(defined, {"CUN_BASE_REF": "main"})
+    assert result.returncode == 1, result.stdout
+    assert "the macro \\sumto" in result.stdout
+
+
 def test_macros_ignore_file(uses_macros, tmp_path):
     ignore = tmp_path / "ignore.txt"
     ignore.write_text("# local layout\n\\Normal\nset\n")

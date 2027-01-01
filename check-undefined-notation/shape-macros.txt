@@ -1,0 +1,25 @@
+# Shared macros (Morrison-Lab/macros) that print a shape readers already know,
+# such as a sum over i or a square. Macros mode never asks for an introduction
+# of these. A page may still define one (mds defines \sumto), so a diff that
+# removes its definition is reported, unlike one in `layout-macros.txt`.
+# One macro per line; `#` starts a comment.
+
+# A quantifier
+\all
+
+# Sum and product shapes, and a list x_1, ..., x_n
+\avgin
+\dsvn
+\prodin
+\prodto
+\sumin
+\sumip
+\sumjp
+\sumn
+\sumover
+\sumto
+
+# A power, a square and a difference in parentheses
+\devof
+\powf
+\sqf
