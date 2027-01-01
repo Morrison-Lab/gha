@@ -17,6 +17,8 @@ on:
 jobs:
   build:
     # timeout-minutes is defined in the reusable workflow
+    permissions:
+      contents: read
     uses: Morrison-Lab/gha/.github/workflows/preview.yml@v3
 
     # This site is pure markdown, not an R package, so turn off the R/renv

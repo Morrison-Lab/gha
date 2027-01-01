@@ -4625,6 +4625,15 @@ jobs:
           CCP_WATCH_LISTS: 'false'
         run: python3 check-caller-permissions/check-caller-permissions.py
 
+      # This also fails when a workflow that runs on main is missing from the
+      # list in report-gha-main-failure.yml (gha#1775).
+      - name: Assert this repository's own callers grant enough and watch every main workflow
+        shell: bash
+        env:
+          CCP_GHA_DIR: .
+          CCP_PUBLIC: 'true'
+        run: python3 check-caller-permissions/check-caller-permissions.py
+
   # check-code-similarity wraps JPlag against a caller-supplied corpus
   # (gha#296). The unit tests run first and use a stub `java`, so they cover
   # the branches a green run never reaches -- an empty corpus, a crashed

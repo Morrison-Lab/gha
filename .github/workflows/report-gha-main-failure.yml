@@ -1,0 +1,39 @@
+# Files an issue when one of this repository's own workflows fails on main,
+# and closes it when that workflow passes again (gha#1775).
+# report-main-failure.yml, which the other repositories call too, does the work.
+#
+# check-caller-permissions fails when a workflow that runs on main is neither
+# watched nor named here with a reason:
+#
+#   not-watched: Full secret scan -- its own report job files an issue
+#   not-watched: Quarto Publish (website) -- its own report-failure job files an issue
+#   not-watched: Merge sync pull requests -- every run repeats the whole check, and failures come between passes, so an issue would open and close again and again
+#   not-watched: Slide major-version tag -- a run that skips the slide passes, so it would close the issue while the tag is still held
+name: Report gha main failure
+
+on:  # zizmor: ignore[dangerous-triggers] -- the job checks out nothing and runs no code from the triggering run
+  workflow_run:
+    workflows:
+      - selftest
+      - selftest-content-checks
+      - selftest-content-checks-2
+      - selftest-page-checks
+      - selftest-python-3.9
+      - selftest-r-packages
+      - selftest-runner-scripts
+      - selftest-site-renders
+      - selftest-workflow-size
+      - Check Dependency Updates Schedule
+      - Opposition Research Schedule
+      - Website Preview Cleanup
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  report:
+    permissions:
+      issues: write
+      actions: write
+    uses: Morrison-Lab/gha/.github/workflows/report-main-failure.yml@v3
