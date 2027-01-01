@@ -18,6 +18,8 @@ These points come from work on this repository's own checks.
 - **Carry the exceptions of the rule that a message sums up.**
   Read the linked section to its end, and limit the advice to the cases that the rule covers (gha#3362).
 - **Record the list of sites and the date beside each count** in `NOTES.md`, so that a reviewer can repeat it (gha#3310).
+  Record each site's commit too when a count covers several sites,
+  because the sites change every hour and a later run cannot give the same total (gha#2556).
 
 A new rule for a check that exists already also follows [the rules for changing a capability](changing-a-capability.md).
 
