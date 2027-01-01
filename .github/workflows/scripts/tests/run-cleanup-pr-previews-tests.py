@@ -467,6 +467,62 @@ class TestCleanupEndToEnd(unittest.TestCase):
         self.assertEqual(self.published(), ["index.html", "pr-preview/pr-2/index.html"])
         self.assertEqual(self.commits(), 2)
 
+    def deploy_during_cleanup(self, *changes, gh=GH_STUB):
+        """Run the cleanup while another clone pushes `changes`, and return its output and log.
+
+        Each change is a git command, or a preview folder to write a page in.
+        """
+        other = self.tmp / "other"
+        self.git(self.tmp, "clone", "-q", "-b", "gh-pages", str(self.origin), str(other))
+        for change in changes:
+            if isinstance(change, tuple):
+                self.git(other, *change)
+                continue
+            page = other / "pr-preview" / change / "index.html"
+            page.parent.mkdir(exist_ok=True)
+            page.write_text("page\nnew\n" if change == "pr-1" else "page\n")
+            self.git(other, "add", str(page))
+        self.git(other, "commit", "-qm", "a deploy")
+        stub = self.tmp / "bin" / "gh"
+        # The stub pushes while the script reads the PR states.
+        stub.write_text(gh.replace("state=OPEN\n", f"state=OPEN\ngit -C '{other}' push -q >&2\n"))
+        return self.run_cleanup("false")
+
+    def test_prune_keeps_a_deploy_that_lands_while_it_runs(self):
+        output, log = self.deploy_during_cleanup("pr-3")
+        self.assertEqual(output, "removed=1\n")
+        self.assertIn("Push rejected (attempt 1/5)", log)
+        self.assertEqual(
+            self.published(),
+            ["index.html", "pr-preview/pr-2/index.html", "pr-preview/pr-3/index.html"],
+        )
+        self.assertEqual(self.commits(), 3)
+
+    def test_prune_survives_a_swap_that_git_reads_as_a_rename(self):
+        output, _ = self.deploy_during_cleanup(("rm", "-rq", "pr-preview/pr-1"), "pr-3")
+        self.assertEqual(output, "removed=0\n")
+        self.assertEqual(
+            self.published(),
+            ["index.html", "pr-preview/pr-2/index.html", "pr-preview/pr-3/index.html"],
+        )
+
+    def test_prune_removes_a_stale_preview_that_was_deployed_again(self):
+        output, _ = self.deploy_during_cleanup("pr-1")
+        self.assertEqual(output, "removed=1\n")
+        self.assertEqual(self.published(), ["index.html", "pr-preview/pr-2/index.html"])
+
+    def test_prune_with_nothing_to_remove_does_not_push(self):
+        output, log = self.deploy_during_cleanup("pr-3", gh=GH_STUB.replace("CLOSED", "OPEN"))
+        self.assertEqual(output, "removed=0\n")
+        self.assertNotIn("Push rejected", log)
+
+    def test_prune_fails_when_every_push_is_rejected(self):
+        hook = self.origin / "hooks" / "pre-receive"
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        with self.assertRaisesRegex(AssertionError, "after 5 attempts"):
+            self.run_cleanup("false")
+
     def test_compact_publishes_only_the_pages(self):
         output, _ = self.run_cleanup("true")
         self.assertEqual(output, "removed=1\n")

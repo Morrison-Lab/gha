@@ -195,6 +195,15 @@ A loop that reads one path per line has the same fault and needs `LC_ALL=C` too.
 A loop whose entries all have a fixed ending, such as `*.json`, cannot meet it, and `mapfile` keeps every entry.
 Test such a loop with two names that end in `$'\xe9'`, since the order of a listing can vary.
 
+**Before a job gets a step that waits, list the concurrency groups that the job holds and what it has checked out.**
+Every job that shares the group waits too, and a second one that arrives cancels the first one waiting.
+A branch checked out before the wait can be out of date after it, and then a plain push is rejected.
+A job of its own for the wait, which the working job `needs`, avoids both (gha#3414).
+
+**When a push to `gh-pages` is rejected, make the change again on the new tip instead of rebasing it.**
+Previews are near copies of each other, so git reads one removed and another added as a rename,
+and the rebase stops with a conflict (gha#3414).
+
 **A download that must never fail the job also catches `http.client.HTTPException`, and checks the types inside the JSON.**
 With `urllib`, a body that is cut off raises `IncompleteRead`, which is not an `OSError` (gha#3398).
 Run each failure before the docs say that it prints a warning:

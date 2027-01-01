@@ -1,0 +1,26 @@
+name: Wait for a running GitHub Pages build
+description: >-
+  Waits until no GitHub Pages build of the repository is running, so that the
+  push to gh-pages that follows does not cancel one (gha#2192, gha#3413). A
+  timeout is a notice, not a failure, since a late push is better than none.
+  Needs `actions: read`.
+
+inputs:
+  wait-minutes:
+    description: The longest wait, in whole minutes. `0` turns the wait off.
+    required: false
+    default: "15"
+  github-token:
+    description: Token that can read the repository's workflow runs.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Wait until no Pages build is running
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        WPB_WAIT_MINUTES: ${{ inputs.wait-minutes }}
+      run: python3 "${{ github.action_path }}/wait_pages_build.py"
