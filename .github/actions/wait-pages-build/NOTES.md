@@ -9,7 +9,7 @@ because each push cancels the GitHub Pages build that is running.
   On lds, three waits ended there within 20 minutes, and each push then cancelled a build that had only its deploy left (gha#3413).
 - **Several waiting deploys may push together when a build ends.**
   Each push cancels the build of the push before it, about 30 seconds in, and the last build carries them all.
-  A queue would save those half minutes and make the last preview wait for every build before it.
+  A queue would avoid those half minutes of lost work and make the last preview wait for every build before it.
 - **The publish of the main site does not wait.**
   Neither `quarto-publish.yml` nor altdoc's deploy calls this action.
   Their build carries the previews too, and the main site should not be held up by one.

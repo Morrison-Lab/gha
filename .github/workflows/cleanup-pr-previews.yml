@@ -86,7 +86,7 @@ jobs:
 
   cleanup:
     needs: wait
-    # A failed wait costs at most one cancelled build, so it holds nothing up.
+    # A failed wait can cancel at most one build, so the cleanup still runs.
     if: ${{ !cancelled() }}
     runs-on: ${{ inputs.runs-on || (github.event.repository.private && vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 45
