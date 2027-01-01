@@ -11,6 +11,11 @@
 - It asks for quoted words as well as links, because two links alone can be pasted without opening either source.
 - One `same meaning` line can name several terms, since a pull request can reword many definitions at once (mcs `e775d71` rewords 20).
   A comparison names one term, since its quotations are about that term.
+- Two definitions can share a word, as `def-tree-height` and `def-binary-height` in dsc both bold "height".
+  A line covers the changed definition that the name fits best: by id, then by title, then by another word.
+  When the name fits two equally well, it covers neither.
+- It rejects a part of the template that nobody filled in, because its own message prints the template.
+- Known gaps, left to the reviewer: a definition whose body is in an included file, a `same meaning` line on a new definition, and whether a quotation is right.
 - It reads the current description through `check-common/prbody.py`, so its caller grants `pull-requests: read`.
 - It has the shape that `content-checks` bundles, but does nothing there, because the bundle's callers do not run again when the description changes.
 

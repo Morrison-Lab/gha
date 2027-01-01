@@ -53,7 +53,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set
+from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check-common"))
 import diffscope  # noqa: E402
@@ -68,21 +68,36 @@ _DEFAULT_FAIL = True
 RULE = "https://morrison-lab.github.io/psw/chapters/defining-terms.html#compare-with-published-definitions"
 
 DEF_ID_RE = re.compile(r"#def-([\w-]+)")
-LABEL_RE = re.compile(r"\{#[^{}]*\}")
-# A bracketed citation, then a bare one. A link's text is already out of its brackets.
-CITATION_RE = re.compile(r"\[[^\[\]]*@[^\[\]]*\]|(?<![\w\\])-?@[\w:][\w:.-]*\w")
+# Parts that say nothing about what the definition requires: an id, a LaTeX or chunk label,
+# a footnote mark, a bracketed citation, and parentheses that hold only citations.
+LAYOUT_RE = re.compile(
+    r"\{#[^{}]*\}|\\label\{[^{}]*\}|\[\^[^\[\]]+\]|\[[^\[\]]*@[^\[\]]*\]"
+    r"|\((?:[\s,;]|\b(?:and|or|see)\b|-?@[\w:][\w:.-]*\w)*\)")
+CHUNK_LABEL_RE = re.compile(r"\s*#\|\s*label:")
+LINK_ATTRS_RE = re.compile(r"(\]\([^()]*\))\{[^{}]*\}")
+REFERENCE_LINK_RE = re.compile(r"\[([^\[\]]+)\]\[[^\[\]]*\]")
+# "a @def-tree" reads as "a tree"; any other bare citation says nothing.
+DEF_REF_RE = re.compile(r"(?<![\w\\])@(?:\w+:)?def-([\w-]*\w)")
+CITATION_RE = re.compile(r"(?<![\w\\])-?@[\w:][\w:.-]*\w")
+VERBATIM_RE = re.compile(r"(\$\$.*?\$\$|\$[^$]+\$|`[^`]*`)")
+EMPHASIS_RE = re.compile(r"\*|(?<!\w)_+(?=\S)|(?<=\S)_+(?!\w)|(?<!\S)#{1,6}(?=\s)")
 BOLD_RE = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*")
 HEADING_RE = re.compile(r"^\s*#{1,6}\s+(.*)")
 ARTICLE_RE = re.compile(r"^(?:an?|the)\s+")
 
-COMPARED_RE = re.compile(r"\s*(?:[-*]\s+)?(?:\*\*)?Definition compared(?:\*\*)?:(?:\*\*)?\s*(.*)", re.I)
-ITEM_RE = re.compile(r"\s*[-*]\s+")
+ITEM = r"[\s>]*(?:[-*+]|\d+[.)])\s+"
+ITEM_RE = re.compile(ITEM)
+COMPARED_RE = re.compile(rf"(?:{ITEM})?[\s>]*Definition compared:\s*(.*)", re.I)
 URL_RE = re.compile(r"https?://([^\s<>\"“”]+)", re.I)
-QUOTED_RE = re.compile(r"[\"“]([^\"“”]+)[\"”]")
+LINK_TITLE_RE = re.compile(r"\s+\"[^\"]*\"\)")
+# From the first quotation mark to the last, since a quotation can hold another.
+QUOTED_RE = re.compile(r"[\"“](.+)[\"”]")
 DIFFERENCE_RE = re.compile(r"\bDifference:\s*(.*)", re.I | re.S)
 REASON_RE = re.compile(r"(?:none|same meaning):\s*(.*)", re.I | re.S)
 NONE_OTHER_RE = re.compile(r"\bnone other:\s*([^.]*)", re.I)
 WORD_RE = re.compile(r"[^\W\d_]{3}")
+# A part of the template that nobody filled in, such as "<its defining words>".
+PLACEHOLDER_RE = re.compile(r"\s*<[^<>]*>[\s.]*")
 
 
 class Definition(NamedTuple):
@@ -90,7 +105,8 @@ class Definition(NamedTuple):
 
     div_id: str
     line: int
-    names: Set[str]  # what a description may call its term
+    # What a description may call its term: the id, then the title, then other words.
+    names: Tuple[Set[str], Set[str], Set[str]]
     meaning: str  # its words and math, without links, labels, and layout
 
 
@@ -102,27 +118,41 @@ class Finding(NamedTuple):
 
 def plain(text: str) -> str:
     """A term as it is compared: lower case, with no markup, article, or plural."""
-    text = re.sub(r"[*_`$\"“”]", "", diffscope.strip_links(text))
+    text = re.sub(r"[*_`$#@\"“”]", "", diffscope.strip_links(text))
     text = ARTICLE_RE.sub("", " ".join(text.split()).strip(" .,;:").casefold())
     return re.sub(r"(?<=[^\W\d_]{3})s$", "", text)
 
 
-def term_names(slug: str, body: List[str]) -> Set[str]:
-    """What the definition's id, title, and bold words call its term."""
-    found = [slug, f"def-{slug}", slug.replace("-", " ")]
-    for title in [m.group(1) for m in map(HEADING_RE.match, body) if m][:1]:
-        found += [title, *re.split(r"[()]", title)]
-    found += BOLD_RE.findall(diffscope.strip_links(" ".join(body)))
-    return {plain(name) for name in found} - {""}
+def term_names(slug: str, body: List[str]) -> Tuple[Set[str], Set[str], Set[str]]:
+    """What the definition's id, its title, and its other words call its term."""
+    title = [m.group(1) for m in map(HEADING_RE.match, body) if m][:1]
+    others = [part for name in title for part in re.split(r"[()]", name)]
+    others += BOLD_RE.findall(diffscope.strip_links(" ".join(body)))
+    names = ([slug, f"def-{slug}", slug.replace("-", " ")], title, others)
+    by_id, by_title, by_word = ({plain(name) for name in group} - {""} for group in names)
+    return by_id, by_title, by_word
 
 
 def meaning(body: List[str]) -> str:
     """The definition's words and math, in one line."""
-    text = diffscope.strip_links(" ".join(" ".join(body).split()))
-    text = CITATION_RE.sub(" ", LABEL_RE.sub(" ", text))
-    # Parentheses that held only citations, as in "a graph (@def-graph)", go too.
-    text = re.sub(r"\([\s,;]*\)|(?<!\S)#{1,6}(?=\s)|\*", "", text)
-    return " ".join(re.sub(r"[.,;:]+(?=\s|$)", " ", text).split())
+    text = " ".join(" ".join(line for line in body if not CHUNK_LABEL_RE.match(line)).split())
+    text = REFERENCE_LINK_RE.sub(r"\1", LINK_ATTRS_RE.sub(r"\1", text))
+    text = LAYOUT_RE.sub("", diffscope.strip_links(text))
+    text = DEF_REF_RE.sub(lambda ref: ref.group(1).replace("-", " "), text)
+    parts = VERBATIM_RE.split(CITATION_RE.sub(" ", text))
+    for index, part in enumerate(parts):
+        if part.startswith("$"):
+            parts[index] = re.sub(r"[.,;:]+(?=\$)", "", "".join(part.split()))
+        elif not part.startswith("`"):
+            parts[index] = re.sub(r"[.,;:]+(?=\s|$)", " ", EMPHASIS_RE.sub("", part))
+    return " ".join("".join(parts).split())
+
+
+def opens_fence(line: str) -> str:
+    """The marker of the code fence that the line opens, or ""."""
+    mark = mdmask.FENCE_RE.match(line)
+    # "```r``` is code" holds a code span; a backtick fence has no later backtick.
+    return mark.group(1) if mark and "`" not in line.strip().lstrip("`") else ""
 
 
 def definitions(text: str) -> List[Definition]:
@@ -138,8 +168,8 @@ def definitions(text: str) -> List[Definition]:
         if fence:
             if mark and mark.group(1).startswith(fence) and not line.strip().strip(fence[0]):
                 fence = ""
-        elif mark:
-            fence = mark.group(1)
+        elif opens_fence(line):
+            fence = opens_fence(line)
         elif mdmask.DIV_CLOSE_RE.match(line):
             if stack:
                 slug, start, body_start = stack.pop()
@@ -172,44 +202,56 @@ def compared_lines(body: str) -> Dict[str, str]:
         if mark:
             fence, is_open = mark.group(1), False
             continue
-        start = COMPARED_RE.match(line.replace("`", ""))
+        line = re.sub(r"`|\*\*", "", line)
+        start = COMPARED_RE.match(line)
         if start:
             entries.append([start.group(1)])
             is_open = True
         elif not line.strip() or ITEM_RE.match(line):
             is_open = False
         elif is_open:
-            entries[-1].append(line.strip().replace("`", ""))
+            entries[-1].append(line.strip())
     recorded: Dict[str, str] = {}
     for entry in entries:
-        term, _, record = " ".join(entry).partition(": ")
-        # One reason can cover several rewordings; a comparison is for one term.
-        terms = [term, *term.split(",")] if record.casefold().startswith("same meaning:") else [term]
-        recorded.update({plain(name): record.strip() for name in terms})
+        # A title can hold a colon, so the term may end at any of them.
+        parts = " ".join(entry).split(": ")
+        for end in range(1, len(parts)):
+            term, record = ": ".join(parts[:end]), ": ".join(parts[end:])
+            # One reason can cover several rewordings; a comparison is for one term.
+            terms = [term, *term.split(",")] if record.casefold().startswith("same meaning:") else [term]
+            recorded.update({plain(name): record.strip() for name in terms})
     return recorded
+
+
+def filled(text: str) -> bool:
+    """Whether the text says something, rather than being empty or the template's."""
+    return bool(WORD_RE.search(text)) and not PLACEHOLDER_RE.fullmatch(text)
 
 
 def lacks(record: str, own_sites: List[str]) -> str:
     """What a term's record lacks, or "" when it is complete."""
     reason = REASON_RE.match(record)
     if reason:
-        return "" if WORD_RE.search(reason.group(1)) else "gives no reason or searched names after the colon"
+        return "" if filled(reason.group(1)) else "gives no reason or searched names after the colon"
     quoted: Set[str] = set()
     links = list(URL_RE.finditer(record))
     for link, following in zip(links, [*links[1:], None]):
         address = re.sub(r"^www\.", "", link.group(1).split("#")[0].rstrip(").,;/").casefold())
+        address = address.replace(".m.wikipedia.org", ".wikipedia.org", 1)
         if any(address == site or address.startswith((f"{site}/", f"{site}#")) for site in own_sites):
             continue
-        words = QUOTED_RE.search(record, link.end(), following.start() if following else len(record))
-        if words and WORD_RE.search(words.group(1)):
+        title = LINK_TITLE_RE.match(record, link.end())
+        words = QUOTED_RE.search(record[title.end() if title else link.end():following.start() if following else None])
+        # A quotation can be a formula alone, so it needs no word.
+        if words and len(words.group(1)) >= 3 and not PLACEHOLDER_RE.fullmatch(words.group(1)):
             quoted.add(address)
     other = NONE_OTHER_RE.search(record)
-    wanted = 1 if other and WORD_RE.search(other.group(1)) else 2
+    wanted = 1 if other and filled(other.group(1)) else 2
     if len(quoted) < wanted:
         return (f"has {len(quoted)} of the {wanted} sources it needs "
                 "(a link outside the lab, followed by the source's defining words in quotation marks)")
     difference = DIFFERENCE_RE.search(record)
-    if not difference or not WORD_RE.search(difference.group(1)):
+    if not difference or not filled(difference.group(1)):
         return "does not end with 'Difference: none' or what differs and why"
     return ""
 
@@ -222,7 +264,8 @@ def changed_definitions(base: str, globs: List[str], ignores: list) -> Optional[
         return None
     known: Set[str] = set()
     for path in before:
-        known |= {d.meaning for d in definitions(diffscope.run_git(["show", f"{base}:{path}"]) or "")}
+        if not diffscope.ignored(path, ignores):
+            known |= {d.meaning for d in definitions(diffscope.run_git(["show", f"{base}:{path}"]) or "")}
     changed = {}
     for path in after:
         if diffscope.ignored(path, ignores):
@@ -233,12 +276,23 @@ def changed_definitions(base: str, globs: List[str], ignores: list) -> Optional[
     return changed
 
 
+def usable_names(definition: Definition, others: List[Definition]) -> Set[str]:
+    """The definition's names, less those that suit another changed definition as well or better."""
+    usable = set(definition.names[0])
+    for rank in (1, 2):
+        taken = {name for other in others for group in other.names[:rank + 1] for name in group}
+        usable |= definition.names[rank] - taken
+    return usable
+
+
 def find(changed: Dict[str, List[Definition]], recorded: Dict[str, str], own_sites: List[str]) -> List[Finding]:
     """Each changed definition whose comparison is missing or incomplete."""
     findings = []
+    every = [definition for found in changed.values() for definition in found]
     for path, found in changed.items():
         for definition in found:
-            records = [recorded[name] for name in sorted(definition.names) if name in recorded]
+            names = usable_names(definition, [other for other in every if other is not definition])
+            records = [recorded[name] for name in sorted(names) if name in recorded]
             gaps = [lacks(record, own_sites) for record in records]
             if not gaps:
                 findings.append(Finding(path, definition, "has no 'Definition compared:' line in the description"))

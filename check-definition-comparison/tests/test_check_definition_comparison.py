@@ -60,6 +60,12 @@ def run(repo, body="", **env):
     "Definition compared: proof: none: derivation, demonstration",
     "Definition compared: proof: same meaning: a shorter sentence",
     "Definition compared: axiom, proof: same meaning: a shorter sentence",
+    GOOD.replace("Definition compared: proof:", "1. **Definition compared: proof:**"),
+    f"> - {GOOD}",
+    f"+ {GOOD}",
+    GOOD.replace("proof:", "@def-proof:", 1),
+    GOOD.replace("a chain of", 'a "chain" of'),
+    GOOD.replace("a chain of logical deductions", "$p_n$"),
 ])
 def test_accepted_lines(repo, body):
     write(repo, "a.qmd", NEW)
@@ -81,6 +87,15 @@ def test_accepted_lines(repo, body):
     (f"Definition compared: proof: {BOOK}, none other: . Difference: none.", "1 of the 2 sources"),
     (GOOD.replace(" Difference: none.", ""), "does not end with 'Difference"),
     (GOOD.replace("none.", ""), "does not end with 'Difference"),
+    # The template, with some parts not filled in.
+    (GOOD.replace("a chain of logical deductions", "<its defining words>"), "1 of the 2 sources"),
+    (GOOD.replace("none.", "<none, or what differs and why>."), "does not end with 'Difference"),
+    (f"Definition compared: proof: {BOOK}, none other: <names searched>. Difference: none.", "1 of the 2 sources"),
+    ("Definition compared: proof: none: <names searched>", "gives no reason"),
+    ("Definition compared: proof: same meaning: <reason>", "gives no reason"),
+    (GOOD.replace('book.pdf "a chain of logical deductions"', 'b "A book")').replace("https://ex", "[b](https://ex"),
+     "1 of the 2 sources"),
+    (GOOD.replace(BOOK, WIKI.replace("en.", "en.m.")), "1 of the 2 sources"),
     ("Definition compared: proof: none:", "gives no reason"),
     ("Definition compared: proof: same meaning: ok", "gives no reason"),
     # A blank line or a new list item ends the record.
@@ -101,6 +116,14 @@ def test_rejected_lines(repo, body, lack):
     DEF.replace(" (@def-claim)", ""),
     DEF.replace(" (@def-claim)", " [@book, p. 3]"),
     DEF.replace(" {#eq-a}", " {#eq-b}"),
+    DEF.replace("[list](a.qmd)", '[list](a.qmd){target="_blank"}'),
+    DEF.replace("[list](a.qmd)", "[list][a]"),
+    DEF.replace("statements", "statements[^1]"),
+    DEF.replace("(@def-claim)", "(@def-claim and @def-b)"),
+    DEF.replace("**proof**", "__proof__"),
+    DEF.replace("$$x = 1$$", "$$\nx =\n1.\n$$"),
+    DEF.replace("x = 1", "x = 1 \\label{eq:a}"),
+    DEF.replace("\n:::", "\n#| label: fig-a\n:::"),
     DEF.replace("**proof**", "*proof*"),
     DEF.replace("of statements", "of\nstatements,"),
     DEF.replace("####", "##"),
@@ -119,6 +142,9 @@ def test_what_is_not_a_change(repo, text):
 
 @pytest.mark.parametrize("text", [
     DEF.replace("x = 1", "x = 2"),
+    DEF.replace("x = 1", "x* = 1"),
+    DEF.replace("of statements", "of @def-claim"),
+    "```r``` is code.\n\n" + NEW,
     DEF.replace("of statements", "of some statements"),
     DEF.replace("\n\n:::", "\n\n::: {.note}\n\nIt ends.\n\n:::\n\n:::"),
     DEF + "\n::: {#def-axiom}\n\nAn **axiom** is a starting point.\n\n:::\n",
@@ -129,6 +155,14 @@ def test_what_is_a_change(repo, text):
     write(repo, "a.qmd", text)
     code, out = run(repo)
     assert (code, "adds or changes 1 definition(s)" in out) == (1, True)
+
+
+def test_a_bare_reference_reads_as_its_term(repo):
+    write(repo, "a.qmd", DEF.replace("[list](a.qmd)", "@def-list"))
+    assert run(repo)[0] == 0
+    git(repo, "commit", "-qam", "refer")
+    write(repo, "a.qmd", DEF.replace("[list](a.qmd)", "@mcs:def-set"))
+    assert run(repo)[0] == 1
 
 
 def test_a_moved_definition_passes(repo):
@@ -143,6 +177,32 @@ def test_each_definition_needs_its_own_line(repo):
     assert code == 1
     assert "definition of 'axiom'" in out
     assert "definition of 'proof'" not in out
+
+
+TREE = "\n::: {#def-tree}\n\n#### Tree: a kind of graph\n\nA **tree** is a **graph** with no cycle.\n\n:::\n"
+GRAPH = "\n::: {#def-graph}\n\nA **graph** has vertices and edges.\n\n:::\n"
+HEIGHT = "\n::: {#def-%s-height}\n\nThe **height** of a %s is a count.\n\n:::\n"
+
+
+@pytest.mark.parametrize("text, term, flagged", [
+    (TREE + GRAPH, "graph", ["tree"]),
+    (TREE, "graph", []),
+    (TREE.replace("# Tree", "# Plant"), "Plant: a kind of graph", []),
+    # A title outranks a bold word.
+    (TREE + GRAPH.replace("def-graph}", "def-network}\n\n#### Graph"), "graph", ["tree"]),
+    (HEIGHT % ("tree", "tree") + HEIGHT % ("heap", "heap"), "height", ["tree height", "heap height"]),
+    (HEIGHT % ("tree", "tree") + HEIGHT % ("heap", "heap"), "heap height", ["tree height"]),
+])
+def test_a_line_covers_the_definition_it_fits_best(repo, text, term, flagged):
+    write(repo, "b.qmd", text)
+    _, out = run(repo, GOOD.replace("proof:", f"{term}:", 1))
+    assert [line.split("definition of '")[1].split("'")[0] for line in out.splitlines() if "::error" in line] == flagged
+
+
+def test_a_definition_restored_from_an_ignored_page_is_new(repo):
+    (repo / "a.qmd").unlink()
+    write(repo, "b.qmd", DEF)
+    assert run(repo, PATHS_IGNORE="a.qmd")[0] == 1
 
 
 @pytest.mark.parametrize("env, code", [

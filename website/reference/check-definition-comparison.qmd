@@ -25,7 +25,11 @@ Definition compared: proof: [Wikipedia](https://en.wikipedia.org/wiki/Formal_pro
 
 Write `Difference: none` when the definitions agree.
 Name the term as the definition's title, its bold words, or its id does.
-The line may wrap, and it may be a list item.
+When two changed definitions share a word,
+such as the height of a tree and the height of a heap,
+use the one that only your definition has, or its id.
+The line may wrap, and it may be a list item,
+but keep its sources in it rather than in a list under it.
 
 Three other forms cover the cases with fewer than two sources:
 
@@ -42,7 +46,8 @@ Reviewers:
 the check sees only that sources are named and quoted.
 Open them, confirm the quoted words,
 and repeat the comparison.
-For `same meaning`, compare the old and new wording.
+For `same meaning`, compare the old and new wording,
+and reject the form for a definition that had no old wording.
 For `none`, repeat the search.
 
 ## What counts as a change
@@ -56,6 +61,11 @@ These changes do not count:
 - a change to links, labels, citations, comments, or emphasis alone;
 - a change to line breaks,
   or to the punctuation at the end of a word.
+
+A bare `@def-tree` in a sentence reads as the word "tree",
+so replacing it with `@def-graph` counts.
+The check does not follow an include inside a definition,
+so a change to only the included file goes unseen.
 
 A definition inside a code fence or a `.recall` div is not read.
 A line of the description inside a code fence or an HTML comment
