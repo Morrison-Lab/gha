@@ -293,6 +293,45 @@ def test_nested_include_repointed_at_another_file_is_flagged(repo):
         folder / "_sec.qmd", "_subfiles/a/", "_subfiles/b/")) == ["chapters/page.qmd"]
 
 
+def same_name_twice(repo, target):
+    """A subfile that includes _x.qmd: short beside the page, long beside it."""
+    page, folder = nested_page(repo, target)
+    (page.parent / "_x.qmd").write_text("$x$\n")
+    (folder / "_x.qmd").write_text("$x$\n" * 20)
+    return folder / "_sec.qmd"
+
+
+def test_nested_include_repointed_at_a_same_named_longer_file_is_flagged(repo):
+    """Quarto read the short file, which stands beside the page, before."""
+    sub = same_name_twice(repo, "_x.qmd")
+    assert findings_after(repo, lambda: rewrite(
+        sub, "_x.qmd", "_subfiles/topic/_x.qmd")) == ["chapters/page.qmd"]
+
+
+def test_nested_include_path_written_another_way_is_not_flagged(repo):
+    sub = same_name_twice(repo, "_subfiles/topic/_x.qmd")
+    assert findings_after(repo, lambda: rewrite(
+        sub, "_subfiles/topic/_x.qmd", "/chapters/_subfiles/topic/_x.qmd")) == []
+
+
+def test_nested_include_that_read_a_deleted_file_is_flagged(repo):
+    """The target finds the long file only since the short one is gone."""
+    sub = same_name_twice(repo, "_x.qmd")
+
+    def edit():
+        (repo / "chapters" / "_x.qmd").unlink()
+        rewrite(sub, "_x.qmd", "_subfiles/topic/_x.qmd")
+
+    assert findings_after(repo, edit) == ["chapters/page.qmd"]
+
+
+def test_missing_include_cannot_write_a_workflow_command():
+    lines = cpl.missing_lines({("a.qmd", "::stop-commands::t"),
+                               ("a.qmd", "x##[error]y")}, ".")
+    assert lines[1:] == ["  : :stop-commands: :t (in a.qmd)",
+                         "  x# #[error]y (in a.qmd)"]
+
+
 def test_include_that_names_no_file_is_listed_in_the_log(repo, monkeypatch, capsys):
     page, folder = nested_page(repo, "_gone.qmd")
     rewrite(page, "---\n\n", "---\n\n{{< include _gone.qmd >}}\n\n")

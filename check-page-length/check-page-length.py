@@ -15,8 +15,8 @@ seconds, and that its scroll bar is not at its smallest length. The check runs
 without a browser, so it measures two proxies of the *expanded* page, which is
 the page's own text with every ``{{< include >}}`` shortcode replaced by the
 file it names. Quarto reads a path in an included file from the page's folder,
-so the check does too (gha#3429). The log lists each include that names no
-file, since its text is missing from the counts:
+so the check does too (gha#3429). For each page that the diff adds to, the log
+lists the includes that name no file, since their text is not counted:
 
 - ``CPL_MAX_MATH`` (default 600): math expressions, display and inline. About
   8 ms each puts 600 expressions near the 5-second goal on a mid-range laptop.
@@ -75,7 +75,8 @@ import os
 import re
 import sys
 from collections import Counter
-from typing import Callable, Collection, Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import (Callable, Collection, Dict, Iterator, List, NamedTuple, Optional,
+                    Set, Tuple)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 os.pardir, "check-common"))
@@ -146,24 +147,29 @@ def is_page(text: str) -> bool:
     return end > 0 and bool(TITLE_RE.search(text[:end]))
 
 
+def include_paths(target: str, current: str, root: str,
+                  page: Optional[str] = None) -> Iterator[str]:
+    """Each path that an include in ``current`` may name, the likeliest first.
+
+    Quarto reads a target that starts with ``/`` from the project root, and
+    ``os.path.join`` would read it from the filesystem root (gha#2402). It reads
+    any other target from the folder of ``page``, the page being expanded.
+    """
+    folders = ((root,) if target.startswith("/")
+               else include_folders(current, root, page))
+    for folder in folders:
+        yield os.path.normpath(os.path.join(folder, target.lstrip("/")))
+
+
 def resolve_include(target: str, current: str, root: str,
                     gone: Collection[str] = (),
                     page: Optional[str] = None) -> Optional[str]:
-    """The file that an include in ``current`` names.
+    """The first file there is among ``include_paths``.
 
-    ``page`` is the page being expanded, whose folder Quarto reads the target
-    from. Without it, and when the file is not there, the folder of ``current``
-    and the ones above it are tried, up to the root.
-    Quarto reads a target that starts with ``/`` from the project root, and
-    ``os.path.join`` would read it from the filesystem root (gha#2402).
     None when the target would have read a file in ``gone`` (repository paths
     of deleted files) before any that is still there.
     """
-    bases = ((root,) if target.startswith("/")
-             else include_folders(current, root, page))
-    target = target.lstrip("/")
-    for base in bases:
-        cand = os.path.normpath(os.path.join(base, target))
+    for cand in include_paths(target, current, root, page):
         if os.path.isfile(cand):
             return cand
         if gone and _repo_path(cand, root) in gone:
@@ -358,12 +364,34 @@ def follows_moved_file(text: str, deleted: Set[str], path: str, root: str) -> bo
                for old in deleted)
 
 
+def only_file_named(target: str, path: str, root: str,
+                    gone: Collection[str] = ()) -> Optional[str]:
+    """The file that an include in ``path`` names, or None when unsure.
+
+    A page reads the include from its own folder. The page that includes a
+    subfile is not known here, so a subfile's target counts only when a single
+    file, and no deleted one, is at the paths it may name. The folder's symlinks
+    are resolved, as ``include_identity`` needs.
+    """
+    if not any(part.startswith("_") for part in path.split("/")):
+        found = resolve_include(target, path, root, gone)
+        names = {found} if found else set()
+    else:
+        paths = list(include_paths(target, path, root))
+        if any(_repo_path(cand, root) in gone for cand in paths):
+            return None
+        names = {cand for cand in paths if os.path.isfile(cand)}
+    real = {os.path.join(os.path.realpath(folder), name)
+            for folder, name in map(os.path.split, names)}
+    return real.pop() if len(real) == 1 else None
+
+
 def include_identity(text: str, path: str, root: str,
                      gone: Collection[str] = ()) -> Optional[str]:
     """``text`` with each include's path replaced by the file it names.
 
-    None when ``text`` has no include, or when one names no file. ``path`` is
-    the file holding ``text``, and ``gone`` lists the files the diff deleted: an
+    None when ``text`` has no include, or when one names no file or may name
+    more than one (``only_file_named``). ``path`` is the file holding ``text``, and ``gone`` lists the files the diff deleted: an
     include that would have read one of them named that file, not the one it
     finds now. The folder's symlinks are resolved, since the notes sites reach
     their own files through one, but a symlinked file keeps its own name,
@@ -374,11 +402,10 @@ def include_identity(text: str, path: str, root: str,
     out: List[str] = []
     pos = 0
     for m in INCLUDE_RE.finditer(text):
-        found = resolve_include(m.group(1), path, root, gone)
+        found = only_file_named(m.group(1), path, root, gone)
         if found is None:
             return None
-        folder, name = os.path.split(found)
-        out += [text[pos:m.start(1)], os.path.join(os.path.realpath(folder), name)]
+        out += [text[pos:m.start(1)], found]
         pos = m.end(1)
     return "".join(out) + text[pos:]
 
@@ -574,11 +601,13 @@ def missing_lines(missing: Collection[Tuple[str, str]], root: str) -> List[str]:
 
     They go to the log only. An annotation would block a merge where
     annotation-gate runs, and a submodule that the job did not check out, or
-    an include shown as an example, lands here too.
+    an include shown as an example, lands here too. The runner reads ``::``
+    and ``##[`` in a log line as a command, so both are broken up.
     """
     by_target: Dict[str, List[str]] = {}
     for path, target in sorted(missing):
-        by_target.setdefault(target, []).append(os.path.relpath(path, root))
+        shown = target.replace("::", ": :").replace("##[", "# #[")
+        by_target.setdefault(shown, []).append(os.path.relpath(path, root))
     if not by_target:
         return []
     return ["Includes that name no file, so their text is not counted:"] + [
