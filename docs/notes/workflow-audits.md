@@ -56,6 +56,13 @@ or a sibling folder that the check's `action.yml`, `.mjs`, or `.py` files read.
 The selftests cannot show that, because they run each check from a full checkout.
 Reviewers: the audit knows one spelling of the path for each file type, which its header lists, so check any other spelling by hand.
 
+`audit_claude_action_token.py` (gha#3389) runs in the same job.
+It fails when a workflow step runs `claude-code-action` with no `github_token`, in a job without `id-token: write`.
+The action then asks for an OIDC token, which the job may not have, and stops:
+every weekly opposition research run failed that way from September to December 2026.
+It also fails a `model` input, which the action does not have.
+Reviewers: the audit does not read composite actions, so check that their caller passes a token.
+
 **Parsing replaced grepping because a line anchor cannot see either thing that
 matters here.**
 `^\s*uses:` matches the continuation form and not `- uses: ...`, and this repo

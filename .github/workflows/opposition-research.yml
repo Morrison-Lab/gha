@@ -106,7 +106,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          model: ${{ inputs.model }}
+          # Without it the action asks for an OIDC token, which this job may not
+          # have (gha#3389).
+          github_token: ${{ github.token }}
           plugin_marketplaces: |
             ${{ inputs.use-ai-config && 'https://github.com/Morrison-Lab/ai-config.git' || '' }}
           plugins: |
@@ -114,6 +116,7 @@ jobs:
           # The mode keeps every tool that is not listed denied (gha#2068).
           claude_args: >-
             --permission-mode default
+            ${{ inputs.model && format('--model {0}', inputs.model) || '' }}
             --allowedTools
             "WebSearch,WebFetch,Read,Glob,Grep,Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh issue create:*),Bash(tee:*)"
           prompt: |
