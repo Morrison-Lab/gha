@@ -60,8 +60,18 @@ const server = createServer((request, response) => {
     '/wide/dependency-graph.js': ['text/javascript', SCRIPT],
     '/wide/dependency-graph.json': ['application/json', JSON.stringify({ ...WIDE_GRAPH, base: ORIGIN })],
     '/wide/wide.html': ['text/html', CALLOUT_HTML],
+    '/site.html': ['text/html', pageHtml('dependency-graph-site')],
+    '/some-lost.html': ['text/html', pageHtml('dependency-graph-all', 'dependency-graph.json,lost/chapters/dependency-graph.json')],
+    '/all-lost.html': ['text/html', pageHtml('dependency-graph-all', 'lost/chapters/dependency-graph.json')],
+    // Here the script has no graph beside it: the address answers with a web page, as some hosts do.
+    '/bare/dependency-graph.js': ['text/javascript', SCRIPT],
+    '/bare/site.html': ['text/html', pageHtml('dependency-graph-site')],
+    '/bare/plain.html': ['text/html', pageHtml('dependency-graph-page')],
+    '/empty/dependency-graph.js': ['text/javascript', SCRIPT],
+    '/empty/dependency-graph.json': ['application/json', JSON.stringify({ ...GRAPH, nodes: [], edges: [], base: ORIGIN })],
+    '/empty/site.html': ['text/html', pageHtml('dependency-graph-site')],
   }[path] ?? ['text/html', '<p>a page</p>'];
-  response.writeHead(200, { 'Content-Type': type }).end(body);
+  response.writeHead(path.startsWith('/lost/') ? 404 : 200, { 'Content-Type': type }).end(body);
 });
 
 let ORIGIN;
@@ -361,3 +371,39 @@ test('without data-focus the tree draws every site and has no Show menu', () =>
     assert.equal(await page.getByLabel('Show').count(), 0);
     assert.equal((await drawn(page)).length, 4);
   }));
+
+/** The sentences a page shows in place of a graph, or beside one. */
+async function notes(path) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await page.goto(`${ORIGIN}${path}`, { waitUntil: 'networkidle' });
+    assert.deepEqual(errors, []);
+    return { text: await page.locator('.dg-note').allInnerTexts(), nodes: await page.locator('.dg-node').count() };
+  } finally {
+    await page.close();
+  }
+}
+
+test('a tree whose data cannot be loaded says so', async () => {
+  const unavailable = 'The dependency graph could not be shown. Reload the page to try again.';
+  assert.deepEqual(await notes('bare/site.html'), { text: [unavailable], nodes: 0 });
+  assert.deepEqual(await notes('all-lost.html'), { text: [unavailable], nodes: 0 });
+});
+
+test('a tree of several sites names the sites it leaves out', async () => {
+  const { text, nodes } = await notes('some-lost.html');
+  assert.deepEqual(text, ['This graph leaves out the sites whose data could not be loaded: lost.']);
+  assert.equal(nodes, 4);
+});
+
+test('a site with no definitions yet says so', async () => {
+  assert.deepEqual(await notes('empty/site.html'),
+    { text: ['This dependency graph has no definitions or results yet.'], nodes: 0 });
+});
+
+test('a page that loads its tree, or that has no tree, shows no such sentence', async () => {
+  assert.deepEqual(await notes('site.html'), { text: [], nodes: 3 });
+  assert.deepEqual(await notes('bare/plain.html'), { text: [], nodes: 0 });
+});
