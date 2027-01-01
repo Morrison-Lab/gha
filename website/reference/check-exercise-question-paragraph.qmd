@@ -11,10 +11,13 @@ The check looks at each exercise div (`#exr-...`).
 A sentence is a task when it ends with a question mark
 or starts with an imperative task verb
 such as Show, Find, Compute, Estimate, Explain, or Derive.
-A sentence that starts with "Use" is a task only when "to" and a task verb follow,
-as in "Use the table to find the risk.";
-"Use the Wage data." is scenario.
-"Make the assumptions of ..." is scenario too.
+A sentence that opens like setup
+(Use, Take, Split, Load, Read, Set, Drop, Replace, or "Make the assumptions of ...")
+is a task only when a task verb follows a comma, "and", or "to":
+"Use the Wage data." is scenario,
+and "Use the Wage data to find the mean." is a task.
+A sentence with a lead-in is a task when a task verb follows a comma,
+as in "For each group, find the mean."
 Every other sentence of prose counts as scenario.
 A paragraph with both kinds is reported.
 Sentences are found by punctuation,

@@ -133,16 +133,33 @@ def test_a_scenario_sentence_that_starts_with_a_task_verb_is_not_a_task(sentence
     "Make a truth table for $P$.",
     "Use the score equation to show that $a = 0$.",
     "Use the drop from the first row to the last to estimate the slope.",
+    "Load the data and count the rows.",
+    "Use the table to **find** the risk.",
+    "For each group, find the mean.",
+    "At each step, say which two clusters merge.",
     "Use the gradient from Exercise 3, computed at the starting value of the search, to find the new weights.",
 ])
 def test_an_instruction_is_a_task(sentence):
     assert eqp.is_task(sentence)
 
 
+@pytest.mark.parametrize("verb", """
+    add approximate combine conclude confirm convert deduce design differentiate expand
+    exponentiate flatten get graph linearize locate make minimize multiply pick print propose
+    prune put recognize recompute recover refit repeat run simulate standardize substitute
+    subtract suggest sum summarize tabulate tally
+""".split())
+def test_each_verb_taken_from_the_notes_repositories_starts_a_task(verb):
+    assert eqp.is_task(f"{verb.capitalize()} the result.")
+
+
 @pytest.mark.parametrize("sentence", [
     "Use the setup of Exercise 3.",
     "Use the fit to the training rows.",
+    "Use the Auto data, with Python or R.",
     "Make the assumptions of Exercise 3.",
+    "For each car, the line has an error.",
+    "In the trial, 40 patients took the drug.",
     "Make the same assumptions as in Exercise 3, and suppose $a > 0$.",
     "Suppose the claim holds for $k$.",
     "Split the observations into batches, where $B$ divides $n$.",
