@@ -146,7 +146,7 @@ def test_a_sentence_with_a_citation_holds_no_typed_result(text):
     ("Smoking is common [@doll1950]\n::: {.x}\nThe ratio is 0.523\n:::", 3),
     ("The ratio is 0.523 in @fig-ratio.", 1),  # a cross-reference cites no source
     ("The [ratio](@sds:def-ratio) is 0.523.", 1),
-    ("The ratio is 0.523 (me@example.org).", 1),
+    ("The ratio is 0.523 (me@example.org).", 1),  # phi-allow
     ("The [ratio](https://example.org/@me) is 0.523.", 1),
     ("The ratio is 0.523. <!-- [@doll1950] -->", 1),
 ])
