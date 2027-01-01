@@ -36,6 +36,12 @@ finding) and 2 (refused).
 A real finding outranks an incomplete run, since the finding is actionable
 now.
 
+**`check-phi` runs here with the settings of CI's `phi` job (gha#3400).**
+The wrapper used to run it with its default detectors,
+so a made-up address in a test passed here and failed in CI, which also looks for addresses and phone numbers.
+Its list of skipped folders had fallen behind CI's list too.
+`test_check_diff_scoped_phi_settings.py` fails when either list differs from the `phi` job's.
+
 **`lint-qmd` runs here too, on the `.qmd` files the branch changes
 (gha#2882).**
 CI's `lint-qmd` job lints every tracked `.qmd` with markdownlint, MD013 at
