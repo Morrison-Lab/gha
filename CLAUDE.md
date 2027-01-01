@@ -40,6 +40,7 @@ and when a relative link in this file or the notes names a missing file (gha#186
   Ezra, 2026-11-20: "never ask me before sliding an infra tag; always just do it"
   ([ai-config#6052](https://github.com/Morrison-Lab/ai-config/issues/6052)).
   A failing gate is a hold to report, not a question.
+  The one exception is a wider permission: ask Ezra each time before one ships, as `docs/tag-slide.md` says.
 - **The slide also runs by itself** when a selftest workflow finishes on `main`, and twice an hour (gha#2292).
   It slides only a fully green `main`.
 - **Label a PR `hold-slide` before merging it** when its change should wait for callers, such as a widened `permissions:` block,
@@ -50,7 +51,6 @@ and when a relative link in this file or the notes names a missing file (gha#186
   every check run on the exact commit is green or skipped,
   no independent review of the commits is pending,
   and `audit_callee_permissions.py` finds no added or widened permission since the tagged commit.
-  Ask Ezra each time before a wider permission ships; `docs/tag-slide.md` has the steps.
   Dispatch `slide-major-tag.yml` with the commit you checked as `expected_sha`.
 - **Verify the slide from the remote, never a local tag**, then report the old SHA, the new SHA, and the merged PRs the tag now carries.
   A slide is effectively one-way.

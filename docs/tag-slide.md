@@ -161,7 +161,7 @@
   Confirm each hit against the two commits before treating it as a stop.
 
 - **Ask Ezra each time before a wider permission ships.**
-  The audit cannot read the callers, so it stops every later slide,
+  The audit cannot read the callers, so it stops each slide until the tag carries the change,
   even after each caller grants the permission (gha#3381).
   Ezra, 2027-01-01, chose "Keep asking me each time"
   over a reviewed list of permissions that the audit would let through (gha#3382).
