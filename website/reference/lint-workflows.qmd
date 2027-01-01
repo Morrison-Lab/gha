@@ -68,6 +68,18 @@ When you change this policy,
 also search the repository's workflows and `dependabot.yml`
 for comments that describe the old one.
 
+Before you add the first `dependabot.yml` to a repository that pins its actions:
+
+- Look for checks that require a new version number or changelog entry.
+  They fail on Dependabot's pull requests, so skip those jobs there with
+  `if: github.event.pull_request.user.login != 'dependabot[bot]'`.
+- Give every entry a `cooldown`,
+  which zizmor asks for
+  ([`dependabot-cooldown`](https://docs.zizmor.sh/audits/#dependabot-cooldown)).
+  The exception is a `gitsubmodule` entry for the lab's own macros,
+  whose updates the sites need at once.
+  Mark that entry with `# zizmor: ignore[dependabot-cooldown]`.
+
 ## Landing on a repo with pre-existing findings
 
 A repo that has never run either tool before will likely see a real backlog
