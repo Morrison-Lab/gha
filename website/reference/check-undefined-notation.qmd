@@ -178,11 +178,17 @@ Every run prints how many lines and files it examined.
   The `macros` input treats every semantic macro as a form,
   and `notation-from` reads the introductions on prerequisite sites
   ([#2419](https://github.com/Morrison-Lab/gha/issues/2419)).
-  On pds with mcs and mds as prerequisites,
-  that mode still reports 69 macros,
-  mostly pds's own notation that its definitions show
-  without a form the check reads,
+  On 2026-12-31, on pds with mcs, mds, lads, and vcods as prerequisites,
+  that mode reported 34 macros,
   so `macros` is off by default.
+- The macros mode also counts a macro as explained
+  when a `#def-` div has it in its inline math,
+  or left of the relation in its first display,
+  because a definition often shows its notation with no "denotes" or `\eqdef`.
+  So a macro that a definition only mentions counts too,
+  and a reviewer must catch that case.
+  A removed introduction is still judged by the stricter rules:
+  a mention in another definition does not replace it.
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
 
@@ -195,7 +201,7 @@ Every run prints how many lines and files it examined.
 | `forms-file`     | string  | `''`    | Path to a CSV of extra forms, with the columns `id`, `pattern`, and `name`. A row whose id matches a bundled form replaces it. |
 | `notation-files` | string  | `'notation* [!_]*notation* _notation* _sec-notation*'` | Space-separated base-name globs of notation pages. |
 | `notation-from`  | string  | `''`    | Space-separated `owner/repo` names of prerequisite sites. Each is cloned shallowly, and what its pages introduce counts as introduced here. A private repository needs the `WORKFLOW_TOKEN` secret. |
-| `macros`         | boolean | `false` | Also report every semantic macro used in math that no file here and no `notation-from` site introduces. A macro and its applied `f` form count as one notation, and the layout and color macros in `layout-macros.txt` are never reported. |
+| `macros`         | boolean | `false` | Also report every semantic macro used in math that no file here and no `notation-from` site introduces, or explains in a `#def-` div. A macro and its applied `f` form count as one notation, and this mode never reports the macros in `layout-macros.txt` (layout and colors) and `shape-macros.txt` (shapes such as a sum or a square). |
 | `macros-ignore-file` | string | `''` | Path to a file of more macros that name no notation, one per line. |
 | `fail`           | boolean | `true`  | Fail the workflow when undefined notation is found. Set `false` to warn only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |

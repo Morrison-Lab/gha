@@ -24,6 +24,14 @@
   A macro and its applied form with a trailing `f` (`\cdf`, `\cdff`) count as one notation, when the symbol's name has three letters or more; `layout-macros.txt` lists the shared macros that spell layout (`\paren`, `\ba`, `\cd`).
   Measured 2026-12-27 with `whole-tree: true` on pds (6253019), with mcs (3687c48) and mds (f309703) as siblings: 126 distinct macros with no introduction without the siblings, 69 with them (1,462 uses).
   Most of the 69 are pds's own notation that its definitions show without the forms the check reads (`\Normal`, `\Pois`, `\prob`), so `macros` stays off by default until the introduction rule or those pages change.
+  `defined_macros()` is that change to the rule, for the macros mode only:
+  a macro counts when a `#def-` div has it in inline math, or left of the relation in the first display.
+  Measured 2026-12-31 on pds (44e903c), with mcs (789ff17), mds (cff6fccb), lads (490a496), and vcods (9a7ddbb) as siblings:
+  97 macros before (linear algebra had moved from mds to lads), 34 after, with the sum, product, and power shapes listed in `shape-macros.txt` (356 uses).
+  Those shapes are in a file of their own because mds defines `\sumto` and `\sumin`:
+  a removed definition of one must still be reported, and `layout-macros.txt` turns that report off.
+  A narrower rule, which counted only the math after a bold term, "written", or "Let", still left 55, and missed pds's own covariance and mass function.
+  The rule must not feed the removal report: there a mention in some other definition would hide a removed one.
   It takes the same diff model as `check-bare-mid`, and its math spans from `check-common/mdmask.py`, so keep `check-common` beside it.
   The allow comment needs a reason: `<!-- check-undefined-notation: allow: <reason> -->`.
   Its reference page holds the writer and reviewer instructions.
