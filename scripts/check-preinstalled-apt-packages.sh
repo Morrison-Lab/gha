@@ -12,9 +12,8 @@
 # no-sudo host may carry the tool under ~/.local/bin.
 # Only a missing tool package fails the job. Any other missing package, such as
 # a -dev library from preview's default list, is a warning: it matters only for
-# compiling an R package, which a preinstalled library usually makes moot, and
-# failing on it would fail every Debian runner (the default list names Ubuntu's
-# libnode109). With CLUSTER_RENDER=true the render runs in the cluster image, so
+# compiling an R package, which a preinstalled library usually makes moot.
+# With CLUSTER_RENDER=true the render runs in the cluster image, so
 # a missing tool is a warning too.
 # The messages name the runner ($RUNNER_NAME), so the log says which host to repair.
 set -euo pipefail
