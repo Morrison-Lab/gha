@@ -43,7 +43,17 @@ It skips:
   and shortcodes;
 - version strings, dates, and times such as `54:15`;
 - a number after a word that names a part of a document,
-  such as "Section 2.10", "Table 12", or "p. 331".
+  such as "Section 2.10", "Algorithm 12.1", "§11.25", or "p. 331";
+- arXiv numbers such as `arXiv:1703.00056`;
+- the level of a quantile,
+  as in "the 0.025 and 0.975 quantiles" or `\quantilef{0.975}`.
+
+`typed-result` also skips every number in a sentence that cites a source,
+as in "The trial found a ratio of 0.523 [@key]",
+since such a number is most often that source's own result.
+A cross-reference such as `@fig-ratio` is not a citation.
+`assigned-literal` still reads the sentence,
+since a number that the page's code sets is the page's own.
 
 Values in `allow-values`,
 by default well-known constants such as 1.96 and 3.14159,
@@ -60,7 +70,7 @@ such as `` `r n_boot` ``,
 so a change to the code changes the prose.
 
 Keep a typed number when it is a fact you mean to state,
-such as a value quoted from a paper,
+such as a value quoted from a paper that another sentence cites,
 a hand-worked step of an exercise,
 or a number the code takes from the prose rather than the other way round.
 Mark it with
@@ -72,10 +82,13 @@ and give the reason in words a reviewer can check.
 
 For each flagged number,
 and for any typed number the check cannot see
-(one with fewer digits, or one in a page with no code),
+(one with fewer digits, one in a sentence with a citation,
+or one in a page with no code),
 ask where the number comes from.
 If the page's code computes or sets it,
 ask for inline code.
+In a sentence with a citation,
+check that the source states the number.
 Accept an allow comment only when its reason says
 why the number is typed,
 such as "quoted from @key" or "worked by hand in the exercise".

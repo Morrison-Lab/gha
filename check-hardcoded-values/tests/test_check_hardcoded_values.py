@@ -63,6 +63,9 @@ def test_inline_code_is_not_read():
     "A figure {#fig-a width=0.523}.",
     "Watch from 54:15.",
     "Use 1.96 for the interval.",
+    "See arXiv:1703.00056 for a proof.",
+    "See §11.25 of the book.",
+    "Algorithm 12.15 of the book sorts.",
 ])
 def test_masked_contexts_pass(text):
     assert hits(text) == []
@@ -77,6 +80,84 @@ def test_masked_contexts_pass(text):
 ])
 def test_unread_regions_pass(text):
     assert hits(text) == []
+
+
+def test_an_attribute_block_over_several_lines_is_not_read():
+    text = ('::: {#fig-a fig-alt="Two curves.\nOne is lowest at 0.693."}\n'
+            "The estimate is 0.523.\n:::")
+    assert hits(text) == [(3, "typed-result", "0.523")]
+
+
+@pytest.mark.parametrize("text", [
+    "The 0.975 quantile of the normal distribution.",
+    "Take the 0.025 and 0.975 [quantiles](a.qmd#def-q).",
+    "Take the 0.025, 0.975, and 0.995 quantiles.",
+    "The $0.975$ sample quantile is large.",
+    "The 0.975-quantile is large.",
+    "Its value is $\\quantilef{0.975}$.",
+])
+def test_a_quantile_level_is_neither_rule(text):
+    levels = assigned("a <- 0.975\nb <- 0.025\nc <- 0.995")
+    assert hits(text, assigned=levels) == []
+
+
+def test_a_number_near_a_quantile_is_still_read():
+    assert hits("The median is 0.523, a quantile.") == [(1, "typed-result", "0.523")]
+    assert hits("The 0.975 quantile is 2.131.") == [(1, "typed-result", "2.131")]
+
+
+# citations ----------------------------------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "The trial found a ratio of 0.523 [@doll1950].",
+    "@doll1950 found a ratio of 0.523.",
+    "The trial found a ratio of 0.523. [@doll1950]",
+    "Doll et al. [-@doll1950] found a ratio of 0.523.",
+    "The ratio was 0.523,\nwith an interval from 0.412 to 0.634\n[@doll1950, Table 2].",
+    "- The ratio was 0.523\n  in the trial [@doll1950].",
+    "@doll1950 [p. 313] found a ratio of 0.523.",
+    "The trial [@doll1950] found,\np. 313, a ratio of 0.523.",
+    "The trial [@doll1950] found an effect, e.g. a ratio of 0.523.",
+    "The trial found a ratio of 0.523.  [@doll1950]",
+    "> The trial [@doll1950]\n> found a ratio of 0.523.",
+    "@doll1950 found\n<!-- a note -->\na ratio of 0.523.",
+])
+def test_a_sentence_with_a_citation_holds_no_typed_result(text):
+    assert hits(text) == []
+
+
+@pytest.mark.parametrize("text,line", [
+    ("The ratio is 0.523. Smoking is common [@doll1950].", 1),  # the next sentence cites
+    ("The ratio is 0.523. @doll1950 disagree.", 1),
+    ("Smoking is common [@doll1950].\nThe ratio is 0.523.", 2),
+    ("Smoking is common [@doll1950]\n\nThe ratio is 0.523", 3),
+    ("- Smoking is common [@doll1950]\n- The ratio is 0.523", 2),
+    ("| Smoking [@doll1950] |\n| 0.523 |", 2),
+    ("## Smoking [@doll1950]\nThe ratio is 0.523", 2),
+    ("> - Smoking is common [@doll1950]\n> - the ratio is 0.523", 2),
+    ("> Smoking is common [@doll1950]\n>\n> The ratio is 0.523", 3),
+    ("> ## Smoking [@doll1950]\n> The ratio is 0.523", 2),
+    ("a. smoking is common [@doll1950]\nb. the ratio is 0.523", 2),
+    ("(i) smoking is common [@doll1950]\n(ii) the ratio is 0.523", 2),
+    ("|Smoking [@doll1950]|\n|0.523|", 2),
+    ("Smoking | [@doll1950]\nRatio | 0.523", 2),
+    ("The ratio is 0.523\n[^1]: Smoking is common [@doll1950].", 1),
+    ("The ratio is 0.523. glmnet differs [@doll1950].", 1),
+    ("Smoking is common [@doll1950]\n::: {.x}\nThe ratio is 0.523\n:::", 3),
+    ("The ratio is 0.523 in @fig-ratio.", 1),  # a cross-reference cites no source
+    ("The [ratio](@sds:def-ratio) is 0.523.", 1),
+    ("The ratio is 0.523 (me@example.org).", 1),
+    ("The [ratio](https://example.org/@me) is 0.523.", 1),
+    ("The ratio is 0.523. <!-- [@doll1950] -->", 1),
+])
+def test_a_number_with_no_citation_in_its_sentence_is_flagged(text, line):
+    assert hits(text) == [(line, "typed-result", "0.523")]
+
+
+def test_a_cited_sentence_still_reports_an_assigned_value():
+    values = assigned("n <- 512")
+    assert hits("We simulate 512 people, as @doll1950 did.", assigned=values) == [
+        (1, "assigned-literal", "512")]
 
 
 def test_allow_comment_needs_a_reason():

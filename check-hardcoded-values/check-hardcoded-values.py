@@ -5,9 +5,10 @@ Flag numbers typed into the prose of a page whose code could compute them (gha#2
 
 Rules, each reported on a line a PR adds: ``typed-result`` (a decimal with
 ``CHV_MIN_SIGNIFICANT_DIGITS``+ significant digits outside math, on a page
-whose include tree runs code) and ``assigned-literal`` (a number equal to a
-literal the page's own code assigns at statement start). Diff-scoped with the
-moved-line exemption, skip-not-fall-back, warn-only by default.
+whose include tree runs code, in a sentence with no citation) and
+``assigned-literal`` (a number equal to a literal the page's own code assigns
+at statement start). Diff-scoped with the moved-line exemption,
+skip-not-fall-back, warn-only by default.
 ``website/reference/check-hardcoded-values.qmd`` holds the full rules, the
 skips, the inputs, and the writer and reviewer instructions.
 """
@@ -54,6 +55,7 @@ ASSIGN_NAME_RE = re.compile(r"^\s*([A-Za-z_.][\w.]*)")
 
 NUMBER_RE = re.compile(
     r"(?<![\w.\\])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d*\.\d+|\d+)(?![\w]|\.\d)")
+_LEVEL = r"\$?0?\.\d+\$?"
 MASK_PATTERNS = [
     re.compile(r"https?://\S+"),
     re.compile(r"\]\([^)]*\)"),
@@ -66,14 +68,39 @@ MASK_PATTERNS = [
     re.compile(r"\bv?\d+(?:\.\d+){2,}\b"),
     re.compile(r"\b\d{4}-\d{2}(?:-\d{2})?\b"),
     re.compile(r"\b\d+(?::\d{2}){1,2}\b"),
+    re.compile(r"\barXiv:\s*\d{4}\.\d{4,5}", re.IGNORECASE),
+    re.compile(r"§+\s*[\d.]+"),
+    # A quantile's level: \quantilef{0.975}, or "the 0.025 and 0.975 quantiles".
+    re.compile(r"\\quantilef\{\s*[\d.]+\s*\}"),
+    re.compile(
+        rf"(?<![\w.]){_LEVEL}"
+        rf"(?:(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|to)\s+){_LEVEL})*"
+        r"(?:\s+|-)\[?(?:(?:sample|empirical|population|theoretical)\s+)?quantiles?\b",
+        re.IGNORECASE),
     re.compile(
         r"\b(?:Sections?|Tables?|Figures?|Figs?\.|Chapters?|Ch\.|Eqs?\.|"
         r"Equations?|Examples?|Exercises?|Appendix|Appendices|Steps?|Pages?|"
         r"pp?\.|Lemmas?|Theorems?|Definitions?|Parts?|Problems?|Questions?|"
         r"Lectures?|Weeks?|Units?|Modules?|Versions?|version|Item|Rule|"
+        r"Algorithms?|"
         r"ISO|RFC|Python|R)\s+[\d.]+(?:\s*(?:-|--|–|and|,)\s*[\d.]+)*",
         re.IGNORECASE),
 ]
+
+# A citation key. A cross-reference (@fig-a) and a label on another lab site
+# (@mds:def-a) cite no source, and an "@" inside an address starts no key.
+_CROSSREF = (r"(?:fig|tbl|lst|sec|eq|def|thm|lem|cor|prp|cnj|exm|exr|sol|rem|alg|"
+             r"nte|tip|wrn|imp|cau|apx|ch|vid|dat)-")
+CITATION_RE = re.compile(rf"(?<![\w/.@])@(?!(?:\w+:)?{_CROSSREF})\{{?[A-Za-z0-9_]")
+_ABBREVIATION = "".join(
+    rf"(?<!\b{word})" for word in (
+        "p", "pp", "al", "vs", "cf", r"e\.g", r"i\.e", "approx",
+        "Ch", "Chap", "Sec", "Fig", "Figs", "Eq", "Eqs", "No", "no", "Vol", "vol"))
+SENTENCE_END_RE = re.compile(rf"{_ABBREVIATION}[.?!][\"')*_]*\s+(?!\s|\[-?@)")
+QUOTE_RE = re.compile(r"^(?:\s*>)+")
+# "- ", "1. ", "a) ", "(iv) ", or a footnote's "[^1]: ". A line that a wrapped
+# "p. 313" opens is no item.
+ITEM_RE = re.compile(r"^\s*(?:[-*+]|\(?\d+[.)]|\(?(?!p\.)(?:[a-z]|[ivx]+)[.)]|\[\^[^\]]+\]:)\s")
 
 
 class Finding(NamedTuple):
@@ -92,6 +119,43 @@ class PageFile(NamedTuple):
     code_files: List[str]
 
 
+class ProseLine(NamedTuple):
+    index: int
+    new_block: bool    # starts a paragraph, a list item, or a table row
+    masked: str        # comments and code blanked, citations kept
+    plain: str         # ... and everything in MASK_PATTERNS blanked
+    outside_math: str  # ... and math blanked
+
+
+def _blank_cited(block: List[ProseLine]) -> List[Tuple[int, str, str]]:
+    """Blank each sentence that cites a source from what ``typed-result`` reads.
+
+    A number beside a citation is most often that source's own result (gha#2556).
+    ``block`` is one paragraph or list item, whose sentences may span lines.
+    """
+    text = "\n".join(line.masked for line in block)
+    outside = "\n".join(line.outside_math for line in block)
+    ends = [m.end() for m in SENTENCE_END_RE.finditer(text)] + [len(text)]
+    start = 0
+    for end in ends:
+        if CITATION_RE.search(text, start, end):
+            blank = re.sub(r"[^\n]", " ", outside[start:end])
+            outside = outside[:start] + blank + outside[end:]
+        start = end
+    return [(line.index, line.plain, kept)
+            for line, kept in zip(block, outside.split("\n"))]
+
+
+def _blocks(lines: List[ProseLine]) -> List[List[ProseLine]]:
+    """Group prose lines into paragraphs, list items, and table rows."""
+    blocks: List[List[ProseLine]] = []
+    for line in lines:
+        if line.new_block or not blocks:
+            blocks.append([])
+        blocks[-1].append(line)
+    return blocks
+
+
 def _mask_prose(text: str) -> str:
     for pattern in MASK_PATTERNS:
         text = pattern.sub(lambda m: " " * len(m.group(0)), text)
@@ -100,12 +164,14 @@ def _mask_prose(text: str) -> str:
 
 def parse_file(lines: List[str]) -> PageFile:
     """Split a Quarto file into prose (masked), executable code, and references."""
-    prose: List[Tuple[int, str, str]] = []
+    prose: List[ProseLine] = []
     code: List[Tuple[int, str]] = []
     includes: List[str] = []
     code_files: List[str] = []
     fence: Optional[Tuple[str, int, bool]] = None
     in_front = in_comment = in_display = executable = False
+    new_block = True
+    attrs_end = 0  # the line after a div's attribute block that spans lines
     for idx, text in enumerate(lines):
         for m in diffscope._INCLUDE_RE.finditer(text):
             includes.append(m.group(1).strip("\"'"))
@@ -131,23 +197,38 @@ def parse_file(lines: List[str]) -> PageFile:
             is_exec = bool(EXEC_INFO_RE.match(m.group(2)))
             executable = executable or is_exec
             fence = (m.group(1)[0], len(m.group(1)), is_exec)
+            new_block = True
             continue
+        if idx < attrs_end:
+            continue  # the rest of a div's attributes, such as its alt text
+        if not (in_comment or in_display):
+            attrs_end = idx + mdmask.join_div_attrs(lines, idx)[1]
         masked, in_comment = mdmask.mask_markdown_line(text, in_comment, "\x00")
         spans, in_display = mdmask.math_spans(masked, in_display)
-        if not masked.strip() or DIV_RE.match(masked) or HEADING_RE.match(masked):
+        unquoted = QUOTE_RE.sub("", masked)
+        if (DIV_RE.match(unquoted) or HEADING_RE.match(unquoted)
+                or not QUOTE_RE.sub("", text).strip()):
+            new_block = True
             continue
-        plain = _mask_prose(masked.replace("\x00", " "))
+        if not masked.strip():
+            continue  # a comment on its own line does not end a paragraph
+        masked = masked.replace("\x00", " ")
+        plain = _mask_prose(masked)
         outside = list(plain)
         for start, end in spans:
             outside[start:end] = " " * (end - start)
-        prose.append((idx, plain, "".join(outside)))
+        is_row = "|" in "".join(outside)  # a pipe table need not open with one
+        new_block = new_block or is_row or bool(ITEM_RE.match(unquoted))
+        prose.append(ProseLine(idx, new_block, masked, plain, "".join(outside)))
+        new_block = False
     for _, line in code:
         for m in SOURCE_RE.finditer(line):
             parts = STRING_PART_RE.findall(m.group(2))
             if parts:
                 prefix = "/" if m.group(1) else ""
                 code_files.append(prefix + "/".join(parts))
-    return PageFile(prose, code, executable, includes, code_files)
+    scanned = [item for block in _blocks(prose) for item in _blank_cited(block)]
+    return PageFile(scanned, code, executable, includes, code_files)
 
 
 STRING_RE = re.compile(r"\"(?:\\.|[^\"\\])*\"?|'(?:\\.|[^'\\])*'?")
