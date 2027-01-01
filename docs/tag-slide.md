@@ -147,7 +147,8 @@
   # (parsed YAML per-job set comparison, gha#836):
   python3 .github/workflows/scripts/audit_callee_permissions.py \
     --base-ref "refs/tags/$major" \
-    --head-ref FETCH_HEAD
+    --head-ref FETCH_HEAD \
+    --verified-widenings .github/verified-permission-widenings.yml
   ```
 
   A removed key is fine; additions and widenings break callers.
@@ -159,6 +160,23 @@
   exact job that widened, and ensures newly added keys are caught cleanly.
   `slide-major-tag.yml` runs this audit directly before advancing the tag.
   Confirm each hit against the two commits before treating it as a stop.
+
+- **Record a widening whose callers all grant it** in
+  [`.github/verified-permission-widenings.yml`](../.github/verified-permission-widenings.yml).
+  The audit cannot read the callers, so without an entry it stops every later slide,
+  even after each caller has the grant (gha#3381).
+  An entry passes one change to one permission of one job, for 30 days after its `checked` date.
+  Every other widening still fails, and so does a `permissions:` block that a job gains or drops.
+
+  - **Do:** find the callers with the searches above,
+    read the permission that each one grants on its default branch, and list them all.
+    Add the entry in the pull request that widens the permission when the callers have already changed,
+    or in a later one.
+    Delete it once the tag carries the change.
+  - **Don't:** copy the callers from a pull request description, list a caller whose change is still open,
+    or use the `force` input, which also skips the check that every run is green.
+  - **Reviewers:** run the searches again, and compare their result with the entry's `callers`.
+    A caller that is missing, or that grants less, blocks the pull request.
 
 - **Re-read `main`'s tip immediately before dispatching, and again after.**
   `slide-major-tag.yml` tags `$GITHUB_SHA` --- whatever `main` points at when
@@ -216,7 +234,8 @@
 
 - **Do:** (any thread, without waiting to be asked) slide when the
   commit is green, the callees' `permissions:` blocks gained no key and
-  widened no value since the tagged commit, and consumers need it
+  widened no value since the tagged commit beyond a recorded widening,
+  and consumers need it
   --- then report both SHAs.
 - **Don't:** ask Ezra or the coordinator whether to slide, or leave the slide
   to a runner thread; a failing gate is a hold to report, not a question.

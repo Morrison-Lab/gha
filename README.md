@@ -853,6 +853,10 @@ So treat a `permissions:` widening like any other breaking change: prefer a
 major-version bump; where a bump is disproportionate, find the callers and PR
 the caller-side grant **before** sliding the tag, and name the required caller
 edit in the change's changelog fragment.
+Once every caller grants it, record that in
+[`.github/verified-permission-widenings.yml`](.github/verified-permission-widenings.yml),
+or the slide's audit keeps stopping the tag
+([gha#3381](https://github.com/Morrison-Lab/gha/issues/3381)).
 Find them with the per-workflow code searches that
 [`REVDEPS.md`](REVDEPS.md) documents, not by reading its consumer table:
 that table is hand-maintained, and so is the owner list beside it.

@@ -9,7 +9,8 @@
 #   as a backstop, the run slides main's tip if it passes decide_auto_slide.py's
 #   gates (still main's tip, every check run green, no merged PR carrying the
 #   `hold-slide` label, the tag moving only forward) and the callee permission
-#   audit. A held gate is a notice and a job summary, not a red run, since main
+#   audit, which passes a widening only when
+#   .github/verified-permission-widenings.yml lists it. A held gate is a notice and a job summary, not a red run, since main
 #   is usually just still running CI; a permission widening is a red run.
 #   #224 had removed the automatic slide so a change could be canaried first;
 #   label the PR `hold-slide` to keep that path for a risky change.
@@ -173,7 +174,8 @@ jobs:
           echo "Auditing callee reusable workflow permissions against $MAJOR..."
           python3 .github/workflows/scripts/audit_callee_permissions.py \
             --base-ref "$MAJOR" \
-            --head-ref "$TARGET_SHA"
+            --head-ref "$TARGET_SHA" \
+            --verified-widenings .github/verified-permission-widenings.yml
 
       - name: Move major tag to this commit
         if: github.event_name == 'workflow_dispatch' || steps.decide.outputs.slide == 'true'

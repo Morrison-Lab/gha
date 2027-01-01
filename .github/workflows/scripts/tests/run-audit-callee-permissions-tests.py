@@ -16,6 +16,7 @@ Verifies that audit_callee_permissions correctly detects and reports:
 - Extension support: both .yml and .yaml workflows evaluated
 - Non-reusable workflows (no on: workflow_call) ignored
 - Skip when workflows restored marker is present
+- A change in the verified list passes, and only that change (gha#3381)
 
 Usage::
 
@@ -25,6 +26,7 @@ Usage::
 from __future__ import annotations
 
 import contextlib
+import datetime
 import io
 import os
 import pathlib
@@ -101,7 +103,145 @@ def run_audit(
     return code, out.getvalue()
 
 
+LISTED = {
+    "workflow": "reusable1.yml",
+    "job": "job-a",
+    "permission": "issues",
+    "from": "read",
+    "to": "write",
+    "pull_request": 1,
+    "checked": None,  # today, unless a case sets it
+    "callers": ["owner/repo"],
+}
+
+
+def entry_yaml(**changes: object) -> str:
+    """One list entry as YAML, with the named fields changed."""
+    entry = {**LISTED, "checked": datetime.date.today().isoformat(), **changes}
+    return "- " + "\n  ".join(f"{key}: {value}" for key, value in entry.items()) + "\n"
+
+
+def check_verified_widenings() -> None:
+    """A listed change passes, and nothing wider than the entry does."""
+
+    def workflow(permissions: str) -> str:
+        return f"""name: Reusable 1
+on:
+  workflow_call:
+jobs:
+  job-a:
+    runs-on: ubuntu-latest
+{permissions}
+    steps:
+      - run: echo a
+  job-b:
+    runs-on: ubuntu-latest
+    permissions: {{}}
+    steps:
+      - run: echo b
+"""
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = pathlib.Path(tmp)
+        init_repo(repo)
+        wf_dir = repo / ".github" / "workflows"
+        wf_dir.mkdir(parents=True)
+        wf = wf_dir / "reusable1.yml"
+        listed = repo / "listed.yml"
+        flag = ["--verified-widenings", "listed.yml"]
+        wf.write_text(workflow("    permissions: {contents: read, issues: read}"), encoding="utf-8")
+        commit_all(repo, "base")
+        run_git(["tag", "v1"], cwd=repo)
+        widened = workflow("    permissions: {contents: read, issues: write}")
+        wf.write_text(widened, encoding="utf-8")
+
+        def audit_with(entry: str) -> tuple[int, str]:
+            listed.write_text(entry, encoding="utf-8")
+            return run_audit("v1", None, cwd=repo, extra_args=flag)
+
+        code, out = audit_with(entry_yaml())
+        check("a listed widening passes", code == 0, out)
+        check("the summary says that the list was used", "beyond the 1 that listed.yml lists" in out, out)
+        code, out = run_audit("v1", None, cwd=repo)
+        check("the list does nothing without its flag", code == 1, out)
+        code, out = audit_with("# no entries\n")
+        check("an empty list passes nothing", code == 1, out)
+
+        for field, value in [
+            ("workflow", "other.yml"),
+            ("job", "job-b"),
+            ("permission", "checks"),
+            ("from", "none"),
+        ]:
+            code, out = audit_with(entry_yaml(**{field: value}))
+            check(f"an entry with another '{field}' does not match", code == 1, out)
+
+        today = datetime.datetime.now(datetime.timezone.utc).date()
+        code, out = audit_with(entry_yaml(checked=today - datetime.timedelta(days=30)))
+        check("a check 30 days old still counts", code == 0, out)
+        code, out = audit_with(entry_yaml(checked=today - datetime.timedelta(days=31)))
+        check("a check 31 days old is ignored", code == 1 and "is ignored" in out, out)
+
+        for label, entry in [
+            ("no callers", entry_yaml(callers="[]")),
+            ("a caller that is not owner/repository", entry_yaml(callers="[repo]")),
+            ("no date", entry_yaml(checked="yes")),
+            ("a date in the future", entry_yaml(checked=today + datetime.timedelta(days=3))),
+            ("a level that does not exist", entry_yaml(to="admin")),
+            ("a change that is not wider", entry_yaml(to="read")),
+            ("a pull request that is not a number", entry_yaml(pull_request="x")),
+            ("an unknown field", entry_yaml(note="x")),
+            ("a mapping instead of a list", "workflow: reusable1.yml\n"),
+        ]:
+            code, out = audit_with(entry)
+            check(f"a list with {label} stops the audit", code == 2, out)
+        listed.unlink()
+        code, out = run_audit("v1", None, cwd=repo, extra_args=flag)
+        check("a missing list stops the audit", code == 2, out)
+
+        # A second widening beside the listed one still fails.
+        wf.write_text(workflow("    permissions: {contents: write, issues: write}"), encoding="utf-8")
+        code, out = audit_with(entry_yaml())
+        check("an unlisted widening beside a listed one fails", code == 1, out)
+        check("only the unlisted one is reported", "'contents'" in out and "'issues'" not in out, out)
+
+        # A new key is a change from `none`.
+        wf.write_text(
+            workflow("    permissions: {contents: read, issues: read, checks: read}"), encoding="utf-8"
+        )
+        added = {"permission": "checks", "from": "none"}
+        code, out = audit_with(entry_yaml(**added, to="read"))
+        check("a listed new key passes", code == 0, out)
+        code, out = audit_with(entry_yaml(**added, to="write"))
+        check("a new key at another level than listed fails", code == 1, out)
+
+        # Dropping the whole block is never covered.
+        wf.write_text(workflow("    timeout-minutes: 5"), encoding="utf-8")
+        code, out = audit_with(entry_yaml())
+        check("a dropped permissions block fails despite the list", code == 1, out)
+
+        # With a head ref, the list is read at that commit, not from disk.
+        wf.write_text(widened, encoding="utf-8")
+        listed.write_text("# no entries\n", encoding="utf-8")
+        unlisted = commit_all(repo, "widened, not listed")
+        listed.write_text(entry_yaml(), encoding="utf-8")
+        code, out = run_audit("v1", unlisted, cwd=repo, extra_args=flag)
+        check("the list is read at the head ref", code == 1, out)
+        code, out = run_audit("v1", commit_all(repo, "listed"), cwd=repo, extra_args=flag)
+        check("a list committed at the head ref counts", code == 0, out)
+
+    # The repository's own list must parse, or the next slide fails.
+    real = pathlib.Path(__file__).resolve().parents[3] / "verified-permission-widenings.yml"
+    try:
+        audit.read_verified(real.read_text(encoding="utf-8"), real.name, datetime.date.today())
+        problem = ""
+    except Exception as exc:  # noqa: BLE001 - any failure here is the finding
+        problem = str(exc)
+    check("the repository's own list is valid", not problem, problem)
+
+
 def main() -> int:
+    check_verified_widenings()
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
         repo = root / "repo"
