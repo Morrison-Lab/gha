@@ -453,6 +453,14 @@ def test_leading_slash_that_names_another_file_is_flagged(repo):
         "chapters/page.qmd"]
 
 
+def test_page_include_is_read_from_the_page_folder_when_respelled(repo):
+    """A page's own include is certain, whatever the folders above hold."""
+    page = page_in_folder(repo, "_sub.qmd")
+    (repo / "chapters" / "_sub.qmd").write_text("$x$\n" * 20)
+    assert findings_after(repo, lambda: rewrite(
+        page, "_sub.qmd", "/chapters/_sub.qmd")) == []
+
+
 def test_old_path_that_named_a_deleted_file_is_flagged(repo):
     """The old path finds the root file only since the nearer one is gone."""
     page = page_in_folder(repo, "_sub.qmd")

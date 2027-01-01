@@ -391,9 +391,9 @@ def include_identity(text: str, path: str, root: str,
     """``text`` with each include's path replaced by the file it names.
 
     None when ``text`` has no include, or when one names no file or may name
-    more than one (``only_file_named``). ``path`` is the file holding ``text``, and ``gone`` lists the files the diff deleted: an
-    include that would have read one of them named that file, not the one it
-    finds now. The folder's symlinks are resolved, since the notes sites reach
+    more than one (``only_file_named``). ``path`` is the file holding ``text``,
+    and ``gone`` lists the files the diff deleted: an include that would have
+    read one of them named that file, not the one it finds now. The folder's symlinks are resolved, since the notes sites reach
     their own files through one, but a symlinked file keeps its own name,
     because its includes are looked up beside the link.
     """
