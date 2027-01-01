@@ -81,15 +81,22 @@ mixed='{"jobs":[{"conclusion":"failure","steps":[{"name":"Run actions/checkout@v
 
 # Job 11's cluster job never ran. Job 12 failed for a real reason, and its log
 # shows the message only as part of the step's script. Job 13 has no log.
+# In job 14 Pandoc crashed, and in job 15 it reported an error in the page.
 mkdir "$work/logs"
 message='not running the steps on the runner (the cluster job did not run normally): banned'
 printf '%s\n' "2026-12-27T20:52:25Z ##[error]$message" > "$work/logs/11.txt"
 printf '%s\n' "2026-12-27T20:52:25Z echo \"::error::$message\"" "##[error]1 test failed" \
   > "$work/logs/12.txt"
+printf '%s\n' $'2027-01-01T06:37:24Z \e[91mERROR: Pandoc conversion failed (exit code 139)\e[39m' \
+  "##[error]Process completed with exit code 1." > "$work/logs/14.txt"
+printf '%s\n' "2027-01-01T06:37:24Z ERROR: Pandoc conversion failed (exit code 64)" \
+  "##[error]Process completed with exit code 1." > "$work/logs/15.txt"
 failed_in() { printf '{"jobs":[{"id":%s,"conclusion":"failure","steps":[{"name":"%s","conclusion":"failure"}]}]}' "$1" "$2"; }
 cluster_lost="$(failed_in 11 "Run steps")"
 cluster_real="$(failed_in 12 "Run steps")"
 no_log="$(failed_in 13 "Run steps")"
+pandoc_crashed="$(failed_in 14 "Render Quarto project")"
+pandoc_error="$(failed_in 15 "Render Quarto project")"
 
 run_case checkout-cancelled true "$checkout_cancelled"
 run_case checkout-failed true "$checkout_failed"
@@ -109,6 +116,9 @@ run_case log-unreadable false "$no_log"
 run_case cluster-lost-and-checkout true "$cluster_lost" "$checkout_failed"
 run_case cluster-lost-then-real false "$cluster_lost" "$cluster_real"
 run_case real-then-cluster-lost false "$cluster_real" "$cluster_lost"
+run_case pandoc-crashed true "$pandoc_crashed"
+run_case pandoc-error false "$pandoc_error"
+run_case pandoc-crashed-then-real false "$pandoc_crashed" "$test_failed"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures case(s) failed."

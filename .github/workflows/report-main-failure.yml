@@ -7,8 +7,8 @@ name: Report main failure (reusable)
 #   themselves on every merge, and a cancel is not a regression.
 # - A first attempt whose failed jobs all look like infrastructure (the job
 #   failed before its first real step, or no step failed at all, as when a
-#   runner is lost, or its cluster job never ran normally) is re-run once,
-#   and nothing is filed.
+#   runner is lost, or its cluster job never ran normally, or Pandoc crashed)
+#   is re-run once, and nothing is filed.
 # - Any other failure, or a second infrastructure-looking failure, files an
 #   issue titled `Main CI failing: <workflow>`, or comments on the one already
 #   open, through the `open-failure-issue` composite. A second
@@ -52,10 +52,14 @@ jobs:
           set -euo pipefail
           # What `condor-batch` prints when the cluster gave it no result.
           cluster_error='##[error]not running the steps on the runner (the cluster job did not run normally)'
+          # What Quarto prints when Pandoc ends on a segmentation fault. It
+          # hit two sites once each, on pages that render at other times
+          # (Morrison-Lab/sds#832).
+          pandoc_crash='Pandoc conversion failed (exit code 139)'
           # A failed job is infrastructure-looking when its first failed step
           # is set-up or checkout, or when no step failed at all (runner lost,
           # job cancelled by its timeout), or when its log says that its
-          # cluster job did not run (gha#3073).
+          # cluster job did not run (gha#3073) or that Pandoc crashed.
           # One line per failed job, from every page: `true`, or the id of a
           # job whose log decides. `--jq` runs once per page, so the verdict is
           # reduced here, not in jq.
@@ -71,7 +75,7 @@ jobs:
             # `##[error]` marks the message itself: the log also prints the
             # step's script. A log that cannot be read leaves a real failure.
             log="$(gh api "repos/${GH_REPO}/actions/jobs/${job}/logs")" || log=""
-            if ! grep -qF "$cluster_error" <<< "$log"; then
+            if ! grep -qF -e "$cluster_error" -e "$pandoc_crash" <<< "$log"; then
               infra=false
               break
             fi
