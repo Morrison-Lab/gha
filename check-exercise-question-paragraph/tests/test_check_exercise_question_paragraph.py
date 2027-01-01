@@ -127,6 +127,30 @@ def test_a_scenario_sentence_that_starts_with_a_task_verb_is_not_a_task(sentence
     assert not eqp.is_task(sentence)
 
 
+@pytest.mark.parametrize("sentence", [
+    "Pick the columns named in the vector, and number the rows from 1.",
+    "Then repeat the resampling without a loop.",
+    "Make a truth table for $P$.",
+    "Use the score equation to show that $a = 0$.",
+    "Use the drop from the first row to the last to estimate the slope.",
+    "Use the gradient from Exercise 3, computed at the starting value of the search, to find the new weights.",
+])
+def test_an_instruction_is_a_task(sentence):
+    assert eqp.is_task(sentence)
+
+
+@pytest.mark.parametrize("sentence", [
+    "Use the setup of Exercise 3.",
+    "Use the fit to the training rows.",
+    "Make the assumptions of Exercise 3.",
+    "Make the same assumptions as in Exercise 3, and suppose $a > 0$.",
+    "Suppose the claim holds for $k$.",
+    "Split the observations into batches, where $B$ divides $n$.",
+])
+def test_a_setup_sentence_in_the_imperative_is_not_a_task(sentence):
+    assert not eqp.is_task(sentence)
+
+
 def test_the_motivating_exercise_is_flagged_before_the_split_and_not_after():
     before = ("Let $\\vq$ be the distribution.\n"
               "Show that the cross-entropy equals the loss.")

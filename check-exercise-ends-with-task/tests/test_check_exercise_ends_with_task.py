@@ -88,6 +88,20 @@ def test_trailing_non_task_block_is_flagged(body, word):
     assert reasons(exercise(body)) == [f"its last block is a {word}, not a task"]
 
 
+@pytest.mark.parametrize("last", [
+    # The paragraph that lds had to exempt by hand (gha#3426).
+    ("Pick the columns named in the vector `c(\"mpg\", \"weight\")`\n"
+     "together with `year`, and number the rows from 1."),
+    "Use the score equation to show that $a = 0$.",
+])
+def test_an_instruction_in_the_last_paragraph_passes(last):
+    assert reasons(exercise("Use the Auto data.\n\n" + last)) == []
+
+
+def test_a_setup_sentence_with_use_is_still_flagged():
+    assert len(reasons(exercise("A clinic records 40 visits.\n\nUse the Auto data."))) == 1
+
+
 def test_last_paragraph_without_task_is_flagged():
     text = exercise("Show that the odds equal $3/7$.\n\nThe data are in Table 1.")
     assert reasons(text) == ["its last paragraph holds no question or instruction"]

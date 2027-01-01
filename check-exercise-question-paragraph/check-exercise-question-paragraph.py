@@ -14,7 +14,9 @@ or starts with an imperative task verb such as Show, Find, Compute, Estimate,
 Explain or Derive, unless a verb form follows within two words ("Count data
 are skewed." is scenario). The verb forms are a short list of auxiliaries, so
 "Test scores improved." still reads as a task; exempt such an exercise with
-the comment below. Every other sentence in prose counts as scenario.
+the comment below. "Use" starts a task only when "to" and a task verb follow
+it ("Use the table to find the risk."), and "Make the assumptions of ..." is
+scenario. Every other sentence in prose counts as scenario.
 An exercise nested inside another exercise is not examined separately, and a
 skip div (solution or callout) nested inside a skipped div is part of it. A
 paragraph of only tasks, or of only scenario, is fine, and so is a paragraph
@@ -69,13 +71,24 @@ ABBREV_RE = re.compile(r"\b(?:e\.g|i\.e|vs|etc|cf|Fig|No)\.")
 SPLIT_RE = re.compile(r"(?<=[.?!])[\"')\]]*\s+")
 LEAD_RE = re.compile(r"^(?:then|also|next|finally|and|now|lastly),?\s+", re.I)
 
+# Left out because exercises often open their setup with them: assume, consider, continue, drop,
+# let, load, read, replace, set, split, suppose, take.  NOTES.md says how to weigh another verb.
 TASK_VERBS = frozenset("""
-    answer apply argue build calculate check choose classify compare compute
-    construct count decide define derive describe determine draw estimate
-    evaluate explain express find fit give guess identify implement interpret
-    justify list match name plot predict prove report rewrite round say
-    select show simplify sketch solve state test verify write
+    add answer apply approximate argue build calculate check choose classify
+    combine compare compute conclude confirm construct convert count decide
+    deduce define derive describe determine differentiate draw estimate
+    evaluate expand explain exponentiate express find fit give guess identify
+    implement interpret justify list locate make match minimize multiply name
+    pick plot predict print propose prove prune recompute refit repeat report
+    rewrite round run say select show simplify simulate sketch solve
+    standardize state substitute subtract suggest summarize tabulate test
+    verify write
 """.split())
+# "Use the Wage data." is setup, but "Use the Wage data to find the mean." is a task.
+USE_RE = re.compile(r"^use\b", re.I)
+TO_WORD_RE = re.compile(r"\bto\s+([a-z]+)", re.I)
+# "Make the assumptions of Exercise 3." is setup, unlike "Make a truth table."
+ASSUMPTIONS_RE = re.compile(r"^make\s+the\s+(?:same\s+)?assumptions?\b", re.I)
 
 
 VERB_FORMS = frozenset("""
@@ -105,6 +118,10 @@ def is_task(sentence: str) -> bool:
     if sentence.rstrip("\"')]*_ ").endswith("?"):
         return True
     text = LEAD_RE.sub("", sentence.lstrip("(*_\"' "))
+    if ASSUMPTIONS_RE.match(text):
+        return False
+    if USE_RE.match(text):
+        return any(word.lower() in TASK_VERBS for word in TO_WORD_RE.findall(text))
     words = [w.lower() for w in re.findall(r"[A-Za-z]+", text[:60])]
     if not words or words[0] not in TASK_VERBS:
         return False
