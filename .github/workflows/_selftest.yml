@@ -631,14 +631,25 @@ jobs:
           # The submodule's working tree is populated, as a reused
           # self-hosted workspace leaves it, and the audit must skip it.
           # The -flawed-own copy also tracks a flawed workflow of its own,
-          # which the audit must still find.
-          for name in submodule-clean submodule-flawed-own; do
+          # which the audit must still find. The -flawed-dependabot copy's
+          # only flaw is a Dependabot entry with no cooldown (gha#3374).
+          for name in submodule-clean submodule-flawed-own submodule-flawed-dependabot; do
             dir="_ci-lint-workflows-$name"
             mkdir -p "$dir/.github/workflows"
             cp _ci-lint-workflows-clean/.github/workflows/good.yml "$dir/.github/workflows/"
             # git puts this name in quotation marks unless asked not to; zizmor
             # then stops on a file it cannot find (gha#2915).
             cp "$dir/.github/workflows/good.yml" "$dir/.github/workflows/été.yml"
+            cat > "$dir/.github/dependabot.yml" <<'EOF'
+          version: 2
+          updates:
+            - package-ecosystem: github-actions
+              directory: /
+              schedule:
+                interval: weekly
+              cooldown:
+                default-days: 7
+          EOF
             git -C "$dir" init -q
             git -C "$dir" config user.email "ci@example.com" # phi-allow (synthetic fixture address, not real PHI)
             git -C "$dir" config user.name "CI"
@@ -648,7 +659,9 @@ jobs:
           done
           cp _ci-lint-workflows-flawed/.github/workflows/bad.yml \
             _ci-lint-workflows-submodule-flawed-own/.github/workflows/
-          for name in submodule-clean submodule-flawed-own; do
+          sed -i '/cooldown:/,$d' \
+            _ci-lint-workflows-submodule-flawed-dependabot/.github/dependabot.yml
+          for name in submodule-clean submodule-flawed-own submodule-flawed-dependabot; do
             git -C "_ci-lint-workflows-$name" add -A
             git -C "_ci-lint-workflows-$name" commit -q -m fixture
           done
@@ -721,11 +734,26 @@ jobs:
         with:
           path: _ci-lint-workflows-submodule-flawed-own
           fail: 'false'
+      - name: Exercise lint-workflows on a repo with a submodule and a flawed Dependabot file
+        id: submodule-flawed-dependabot
+        uses: ./lint-workflows
+        with:
+          path: _ci-lint-workflows-submodule-flawed-dependabot
+          dependabot-with-submodules: 'true'
+          fail: 'false'
+      - name: Exercise lint-workflows on the same repo without the Dependabot input
+        id: submodule-dependabot-off
+        uses: ./lint-workflows
+        with:
+          path: _ci-lint-workflows-submodule-flawed-dependabot
+          fail: 'false'
       - name: Assert zizmor skips the submodule but not the repo's own files
         shell: bash
         env:
           SKIPPED: ${{ steps.submodule-clean.outputs.zizmor-found }}
           OWN: ${{ steps.submodule-flawed-own.outputs.zizmor-found }}
+          DEPENDABOT: ${{ steps.submodule-flawed-dependabot.outputs.zizmor-found }}
+          DEPENDABOT_OFF: ${{ steps.submodule-dependabot-off.outputs.zizmor-found }}
         run: |
           set -euo pipefail
           if [[ "$SKIPPED" != "false" ]]; then
@@ -734,6 +762,14 @@ jobs:
           fi
           if [[ "$OWN" != "true" ]]; then
             echo "::error::expected zizmor-found=true for the repo's own flawed workflow, got '$OWN'"
+            exit 1
+          fi
+          if [[ "$DEPENDABOT" != "true" ]]; then
+            echo "::error::expected zizmor-found=true for a Dependabot entry with no cooldown, got '$DEPENDABOT'"
+            exit 1
+          fi
+          if [[ "$DEPENDABOT_OFF" != "false" ]]; then
+            echo "::error::expected zizmor-found=false with dependabot-with-submodules off, got '$DEPENDABOT_OFF'"
             exit 1
           fi
       - name: Audit repository workflows with actionlint
