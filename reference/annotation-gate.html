@@ -1854,6 +1854,7 @@ cookieconsent.run({
 <li>The failure annotation <code>require-clean-verdict</code> emits when a review finishes with findings: “Claude review verdict is not clean (verdict: …)”. <code>require-clean-verdict</code> already fails its own job, and in <code>workflow_run</code> mode each gated run posts a distinct <code>annotation-gate</code> check run that a later re-review on the same commit cannot clear.</li>
 <li>The preview’s “Skipping element-level diff highlighting” notice. It says a page has more elements than the highlighter compares (500), so the preview shows that page without change highlights. A pull request that touches a large chapter always emits it, and no edit to the pull request removes it.</li>
 <li>The notice <code>checkout-submodules</code> emits when <code>SUBMODULES_TOKEN</code> is empty: “SUBMODULES_TOKEN is empty; cloning submodules anonymously …”. A public submodule clones without a token, and a private one fails the checkout step itself, so the notice hides no failure (gha#2347).</li>
+<li>The warning “Cache save failed.” from <code>actions/cache</code>. The usual cause is two jobs of one build that save the same cache at once. The job has done its work by then, and a later run only builds the cache again (gha#3406). A wrong cache path prints the same line, so the gate does not catch a cache that is never saved.</li>
 </ul>
 </section>
 <section id="scope" class="level2">
