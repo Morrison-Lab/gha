@@ -13,7 +13,8 @@ Environment:
   ALLOW_PATTERNS  newline-separated Python regular expressions. A warning is
                   allowed when one of them matches anywhere in its text (its
                   first line and its continuation lines). Blank lines and lines
-                  starting with '#' are ignored.
+                  starting with '#' are ignored. The patterns in ALWAYS_ALLOWED
+                  apply on top of these, for every site.
 
 The render log holds three kinds of warning, and the old grep in
 render-site.sh and preview/action.yml matched none of the last two
@@ -49,6 +50,17 @@ START_RES = (
 )
 # A line that is plainly the next thing the render did, never warning text.
 PROGRESS_RE = re.compile(r"^\s*(?:\[\s*\d+/\d+\]|Output created:|processing file:|output file:)")
+# Warnings no site can remove and that say nothing about the page a reader sees.
+# Add one only after reading, in the source of the program that prints it, every
+# case that prints it and every use of the value it warns about.
+ALWAYS_ALLOWED = (
+    # Quarto, src/execute/ojs/compile.ts: printed when a page has more {ojs}
+    # chunks than its own file shows, as when one comes from an include, from
+    # executed code, or from a notebook. Quarto then has no line number for the
+    # chunk. Wrong numbers can show in an OJS error message and beside the chunk's
+    # source on a site that sets code-line-numbers; the chunk renders (gha#3409).
+    re.compile(r"OJS block count mismatch\. Line number reporting is likely to be wrong"),
+)
 MAX_CONTINUATION = 6
 MAX_ANNOTATIONS = 20
 
@@ -122,7 +134,7 @@ def main(argv: list[str]) -> int:
         print(f"No render log at {log_path}; nothing to check.")
         return 0
     fail = os.environ.get("FAIL_ON_WARN", "true").strip().lower() != "false"
-    patterns = parse_patterns(os.environ.get("ALLOW_PATTERNS", ""))
+    patterns = [*ALWAYS_ALLOWED, *parse_patterns(os.environ.get("ALLOW_PATTERNS", ""))]
     with open(log_path, encoding="utf-8", errors="replace") as handle:
         records = find_warnings(handle.readlines())
 
@@ -134,11 +146,11 @@ def main(argv: list[str]) -> int:
 
     if allowed:
         total = sum(allowed.values())
-        print(f"{total} render warning(s) matched allow-render-warnings and were allowed:")
+        print(f"{total} render warning(s) were allowed, by allow-render-warnings or for every site:")
         for record, n in allowed.items():
             print(f"  ({n}x) {record.splitlines()[0]}")
     if not blocking:
-        print("No render warnings outside allow-render-warnings.")
+        print("No other render warnings.")
         return 0
 
     level = "error" if fail else "warning"
