@@ -1853,6 +1853,12 @@ cookieconsent.run({
 <td>Before pushing to <code>gh-pages</code>, wait up to this many minutes for a running GitHub Pages build to finish, so the push does not cancel it (gha#2192). <code>0</code> turns the wait off.</td>
 </tr>
 <tr class="odd">
+<td><code>live-wait-minutes</code></td>
+<td>number</td>
+<td><code>5</code></td>
+<td>After the push, wait up to this many minutes for the preview to go live before posting the comment that links it (gha#3415). The wait reads a stamp file from the preview’s URL, holds the deploy job’s runner, and is skipped for a preview behind a sign-in. <code>0</code> turns the wait off.</td>
+</tr>
+<tr class="even">
 <td><code>max-site-mb</code></td>
 <td>number</td>
 <td><code>6500</code></td>
@@ -1918,7 +1924,8 @@ cookieconsent.run({
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pages-base-url: 'example.org' # custom Pages base URL or custom domain</span></span>
 <span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pages-base-path: 'docs'       # custom Pages base path prefix</span></span>
 <span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">    #   pages-build-wait-minutes: 15  # wait for a running Pages build; 0 = off</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   max-site-mb: 6500  # fail when gh-pages would grow past this; 0 = off</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">    #   live-wait-minutes: 5  # wait for the preview to go live before the comment; 0 = off</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">    #   max-site-mb: 6500  # fail when gh-pages would grow past this; 0 = off</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/preview-deploy.yml"><code>examples/preview-deploy.yml</code></a> for the full caller stub.</p>
 
 
