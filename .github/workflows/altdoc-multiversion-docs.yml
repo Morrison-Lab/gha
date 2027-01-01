@@ -602,6 +602,17 @@ jobs:
           echo "landing_target=${landing_target:-}" >> "$GITHUB_OUTPUT"
           echo "bootstrap_latest_tag=${bootstrap_latest_tag:-}" >> "$GITHUB_OUTPUT"
 
+      # altdoc copies the package's `altdoc/.gitignore` into the site. Published, it would make
+      # the deploy action's `git add` skip the files that it names, such as `pkgdown.yml`.
+      - name: Remove .gitignore files from the built site
+        if: github.event.action != 'closed'
+        run: |
+          for folder in "$DOCS_SOURCE_DIR/docs" site-latest-tag-bootstrap; do
+            if [[ -d "$folder" ]]; then
+              find "$folder" -name .gitignore -type f -delete
+            fi
+          done
+
       - name: Stage build artifacts
         if: github.event.action != 'closed'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -611,6 +622,8 @@ jobs:
             ${{ env.DOCS_SOURCE_DIR }}/docs/
             site-root/
             site-latest-tag-bootstrap/
+          # .nojekyll keeps GitHub Pages from running Jekyll on the site.
+          include-hidden-files: true
           retention-days: 1
           if-no-files-found: ignore
 
