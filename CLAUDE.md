@@ -235,6 +235,8 @@ Read the linked lesson before work of its kind.
   - GitHub suppresses pull_request workflow runs for conflicting PRs (gha#859).
 - [Prompts and permissions](docs/lessons/prompts-and-permissions.md):
   A prompt instruction is a request; a permission rule is a constraint.
+- [Workflows that run a pull request's code](docs/lessons/untrusted-code.md):
+  split the job, and distrust every artifact, output, and patch that crosses over.
 - [Release-host outages](docs/lessons/release-host-outages.md):
   A sustained release-host outage needs a cache, not a retry.
 - [Verification](docs/lessons/verification.md):
