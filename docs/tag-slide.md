@@ -21,7 +21,7 @@
   A held run exits green with a notice that says why.
   `secrets-full-scan.yml` runs on `main` every Sunday, so it holds the tag while it runs,
   and after a failure until it is re-run or `main` moves.
-  The callee permission audit below still runs before the tag moves, and fails the run on a widening.
+  The callee permission audit below still runs before the tag moves, and fails the run on a widening that is not recorded as verified.
   Label a PR `hold-slide` before merging it when its change should wait for callers,
   such as a widened `permissions:` block whose caller PRs are not merged yet;
   the hold lasts until the label is removed.
@@ -165,9 +165,13 @@
   [`.github/verified-permission-widenings.yml`](../.github/verified-permission-widenings.yml).
   The audit cannot read the callers, so without an entry it stops every later slide,
   even after each caller has the grant (gha#3381).
-  An entry passes one change to one permission of one job, for 30 days after its `checked` date.
+  An entry passes one change to one permission, for 30 days after its `checked` date.
   Every other widening still fails, and so does a `permissions:` block that a job gains or drops.
 
+  - **Fields:** copy the values from the audit's error message, run without `--verified-widenings`.
+    `from` is the level it gives as the old one, which is the highest that any job of the tagged workflow asked for.
+    For a permission that it calls added, `from` is `none`.
+    For a change at the workflow level, `job` is `(workflow)`.
   - **Do:** find the callers with the searches above,
     read the permission that each one grants on its default branch, and list them all.
     Add the entry in the pull request that widens the permission when the callers have already changed,

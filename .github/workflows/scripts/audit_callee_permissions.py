@@ -52,7 +52,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from verified_widenings import Widening, read_verified  # noqa: E402
+from verified_widenings import VerifiedWidenings, Widening, read_verified  # noqa: E402
 from workflow_discovery import (  # noqa: E402
     Unparsable,
     discover_workflows,
@@ -207,12 +207,13 @@ def compare_target_permissions(
     head_p: dict[str, str] | None,
     target_name: str,
     path: str,
-    verified: frozenset[tuple[str, str, str]] = frozenset(),
+    job_id: str = "",
+    verified: VerifiedWidenings | None = None,
 ) -> list[str]:
     """Compare base vs head permissions for a single target (job or workflow).
 
-    ``verified`` holds this target's (permission, old level, new level) changes
-    whose callers all grant them, with ``none`` for a key the base lacks.
+    A change that ``verified`` lists for ``job_id`` is no violation. Its old
+    level is ``none`` for a key that ``base_p`` lacks.
 
     Returns a list of violation messages.
     """
@@ -249,7 +250,10 @@ def compare_target_permissions(
         if head_val == "none":
             # Explicitly declaring 'none' narrows access and never demands caller grants.
             continue
-        if (key, base_p.get(key, "none"), head_val) in verified:
+        change = Widening(
+            pathlib.PurePosixPath(path).name, job_id, key, base_p.get(key, "none"), head_val
+        )
+        if verified is not None and verified.covers(change):
             continue
         if key not in base_p:
             violations.append(
@@ -310,23 +314,13 @@ def get_git_workflows(ref: str, workflows_dir: str = ".github/workflows", cwd: p
         raise ValueError(f"Failed to list workflows at ref {ref}: {exc.stderr.strip()}") from exc
 
 
-def verified_for(
-    verified: set[Widening], wf_path: str, job_id: str
-) -> frozenset[tuple[str, str, str]]:
-    """Return one job's verified changes as (permission, old level, new level)."""
-    name = pathlib.PurePosixPath(wf_path).name
-    return frozenset(
-        (w.permission, w.old, w.new) for w in verified if (w.workflow, w.job) == (name, job_id)
-    )
-
-
 def audit_permissions(
     base_ref: str,
     head_ref: str | None = None,
     workflows_dir: str = ".github/workflows",
     cwd: pathlib.Path | None = None,
     exempt_workflows: list[str] | set[str] | None = None,
-    verified: set[Widening] | None = None,
+    verified: VerifiedWidenings | None = None,
 ) -> tuple[list[str], int, int, list[str]]:
     """Audit callee permissions between base_ref and head_ref (or working tree).
 
@@ -384,7 +378,6 @@ def audit_permissions(
                 exempt_set.add(pathlib.PurePosixPath(ew_clean).as_posix())
                 exempt_set.add(pathlib.PurePosixPath(ew_clean).name)
 
-    verified = verified or set()
     all_violations: list[str] = []
     examined_workflows = 0
     examined_jobs = 0
@@ -423,7 +416,8 @@ def audit_permissions(
             head_perms.get("(workflow)"),
             "workflow level",
             wf_path,
-            verified_for(verified, wf_path, "(workflow)"),
+            "(workflow)",
+            verified,
         )
         all_violations.extend(v)
 
@@ -435,7 +429,6 @@ def audit_permissions(
 
         for job_id, head_p in sorted(head_jobs.items()):
             examined_jobs += 1
-            job_verified = verified_for(verified, wf_path, job_id)
             if job_id not in base_jobs:
                 # Job added in an existing reusable workflow. Every caller
                 # already grants what each base job requests (a skipped job
@@ -448,7 +441,8 @@ def audit_permissions(
                             head_p,
                             f"new job '{job_id}' (against the union of base jobs)",
                             wf_path,
-                            job_verified,
+                            job_id,
+                            verified,
                         )
                     )
                 elif head_p is not None:
@@ -469,7 +463,8 @@ def audit_permissions(
                         head_p,
                         f"job '{job_id}' (against the union of base jobs)",
                         wf_path,
-                        job_verified,
+                        job_id,
+                        verified,
                     )
                 else:
                     v = compare_target_permissions(
@@ -477,17 +472,18 @@ def audit_permissions(
                         head_p,
                         f"job '{job_id}'",
                         wf_path,
-                        job_verified,
+                        job_id,
+                        verified,
                     )
                 all_violations.extend(v)
 
     return all_violations, examined_workflows, examined_jobs, notes
 
 
-def load_verified(path: str | None, head_ref: str | None) -> tuple[set[Widening], list[str]]:
+def load_verified(path: str | None, head_ref: str | None) -> tuple[VerifiedWidenings, list[str]]:
     """Read the verified changes at ``head_ref``, or from the working tree."""
     if path is None:
-        return set(), []
+        return VerifiedWidenings(), []
     if head_ref is not None:
         content = git_show(head_ref, path)
     else:
@@ -546,7 +542,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"::error::Audit failed with error: {exc}", file=sys.stderr)
         return 2
 
-    for note in notes + stale_notes:
+    used_notes = [
+        f"{w.workflow}: '{w.job}' goes from '{w.permission}: {w.old}' to '{w.new}'. "
+        f"Passed, because {args.verified_widenings} says that every caller grants it."
+        for w in sorted(verified.used)
+    ]
+    for note in notes + stale_notes + used_notes:
         print(f"::notice::{note}")
 
     if violations:
@@ -560,9 +561,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     target_desc = args.head_ref if args.head_ref else "working tree"
-    beyond = f" beyond the {len(verified)} that {args.verified_widenings} lists" if verified else ""
     print(
-        f"OK: No permission widenings detected between {args.base_ref} and {target_desc}{beyond} "
+        f"OK: No unverified permission widenings detected between {args.base_ref} and {target_desc} "
         f"(examined {j_count} jobs across {w_count} reusable workflows)."
     )
     return 0

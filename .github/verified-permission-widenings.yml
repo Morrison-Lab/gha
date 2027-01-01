@@ -2,8 +2,8 @@
 # already grants them. Rules for writing and reviewing an entry:
 # docs/tag-slide.md, "Record a widening whose callers all grant it".
 #
-# An entry lets slide-major-tag.yml pass one change to one permission of one
-# job. audit_callee_permissions.py still fails on any other widening. It
+# An entry lets slide-major-tag.yml pass one change to one permission.
+# audit_callee_permissions.py still fails on any other widening. It
 # ignores an entry more than 30 days after `checked`, and says so. Delete an
 # entry once the tag carries its change.
 - workflow: pr-ci-watchdog.yml

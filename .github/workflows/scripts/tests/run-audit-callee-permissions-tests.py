@@ -124,7 +124,7 @@ def entry_yaml(**changes: object) -> str:
 def check_verified_widenings() -> None:
     """A listed change passes, and nothing wider than the entry does."""
 
-    def workflow(permissions: str) -> str:
+    def workflow(permissions: str, second: str = "job-b", second_grant: str = "{}") -> str:
         return f"""name: Reusable 1
 on:
   workflow_call:
@@ -134,9 +134,9 @@ jobs:
 {permissions}
     steps:
       - run: echo a
-  job-b:
+  {second}:
     runs-on: ubuntu-latest
-    permissions: {{}}
+    permissions: {second_grant}
     steps:
       - run: echo b
 """
@@ -161,7 +161,11 @@ jobs:
 
         code, out = audit_with(entry_yaml())
         check("a listed widening passes", code == 0, out)
-        check("the summary says that the list was used", "beyond the 1 that listed.yml lists" in out, out)
+        check(
+            "the log names the change that the list passed",
+            "reusable1.yml: 'job-a' goes from 'issues: read' to 'write'" in out,
+            out,
+        )
         code, out = run_audit("v1", None, cwd=repo)
         check("the list does nothing without its flag", code == 1, out)
         code, out = audit_with("# no entries\n")
@@ -185,12 +189,14 @@ jobs:
         for label, entry in [
             ("no callers", entry_yaml(callers="[]")),
             ("a caller that is not owner/repository", entry_yaml(callers="[repo]")),
+            ("a caller with a path after it", entry_yaml(callers="[owner/repo/x]")),
             ("no date", entry_yaml(checked="yes")),
             ("a date in the future", entry_yaml(checked=today + datetime.timedelta(days=3))),
             ("a level that does not exist", entry_yaml(to="admin")),
             ("a change that is not wider", entry_yaml(to="read")),
             ("a pull request that is not a number", entry_yaml(pull_request="x")),
             ("an unknown field", entry_yaml(note="x")),
+            ("two entries run together", entry_yaml() + entry_yaml().replace("- ", "  ", 1)),
             ("a mapping instead of a list", "workflow: reusable1.yml\n"),
         ]:
             code, out = audit_with(entry)
@@ -215,7 +221,48 @@ jobs:
         code, out = audit_with(entry_yaml(**added, to="write"))
         check("a new key at another level than listed fails", code == 1, out)
 
-        # Dropping the whole block is never covered.
+        # A workflow-level change needs an entry for `(workflow)`.
+        wf.write_text(
+            workflow("    permissions: {contents: read, issues: read}")
+            + "permissions: {issues: write}\n",
+            encoding="utf-8",
+        )
+        commit_all(repo, "workflow level")
+        run_git(["tag", "v2"], cwd=repo)
+        wf.write_text(
+            workflow("    permissions: {contents: read, issues: read}")
+            + "permissions: {issues: write, checks: read}\n",
+            encoding="utf-8",
+        )
+        for job, expected in [("job-a", 1), ("(workflow)", 0)]:
+            listed.write_text(entry_yaml(job=job, **added, to="read"), encoding="utf-8")
+            code, out = run_audit("v2", None, cwd=repo, extra_args=flag)
+            check(f"an entry for {job} against a workflow-level change", code == expected, out)
+
+        # A new job, and a job whose own level is below another base job's.
+        narrow = "    permissions: {contents: read}"
+        wf.write_text(workflow(narrow, "job-c", "{issues: write}"), encoding="utf-8")
+        for job, expected in [("job-a", 1), ("job-c", 0)]:
+            code, out = audit_with(entry_yaml(job=job))
+            check(f"an entry for {job} against the new job-c", code == expected, out)
+        code, out = audit_with(entry_yaml(job="job-c", permission="checks"))
+        check("a new job passes only the permission that is listed", code == 1, out)
+        wf.write_text(workflow(narrow, "job-b", "{issues: write}"), encoding="utf-8")
+        for old, expected in [("none", 1), ("read", 0)]:
+            code, out = audit_with(entry_yaml(job="job-b", **{"from": old}))
+            check(f"'from: {old}' against a union that holds read", code == expected, out)
+        wf.write_text(workflow(narrow), encoding="utf-8")
+        code, out = audit_with(entry_yaml())
+        check("the log does not name an unused entry", code == 0 and "Passed, because" not in out, out)
+
+        # Gaining or dropping a whole block is never covered.
+        wf.write_text(workflow("    timeout-minutes: 5"), encoding="utf-8")
+        commit_all(repo, "no block")
+        run_git(["tag", "v3"], cwd=repo)
+        wf.write_text(workflow("    permissions: {checks: read}"), encoding="utf-8")
+        listed.write_text(entry_yaml(**added, to="read"), encoding="utf-8")
+        code, out = run_audit("v3", None, cwd=repo, extra_args=flag)
+        check("a gained permissions block fails despite the list", code == 1, out)
         wf.write_text(workflow("    timeout-minutes: 5"), encoding="utf-8")
         code, out = audit_with(entry_yaml())
         check("a dropped permissions block fails despite the list", code == 1, out)

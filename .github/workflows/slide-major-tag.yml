@@ -10,8 +10,9 @@
 #   gates (still main's tip, every check run green, no merged PR carrying the
 #   `hold-slide` label, the tag moving only forward) and the callee permission
 #   audit, which passes a widening only when
-#   .github/verified-permission-widenings.yml lists it. A held gate is a notice and a job summary, not a red run, since main
-#   is usually just still running CI; a permission widening is a red run.
+#   .github/verified-permission-widenings.yml lists it. A held gate is a notice
+#   and a job summary, not a red run, since main is usually just still running
+#   CI; an unlisted permission widening is a red run.
 #   #224 had removed the automatic slide so a change could be canaried first;
 #   label the PR `hold-slide` to keep that path for a risky change.
 #

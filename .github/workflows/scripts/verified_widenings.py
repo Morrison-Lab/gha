@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime
 import re
-from typing import NamedTuple
+from typing import Iterable, NamedTuple
 
 from workflow_discovery import Unparsable
 
@@ -33,6 +33,21 @@ class Widening(NamedTuple):
     permission: str
     old: str
     new: str
+
+
+class VerifiedWidenings:
+    """The listed changes, and the ones that the audit met."""
+
+    def __init__(self, changes: Iterable[Widening] = ()) -> None:
+        self.changes = frozenset(changes)
+        self.used: set[Widening] = set()
+
+    def covers(self, change: Widening) -> bool:
+        """Return whether the list holds exactly this change, and record it if so."""
+        if change not in self.changes:
+            return False
+        self.used.add(change)
+        return True
 
 
 def read_entry(entry: object, where: str) -> tuple[Widening, datetime.date]:
@@ -64,12 +79,16 @@ def read_entry(entry: object, where: str) -> tuple[Widening, datetime.date]:
 
 def read_verified(
     content: str, path: str, today: datetime.date
-) -> tuple[set[Widening], list[str]]:
+) -> tuple[VerifiedWidenings, list[str]]:
     """Return the changes whose check still counts, and a notice per other entry."""
+    # Imported here, since both need PyYAML and check-caller-permissions loads
+    # this module without reading a list.
     import yaml
 
+    from audit_example_stubs import StrictSafeLoader  # refuses a repeated key
+
     try:
-        entries = yaml.safe_load(content)
+        entries = yaml.load(content, Loader=StrictSafeLoader)
     except (yaml.YAMLError, ValueError) as exc:
         raise Unparsable(f"{path}: YAML parse error: {exc}") from exc
     if entries is None:
@@ -92,4 +111,4 @@ def read_verified(
             )
             continue
         verified.add(change)
-    return verified, notes
+    return VerifiedWidenings(verified), notes
