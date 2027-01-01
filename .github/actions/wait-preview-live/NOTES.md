@@ -13,6 +13,7 @@
   It holds no runner, but every caller needs a new stub.
 - **A redirect ends the wait at once.**
   A private Pages site sends a reader to sign in, and this job cannot sign in.
+  On 2027-01-01 a private lab site answered an unauthenticated read with HTTP 302 to `github.com/pages/auth`, at its root and at a preview's stamp path alike.
 - **A timeout is a log line, not a notice.**
   The annotation gate would fail every caller's commit on a notice it does not allow (gha#2232).
   The comment is posted either way and says whether the page was live.
