@@ -186,6 +186,7 @@ inputs:
       Newline-separated Python regular expressions for known-benign render
       warnings. A warning whose text one of them matches is listed in the log
       and does not fail the build. Lines starting with '#' are comments.
+      Quarto's `OJS block count mismatch` is allowed on every site (gha#3409).
     default: ''
   forbid-log-patterns:
     description: >-

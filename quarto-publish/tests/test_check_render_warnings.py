@@ -118,3 +118,26 @@ def test_summary_lists_each_warning(tmp_path):
     summary = tmp_path / "summary.md"
     run(tmp_path, R_WARNING, FAIL_ON_WARN="true", GITHUB_STEP_SUMMARY=str(summary))
     assert "downlit and xml2" in summary.read_text(encoding="utf-8")
+
+
+OJS_WARNING = "WARN: OJS block count mismatch. Line number reporting is likely to be wrong\n"
+
+
+def test_the_ojs_line_number_warning_is_allowed_on_every_site(tmp_path):
+    """gha#3409: no site can remove it, and the chunk still renders."""
+    result = run(tmp_path, OJS_WARNING * 2)
+    assert result.returncode == 0
+    assert "::" not in result.stdout
+    assert "(2x) WARN: OJS block count mismatch" in result.stdout
+
+
+def test_the_site_patterns_still_apply_beside_the_shared_ones(tmp_path):
+    result = run(tmp_path, OJS_WARNING + "WARN: known here\n", ALLOW_PATTERNS="known here")
+    assert result.returncode == 0
+
+
+def test_another_ojs_warning_still_fails(tmp_path):
+    result = run(tmp_path, OJS_WARNING + "WARN: OJS cell could not be parsed\n")
+    assert result.returncode == 1
+    assert "::error title=Quarto render warning::WARN: OJS cell could not be parsed" in result.stdout
+    assert "::WARN: OJS block count" not in result.stdout
