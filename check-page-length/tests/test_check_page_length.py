@@ -308,6 +308,18 @@ def test_nested_include_repointed_at_a_same_named_longer_file_is_flagged(repo):
         sub, "_x.qmd", "_subfiles/topic/_x.qmd")) == ["chapters/page.qmd"]
 
 
+def test_included_file_without_an_underscore_is_not_read_as_a_page(repo):
+    (repo / "parts").mkdir()
+    (repo / "page.qmd").write_text(
+        '---\ntitle: "P"\n---\n\n{{< include parts/sec.qmd >}}\n')
+    sec = repo / "parts" / "sec.qmd"
+    sec.write_text("{{< include x.qmd >}}\n")
+    (repo / "x.qmd").write_text("$x$\n")
+    (repo / "parts" / "x.qmd").write_text("$x$\n" * 20)
+    assert findings_after(repo, lambda: rewrite(sec, "x.qmd", "parts/x.qmd")) == [
+        "page.qmd"]
+
+
 def test_nested_include_path_written_another_way_is_not_flagged(repo):
     sub = same_name_twice(repo, "_subfiles/topic/_x.qmd")
     assert findings_after(repo, lambda: rewrite(
@@ -327,9 +339,9 @@ def test_nested_include_that_read_a_deleted_file_is_flagged(repo):
 
 def test_missing_include_cannot_write_a_workflow_command():
     lines = cpl.missing_lines({("a.qmd", "::stop-commands::t"),
-                               ("a.qmd", "x##[error]y")}, ".")
-    assert lines[1:] == ["  : :stop-commands: :t (in a.qmd)",
-                         "  x# #[error]y (in a.qmd)"]
+                               ("##[error]a.qmd", "x##[error]y")}, ".")
+    assert lines[1:] == ["  x# #[error]y (in # #[error]a.qmd)",
+                         "  : :stop-commands: :t (in a.qmd)"]
 
 
 def test_include_that_names_no_file_is_listed_in_the_log(repo, monkeypatch, capsys):

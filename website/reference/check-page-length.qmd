@@ -19,7 +19,7 @@ the page's own text with each `{{< include >}}` shortcode
 replaced by the file it names.
 Quarto reads a path written in an included file from the page's folder,
 and the check does the same.
-For each page that the pull request adds to,
+For each page that the pull request adds to and the check measures,
 the job log lists the includes that name no file,
 because their text is missing from the counts.
 One cause is a submodule that the job did not check out.

@@ -15,8 +15,9 @@ seconds, and that its scroll bar is not at its smallest length. The check runs
 without a browser, so it measures two proxies of the *expanded* page, which is
 the page's own text with every ``{{< include >}}`` shortcode replaced by the
 file it names. Quarto reads a path in an included file from the page's folder,
-so the check does too (gha#3429). For each page that the diff adds to, the log
-lists the includes that name no file, since their text is not counted:
+so the check does too (gha#3429). For each page that the diff adds to and the
+check measures, the log lists the includes that name no file, since their text
+is not counted:
 
 - ``CPL_MAX_MATH`` (default 600): math expressions, display and inline. About
   8 ms each puts 600 expressions near the 5-second goal on a mid-range laptop.
@@ -368,12 +369,12 @@ def only_file_named(target: str, path: str, root: str,
                     gone: Collection[str] = ()) -> Optional[str]:
     """The file that an include in ``path`` names, or None when unsure.
 
-    A page reads the include from its own folder. The page that includes a
-    subfile is not known here, so a subfile's target counts only when a single
+    A page reads the include from its own folder. The page that includes any
+    other file is not known here, so there a target counts only when a single
     file, and no deleted one, is at the paths it may name. The folder's symlinks
     are resolved, as ``include_identity`` needs.
     """
-    if not any(part.startswith("_") for part in path.split("/")):
+    if is_page(read_text(os.path.join(root, path)) or ""):
         found = resolve_include(target, path, root, gone)
         names = {found} if found else set()
     else:
@@ -393,9 +394,10 @@ def include_identity(text: str, path: str, root: str,
     None when ``text`` has no include, or when one names no file or may name
     more than one (``only_file_named``). ``path`` is the file holding ``text``,
     and ``gone`` lists the files the diff deleted: an include that would have
-    read one of them named that file, not the one it finds now. The folder's symlinks are resolved, since the notes sites reach
-    their own files through one, but a symlinked file keeps its own name,
-    because its includes are looked up beside the link.
+    read one of them named that file, not the one it finds now. The folder's
+    symlinks are resolved, since the notes sites reach their own files through
+    one, but a symlinked file keeps its own name, because its includes are
+    looked up beside the link.
     """
     if not INCLUDE_RE.search(text):
         return None
@@ -606,14 +608,14 @@ def missing_lines(missing: Collection[Tuple[str, str]], root: str) -> List[str]:
     """
     by_target: Dict[str, List[str]] = {}
     for path, target in sorted(missing):
-        shown = target.replace("::", ": :").replace("##[", "# #[")
-        by_target.setdefault(shown, []).append(os.path.relpath(path, root))
+        by_target.setdefault(target, []).append(os.path.relpath(path, root))
     if not by_target:
         return []
+    listed = [f"  {target} (in {files[0]}"
+              + (f" and {len(files) - 1} more)" if len(files) > 1 else ")")
+              for target, files in by_target.items()]
     return ["Includes that name no file, so their text is not counted:"] + [
-        f"  {target} (in {files[0]}"
-        + (f" and {len(files) - 1} more)" if len(files) > 1 else ")")
-        for target, files in by_target.items()]
+        line.replace("::", ": :").replace("##[", "# #[") for line in listed]
 
 
 def main() -> int:
