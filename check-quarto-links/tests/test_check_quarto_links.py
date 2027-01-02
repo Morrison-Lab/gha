@@ -557,6 +557,40 @@ def test_heading_html_comment_is_left_out_of_its_id(tmp_path, monkeypatch):
     assert got == [("a.qmd", 1, "plain-and-simple-a-comment")]
 
 
+# Each page's headings, with the ids `quarto pandoc -t html` gives them.
+@pytest.mark.parametrize("page, ids", [
+    ("# A b {#x}\n\n# A b\n\n# A b {.unnumbered}\n", {"x", "a-b", "a-b-1"}),
+    ("# T {.c #x}\n\n# U {- #y}\n", {"x", "y"}),
+    ("# T (note) {#x}\n\n# U <!-- c --> {#y}\n\n## V ## {#z}\n", {"x", "y", "z"}),
+    ("# T {#1x}\n\n# U {#\u00e9x}\n", {"1x", "\u00e9x"}),
+    # An own id is taken, so the automatic ones are numbered past it.
+    ("# A {#a}\n\n# A\n", {"a", "a-1"}),
+    ("# A {#a-1}\n\n# A\n\n# A\n", {"a-1", "a", "a-2"}),
+    # The block belongs to the span, link, or code it follows.
+    ("# [text]{#x}\n", {"x", "text"}),
+    ("# [text](u){#x}\n", {"x", "text"}),
+    ("# `code`{#x}\n", {"x", "code"}),
+    # A `#` line in a code block is a comment.
+    ("# T\n\n```{r}\n# Load data\n# T {#t-1}\n```\n\n# T\n", {"t", "t-1"}),
+])
+def test_page_ids_match_pandoc(tmp_path, page, ids):
+    assert ql.page_ids("b.qmd", {"b.qmd": page}, tmp_path, {"b.qmd"}) == ids
+
+
+def test_hash_inside_an_attribute_value_is_not_an_own_id():
+    assert ql.heading_ids(['T {k="#x"}', "U {k='a #y'}"]) == {"t", "u"}
+
+
+def test_link_to_the_automatic_id_of_a_heading_with_its_own_id_is_flagged(tmp_path, monkeypatch):
+    # psw#1218 linked to #scientific-figures, which passed (gha#3451).
+    got = _fragment_findings(tmp_path, monkeypatch, {
+        "a.qmd": "[1](b.qmd#scientific-figures) [2](b.qmd#sec-scientific-figures)\n",
+        "b.qmd": "{{< include _b/_figures.qmd >}}\n",
+        "_b/_figures.qmd": "# Scientific figures {#sec-scientific-figures}\n",
+    })
+    assert got == [("a.qmd", 1, "scientific-figures")]
+
+
 def test_id_in_an_attribute_block_spanning_lines_is_defined(tmp_path, monkeypatch):
     got = _fragment_findings(tmp_path, monkeypatch, {
         "a.qmd": "[1](b.qmd#fig-x) [2](b.qmd#sec-y)\n",

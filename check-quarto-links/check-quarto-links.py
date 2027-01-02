@@ -272,6 +272,19 @@ _CHUNK_LABEL_RE = re.compile(r"""^[ ]*#\|[ \t]*label:[ \t]*["']?([^"'\s]+)""", r
 # A chunk that writes raw output can emit headings and ids the source never shows.
 _ASIS_CHUNK_RE = re.compile(r"""^[ ]*#\|[ \t]*results:[ \t]*["']?asis\b""", re.M)
 _HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M)
+# The attribute block that ends a heading. One right after `]`, `)`, or a backtick
+# belongs to that span, link, or code, and an escaped one is plain text.
+_HEADING_ATTR_RE = re.compile(r"(?<![\])`\\])\{([^{}]*)\}$")
+_QUOTED_VALUE_RE = re.compile(r""""[^"]*"|'[^']*'""")
+
+
+def heading_own_id(title: str) -> Optional[str]:
+    """The id a heading sets itself, as in ``# Title {#sec-title}``, or None."""
+    block = _HEADING_ATTR_RE.search(title)
+    if block is None:
+        return None
+    own = re.search(r"#([\w:.\-]+)", _QUOTED_VALUE_RE.sub("", block.group(1)))
+    return own.group(1) if own else None
 
 
 def heading_auto_id(title: str) -> str:
@@ -287,6 +300,29 @@ def heading_auto_id(title: str) -> str:
     return re.sub(r"^[^a-z]+", "", title)
 
 
+def heading_ids(titles: Sequence[str]) -> Set[str]:
+    """The ids Pandoc gives a page's headings.
+
+    A heading that sets its own id gets no automatic one (gha#3451). Repeated
+    automatic ids are numbered (examples, examples-1, ...), past any id that
+    a heading sets itself. The own ids are taken first, so the order in which
+    the page's files are read does not matter; that can add a number the page
+    lacks, and never drops an id it has.
+    """
+    own_ids = [heading_own_id(title) for title in titles]
+    ids = {own for own in own_ids if own}
+    for title, own in zip(titles, own_ids):
+        if own:
+            continue
+        base = name = heading_auto_id(title) or "section"
+        n = 0
+        while name in ids:
+            n += 1
+            name = f"{base}-{n}"
+        ids.add(name)
+    return ids
+
+
 def page_ids(
     path: str, texts: Dict[str, str], root: Path, tracked: Set[str]
 ) -> Optional[Set[str]]:
@@ -296,7 +332,7 @@ def page_ids(
     emits exist only at render time, so the page cannot be checked from source.
     """
     ids: Set[str] = set()
-    heading_counts: Dict[str, int] = {}
+    titles: List[str] = []
     doc_dir = PurePosixPath(path).parent
     stack, seen = [path], {path}
     while stack:
@@ -314,18 +350,15 @@ def page_ids(
         ids.update(_BRACE_ID_RE.findall(prose))
         # Headings and chunk labels are read from the raw text: a code span
         # in a heading is part of its auto-id, and a label sits in a code block.
-        for m in _HEADING_RE.finditer(text):
-            base = heading_auto_id(m.group(1)) or "section"
-            n = heading_counts.get(base, 0)
-            heading_counts[base] = n + 1
-            # Pandoc numbers repeated auto-ids: examples, examples-1, ...
-            ids.add(base if n == 0 else f"{base}-{n}")
+        # A `#` that is blank in ``prose`` starts a code comment, not a heading.
+        titles += [m.group(1) for m in _HEADING_RE.finditer(text)
+                   if prose[text.index("#", m.start())] == "#"]
         ids.update(m.group(1) for m in _CHUNK_LABEL_RE.finditer(text))
         for inc in include_targets(cur, text, doc_dir, root, tracked):
             if inc not in seen:
                 seen.add(inc)
                 stack.append(inc)
-    return ids
+    return ids | heading_ids(titles)
 
 
 def project_root(rel_dir: PurePosixPath, root: Path, tracked: Set[str]) -> PurePosixPath:
