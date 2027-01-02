@@ -98,6 +98,8 @@ and `website/versioning.qmd` shows them.
 
 ### Adding a new check
 
+First see whether the rule passes [the bar for a new check](docs/adding-a-check.md#decide-whether-to-build-it).
+Reviewers: ask for the evidence when a pull request adds a check.
 Create a new diff-scoped check with [`scripts/new-check/new-check.py`](scripts/new-check/new-check.py), and write its rule and examples at each `TODO(new-check)` mark.
 The script writes the composite action, check script, tests, reusable workflow, example stub, reference page, changelog fragment, and selftest job.
 A check that it creates reads one line at a time.

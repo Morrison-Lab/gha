@@ -1,5 +1,23 @@
 # Adding a new check: the details
 
+## Decide whether to build it
+
+Build a check only when all four hold (Ezra, 2027-01-01, gha#1858):
+
+- The rule was broken more than once, with links.
+- The check catches the example that prompted it.
+- Most findings are right, in 40 read at random from the notes sites.
+- No existing check can take the rule as one more case.
+
+Otherwise, write the rule in the guide that reviewers read.
+A rule that fails only the last condition goes into the existing check instead, and its issue stays open until then.
+
+Read every finding when there are fewer than 40.
+A check on workflows or packages has no findings on the notes sites, so read those on the repositories that would run it.
+
+Before you close a request that fails, write on its issue which condition failed, any counts that you took,
+and what would reopen it.
+
 ## Design the rule first
 
 These points come from work on this repository's own checks.
@@ -7,7 +25,6 @@ These points come from work on this repository's own checks.
 - **Count first.**
   Run the draft rule over clones of the notes sites, and read 40 of its findings at random.
   Fetch each site's `main` first, since an old checkout gives old counts (gha#3360).
-  A rule whose findings are mostly false gets a comment with the numbers on its issue, not a check.
 - **Excuse a word only in a phrase when it has another sense.**
   "Test set" says that a term is computed from data, but "test" alone also appears in "a diagnostic test".
   A count over the sites hides such a miss, so also try made-up sentences from another field (gha#3310).
