@@ -77,6 +77,8 @@ Configuration (environment variables, set by the composite action):
   QL_FAIL               Only an explicit 'false' makes findings non-blocking.
 """
 
+import html
+import html.entities
 import os
 import re
 import sys
@@ -267,7 +269,8 @@ def fragment_of(raw: str) -> Optional[str]:
 _ATTR_ID_RE = re.compile(r"""\b(?:id|name)\s*=\s*["']([^"'\s]+)["']""")
 # ``{#id ...}`` or ``{.class #id ...}``; the attribute block may continue on
 # later lines (a long ``fig-alt``), so the closing brace is not required.
-_BRACE_ID_RE = re.compile(r"\{(?:[^{}\n]*?[ \t])?#([A-Za-z][\w:.\-]*)")
+# A class can touch the id, as in ``{.class#id}``.
+_BRACE_ID_RE = re.compile(r"\{(?:[^{}\n]*?[ \t])?(?:\.[\w:.\-]+)?#([A-Za-z][\w:.\-]*)")
 _CHUNK_LABEL_RE = re.compile(r"""^[ ]*#\|[ \t]*label:[ \t]*["']?([^"'\s]+)""", re.M)
 # A chunk that writes raw output can emit headings and ids the source never shows.
 _ASIS_CHUNK_RE = re.compile(r"""^[ ]*#\|[ \t]*results:[ \t]*["']?asis\b""", re.M)
@@ -276,8 +279,20 @@ _HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M
 # can belong to a span, link, or code instead, and an escaped one is plain text. Those
 # do not match, so the automatic id of such a heading stays accepted.
 _HEADING_ATTR_RE = re.compile(r"(?<![\])>`\\])\{([^{}]*)\}$")
-_ATTR_TOKEN_RE = re.compile(r"[#.][\w:.\-]+|-|[\w:.\-]+=\S*")
+# Ids and classes can touch, as in ``{.wide#sec-x}``.
+_ID_CLASS_RE = re.compile(r"[#.][\w:.\-]+(?:#[\w:.\-]+)*")
+_ATTR_TOKEN_RE = re.compile(_ID_CLASS_RE.pattern + r"|-|[\w:.\-]+=\S*")
 _QUOTED_VALUE_RE = re.compile(r""""[^"]*"|'[^']*'""")
+# What Pandoc reads before it makes an id: code, math, and an escaped character stay
+# as typed, a run of dots or hyphens becomes an ellipsis or dashes, and an entity
+# becomes its character.
+_TYPOGRAPHY_RE = re.compile(
+    r"(?P<asis>(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"
+    r"|\$(?!\s)[^$]*(?<!\s)\$(?!\d)"
+    r"|\\.)"
+    r"|(?P<dropped>---?|\.\.\.)"
+    r"|&(?P<entity>#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);"
+)
 
 
 def heading_own_id(title: str) -> Optional[str]:
@@ -285,11 +300,24 @@ def heading_own_id(title: str) -> Optional[str]:
     block = _HEADING_ATTR_RE.search(title)
     if block is None:
         return None
-    tokens = _QUOTED_VALUE_RE.sub("", block.group(1)).split()
+    tokens = _QUOTED_VALUE_RE.sub(" ", block.group(1)).split()
     if not all(_ATTR_TOKEN_RE.fullmatch(token) for token in tokens):
         return None  # Mostly text to Pandoc, as in {the #1 choice}.
-    own_ids = [token[1:] for token in tokens if token.startswith("#")]
+    own_ids = [own for token in tokens if _ID_CLASS_RE.fullmatch(token)
+               for own in re.findall(r"#([\w:.\-]+)", token)]
     return own_ids[-1] if own_ids else None
+
+
+def _apply_typography(match: "re.Match[str]") -> str:
+    """The text Pandoc puts in an id for one match of _TYPOGRAPHY_RE."""
+    if match.group("asis"):
+        return match.group(0)
+    if match.group("dropped"):
+        return ""  # An id holds no dash or ellipsis character.
+    entity = match.group("entity")
+    if entity.startswith("#"):
+        return html.unescape(match.group(0))
+    return html.entities.html5.get(entity + ";", match.group(0))
 
 
 def heading_auto_id(title: str) -> str:
@@ -299,10 +327,11 @@ def heading_auto_id(title: str) -> str:
     title = re.sub(r"<!--.*?-->", "", title, flags=re.DOTALL)
     title = re.sub(r"\{[^{}]*\}\s*$", "", title)
     title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)
+    title = _TYPOGRAPHY_RE.sub(_apply_typography, title)
     title = re.sub(r"[*`$]", "", title).lower()
     title = re.sub(r"[^\w\s.\-]", "", title)
     title = re.sub(r"\s+", "-", title.strip())
-    return re.sub(r"^[^a-z]+", "", title)
+    return re.sub(r"^[\W\d_]+", "", title)
 
 
 def heading_ids(titles: Sequence[str]) -> Set[str]:
