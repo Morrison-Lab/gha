@@ -1816,7 +1816,7 @@ cookieconsent.run({
 </header>
 
 
-<p>Diff-scoped check that flags a name ending in a language suffix, such as <code>fit_py = model.fit(X, y)</code> or <code>fit_r &lt;- lm(y ~ x)</code>, bound in a code chunk. A page that shows one step in R, Python, and Julia gives each language’s object the same name, so the tabs read as one example, and each language keeps its own namespace. The rule comes from Morrison-Lab/lds#3152.</p>
+<p>Diff-scoped check that flags a name ending in a language suffix, such as <code>fit_py = model.fit(X, y)</code> or <code>fit_r &lt;- lm(y ~ x)</code>, bound in a code chunk. A page that shows one step in R, Python, and Julia gives each language’s object the same name, so the tabs read as one example, and each language keeps its own namespace. The rule comes from Morrison-Lab/lds#3152. An optional second rule flags a name built from a retired symbol.</p>
 <section id="where-it-applies" class="level2">
 <h2 class="anchored" data-anchor-id="where-it-applies">Where it applies</h2>
 <p>The check reads:</p>
@@ -1837,6 +1837,7 @@ cookieconsent.run({
 <li>a Python <code>as</code> target: <code>import numpy as np_py</code> or <code>with open(p) as f_py</code>;</li>
 <li>a walrus target: <code>(n_py := len(x))</code>.</li>
 </ul>
+<p>When <code>retired-names</code> lists words, such as <code>phi</code>, the check also flags a name that holds one of them, at the same places. It compares whole words in any case: <code>phi_new</code>, <code>Phi</code>, and <code>pe_phi0</code> match <code>phi</code>, and <code>philippines</code> does not. Use it for a symbol that the notes no longer use for the object. A name built from a symbol goes stale when the notation changes, so psc asks for <a href="https://morrison-lab.github.io/psc/chapters/coding-style.html#sec-object-naming">a name taken from the term in the prose</a>, such as <code>design_vector</code> instead of <code>phi</code> (<a href="https://github.com/Morrison-Lab/psc/issues/180">psc#180</a>). List only a symbol whose other uses are rare in your pages, because the check cannot tell which meaning a name has.</p>
 <p>The check does not flag:</p>
 <ul>
 <li>a use of an existing name, such as <code>print(x_py)</code>;</li>
@@ -1860,6 +1861,8 @@ cookieconsent.run({
 <ul>
 <li>A string that spans lines can hide or invent a binding.</li>
 <li>A target list that spans lines, such as <code>(a,</code> then <code>b_py) = f()</code>, is missed, since each line is read alone.</li>
+<li>A keyword argument on a later line of a call counts as a binding for the suffix rule. The rule for <code>retired-names</code> passes it, when the line is indented deeper than the first.</li>
+<li>A bracket in a multi-line string, or after a Julia transpose such as <code>A'</code>, can hide a retired name on the more deeply indented lines after it.</li>
 <li>A brand new untracked file is invisible to <code>git diff</code>. Stage it to have a local run examine it.</li>
 </ul>
 </section>
@@ -1888,30 +1891,36 @@ cookieconsent.run({
 <td>Space- or comma-separated name suffixes that mark a language.</td>
 </tr>
 <tr class="odd">
+<td><code>retired-names</code></td>
+<td>string</td>
+<td><code>''</code></td>
+<td>Space- or comma-separated words, such as <code>phi</code>, for symbols that the notes have retired. Each is letters only. Empty turns this rule off.</td>
+</tr>
+<tr class="even">
 <td><code>paths-ignore</code></td>
 <td>string</td>
 <td><code>''</code></td>
 <td>Comma- or newline-separated glob patterns (relative paths) to skip. Supports <code>*</code>, <code>?</code> and recursive <code>**</code>.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>fail</code></td>
 <td>boolean</td>
 <td><code>true</code></td>
-<td>Fail the workflow when a suffixed name is found. Set <code>false</code> to warn only.</td>
+<td>Fail the workflow when a name is flagged. Set <code>false</code> to warn only.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>whole-tree</code></td>
 <td>boolean</td>
 <td><code>false</code></td>
 <td>Scan every tracked file in full instead of only a PR’s added lines.</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>python-version</code></td>
 <td>string</td>
 <td><code>'3.x'</code></td>
 <td>Python version to set up.</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
@@ -1951,9 +1960,10 @@ cookieconsent.run({
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">whole-tree</span><span class="kw">:</span><span class="at"> ${{ github.event_name == 'workflow_dispatch' }}</span></span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="co">      # globs: '*.qmd *.md'                     # pathspecs to check (recursive)</span></span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a><span class="co">      # suffixes: '_py _r _jl'                  # suffixes that mark a language</span></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn instead of block (defaults to true)</span></span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a><span class="co">      # retired-names: 'phi'                    # symbols the notes have retired (off by default)</span></span>
+<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a><span class="co">      # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths</span></span>
+<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a><span class="co">      # fail: false                             # warn instead of block (defaults to true)</span></span>
+<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">      # runs-on: private-runner                # self-hosted runner label (private repositories only)</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>See <a href="https://github.com/Morrison-Lab/gha/blob/main/examples/check-language-suffix-names.yml"><code>examples/check-language-suffix-names.yml</code></a> for the full caller stub.</p>
 
 
