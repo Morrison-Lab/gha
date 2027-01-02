@@ -5606,7 +5606,7 @@ jobs:
           python3 -m pip install --quiet pytest==9.1.1 pyyaml==6.0.3
           python3 -m pytest annotation-gate/tests/ -v
 
-  # make-lab-stubs holds scripts that sites copy, with no action to call.
+  # make-lab-stubs is a script that sites copy, with no action to call.
   make-lab-stubs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -5615,8 +5615,23 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Run the math_macros unit tests
-        run: python3 make-lab-stubs/tests/test_math_macros.py
+      # Without knitr, the tests that evaluate inline R skip themselves.
+      - name: Install R and knitr
+        run: |
+          set -euo pipefail
+          bash scripts/pick-apt-mirror.sh
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends r-base-core r-cran-knitr
+      - name: Run the make-lab-stubs unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 make-lab-stubs/tests/test_math_macros.py
+          python3 make-lab-stubs/tests/test_make_lab_stubs.py 2>&1 | tee stub-tests.txt
+          if grep -q 'skipped=' stub-tests.txt; then
+            echo "::error::A make-lab-stubs test was skipped, so knitr is missing."
+            exit 1
+          fi
 
   # build-dependency-graph is composite-only and brand new, so exercise the
   # local composite. The unit tests cover the parser; the composite call
