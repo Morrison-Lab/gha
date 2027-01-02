@@ -29,9 +29,20 @@ class ExpandMacros(unittest.TestCase):
 
     def test_body_holding_a_dollar_is_kept(self):
         kept = set()
-        macros = {"vecf": [r"\underset{\hbox{$\sim$}}{#1}", 1]}
-        self.assertEqual(math_macros.expand_macros(r"\vecf{\mu}_k", macros, kept=kept), r"\vecf{\mu}_k")
-        self.assertEqual(kept, {"vecf"})
+        macros = {"under": [r"\underset{\text{$\sim$}}{#1}", 1]}
+        text = r"\under{\mu}_k"
+        self.assertEqual(math_macros.expand_macros(text, macros, kept=kept), text)
+        self.assertEqual(kept, {"under"})
+
+    def test_boxed_symbol_is_expanded_without_a_dollar(self):
+        for box in (r"\raise.3ex\hbox{$\scriptstyle\sim$}", r"\hbox{$\scriptstyle\sim$}"):
+            with self.subTest(box=box):
+                kept = set()
+                macros = {"vecf": [rf"\underset{{{box}}}{{#1}}", 1]}
+                self.assertEqual(
+                    math_macros.expand_macros(r"\vecf{\mu}_k", macros, kept=kept),
+                    r"\underset{{\scriptstyle\sim}}{\mu}_k")
+                self.assertEqual(kept, set())
 
     def test_alias_takes_its_arguments_from_what_follows(self):
         macros = {"Var": r"\var", "var": [r"\operatorname{Var}(#1)", 1]}
@@ -53,11 +64,11 @@ class ExpandMacros(unittest.TestCase):
             math_macros.expand_macros(r"{\est}", TOY_MACROS)
 
     def test_kept_macro_keeps_an_unbraced_argument(self):
-        macros = {"vecf": [r"\underset{\hbox{$\sim$}}{#1}", 1]}
-        self.assertEqual(math_macros.expand_macros(r"\vecf x", macros), r"\vecf{x}")
+        macros = {"under": [r"\underset{\text{$\sim$}}{#1}", 1]}
+        self.assertEqual(math_macros.expand_macros(r"\under x", macros), r"\under{x}")
         # Its argument still expands, also when the kept macro comes from another body.
-        macros |= {"vm": r"\vecf{\m}", "m": r"\mu"}
-        self.assertEqual(math_macros.expand_macros(r"\vm", macros), r"\vecf{\mu}")
+        macros |= {"um": r"\under{\m}", "m": r"\mu"}
+        self.assertEqual(math_macros.expand_macros(r"\um", macros), r"\under{\mu}")
 
     def test_math_crosses_one_line_break_only(self):
         text = "$a +\n\\varpar$ and $\\varpar\n\n$ and $5 \\varpar$5"
