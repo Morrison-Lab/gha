@@ -34,6 +34,13 @@ These points come from work on this repository's own checks.
   One rule suggested a form that another rule of the same check rejects (gha#3309).
 - **Carry the exceptions of the rule that a message sums up.**
   Read the linked section to its end, and limit the advice to the cases that the rule covers (gha#3362).
+- **Compare a rule that imitates Pandoc with Pandoc itself.**
+  Put a marker paragraph before each heading or block of the site clones, run them all through one `pandoc -t json`,
+  and read every difference from the rule's own answer.
+  One run over 28,000 headings took 7 seconds (gha#3452).
+- **Time each regular expression that repeats a group** on a long input that fails at its end.
+  The pattern `(?:[#.][\w.]+)+` took twice as long for each class added to `{.a.a.a!}`:
+  0.6 seconds at 24 classes, which means hours at 40 (gha#3452).
 - **Record the list of sites and the date beside each count** in `NOTES.md`, so that a reviewer can repeat it (gha#3310).
   Record each site's commit too when a count covers several sites,
   because the sites change every hour and a later run cannot give the same total (gha#2556).
