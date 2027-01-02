@@ -13,6 +13,11 @@
   When the pinned lychee version changes, compare the list with that file again:
   a wording that is missing fails `main` and files a false "Broken links" issue.
 
+  `_BAD_CERTIFICATE_RE` lists the wordings of a wrong or expired certificate, from the same file (gha#3460).
+  Such a link is a warning only in a pull request that does not add it.
+  A run with no diff base fails on it, unlike on an unreachable host,
+  because a certificate fault often lasts for days and somebody should see it.
+
   `site_is_down()` asks a host for its home page after a 404 (gha#3201).
   A home page that is a 404 too means that the site is down:
   link.springer.com answered 404 for every address on 2026-12-29.

@@ -28,7 +28,7 @@ DEFAULT = [
     r"^No files were found with the provided path: .*claude-execution-output\.json",
     r"^execution_file output not set; falling back to",
     r"^https?://\S+: Network error: SSL certificate not trusted\b.*the link is unverified, not known dead",
-    r"^(\[\d{3}\] )?https?://\S+: .* \((host did not answer,|host is down, its home page is a 404 too,|server error) on a (line|link) this change does not add; not failing the check\)$",
+    r"^(\[\d{3}\] )?https?://\S+: .* \((host did not answer,|host is down, its home page is a 404 too,|the host sent a wrong or expired certificate,|server error) on a (line|link) this change does not add; not failing the check\)$",
     r"^wait-runner-capacity: still short after \d+ minutes",
     r"^prune-runner-workdir: measured .+ GB free, under \d+ GB",
     r"^fetch-pack: (invalid index-pack output|unexpected disconnect while reading sideband packet)",
@@ -723,6 +723,16 @@ def test_demoted_404_from_a_site_that_is_down_is_allowed():
                " does not add; not failing the check)")
     assert not g.find_violations([ann("warning", demoted)], set(g.LEVELS_ALL), DEFAULT)
     assert g.find_violations([ann("failure", dead)], set(g.LEVELS_ALL), DEFAULT)
+
+
+def test_demoted_bad_certificate_warning_is_allowed():
+    """gha#3460 demotes it off the diff; on an added link it stays a failure."""
+    bad = ("https://example.org/a: Network error: SSL certificate error. Check certificate"
+           " validity (error sending request for url (https://example.org/a))")
+    demoted = (bad + " (the host sent a wrong or expired certificate, on a link this change"
+               " does not add; not failing the check)")
+    assert not g.find_violations([ann("warning", demoted)], set(g.LEVELS_ALL), DEFAULT)
+    assert g.find_violations([ann("failure", bad)], set(g.LEVELS_ALL), DEFAULT)
 
 
 def test_unreachable_host_on_an_added_line_is_still_a_violation():

@@ -38,9 +38,11 @@ on:
         description: >-
           Fail on every 5xx server error and unreachable host (a timeout, or
           a connection that failed, was refused, was cut, or had no route, or a
-          404 from a host whose home page is a 404 too).
-          By default either fails a PR only when the PR adds the link, and
-          is otherwise a warning.
+          404 from a host whose home page is a 404 too), and on every wrong or
+          expired certificate.
+          By default each fails a PR only when the PR adds the link, and
+          is otherwise a warning. A wrong or expired certificate also fails
+          every run that is not on a PR.
         type: boolean
         default: false
 
