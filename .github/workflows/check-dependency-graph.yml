@@ -32,6 +32,12 @@ on:
         description: Fail the job when the graph has a cycle (else warn only).
         type: boolean
         default: true
+      cross-site:
+        description: >-
+          Also fail the job when a link in this checkout closes a cycle through
+          another site's published graph (the `check-cross-site-cycles` action).
+        type: boolean
+        default: true
 
 jobs:
   check-dependency-graph:
@@ -58,3 +64,9 @@ jobs:
           args=(--pages "$DG_PAGES" --site "$DG_SITE" --out "${RUNNER_TEMP}/dependency-graph.json")
           if [ "$DG_FAIL" = "true" ]; then args+=(--fail); fi
           python3 "$DG_SCRIPT_DIR/build_dependency_graph.py" "${args[@]}"
+
+      - name: Check for new cycles that cross sites
+        if: inputs.cross-site
+        uses: Morrison-Lab/gha/check-cross-site-cycles@v3
+        with:
+          graph: ${{ runner.temp }}/dependency-graph.json
