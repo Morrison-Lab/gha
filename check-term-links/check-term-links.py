@@ -1318,10 +1318,14 @@ def scan_file(
     }
     old_uses: Dict[Tuple[int, int], Dict[str, int]] = {}
     for passage, seen in with_seen(passages):
-        scope = (passage.div_no, 0 if passage.in_div else passage.section)
+        if passage.scope not in old_uses:
+            # A tab continues the scope of the div around its tabset, as in `with_seen`.
+            old_uses[passage.scope] = {
+                key: n for outer in passage.outer for key, n in old_uses.get(outer, {}).items()}
         findings.extend(scan_passage(
             path, passage, terms, rx, opted, added, own_defs, used_optouts, def_words, seen,
-            touched=scope in edited, old_uses=old_uses.setdefault(passage.scope, {}),
+            touched=(passage.div_no, 0 if passage.in_div else passage.section) in edited,
+            old_uses=old_uses[passage.scope],
         ))
     if macros:
         findings.extend(unlinked_macros(path, masked, macros, opted, added, used_optouts))
