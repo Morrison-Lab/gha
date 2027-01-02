@@ -179,8 +179,10 @@ The script clones the sites that CI clones, which takes about a second each,
 and lists the check as not run when it cannot
 ([gha#3449](https://github.com/Morrison-Lab/gha/issues/3449)).
 A private site needs a token in `GH_TOKEN`.
-The clones are of today's `main`, so the answer can differ from an older CI run's.
-In a fork, the default list of sites is empty, and the script says so when a check then reads no site.
+The clones are of today's `main`,
+so the answer can differ from an older CI run's.
+In a fork, the default list of sites is empty,
+and the script says so when a check then reads no site.
 `--input "terms-dirs=<folders>"` uses your own clones instead.
 
 The checks read the merge of `origin/main` and your branch, as CI does,
