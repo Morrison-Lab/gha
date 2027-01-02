@@ -274,6 +274,60 @@ def test_the_crossrefs_input_reaches_the_script():
     assert "default: true" in workflow.split("  crossrefs:")[1]
 
 
+LAB = "https://morrison-lab.github.io"
+WIKT = "https://en.wiktionary.org/wiki"
+# The line of sds's covariate definition before sds#877 and sds#878.
+COVARIATE = (f"A **[covariate]({WIKT}/covariate)** $x$ is a variable whose value is used to "
+             f"[predict]({LAB}/lds/chapters/course-overview.html#def-predicted-value) "
+             f"the [outcome]({LAB}/pds/loss-risk.html#def-outcome) $y$.")
+PREDICT = f"{LAB}/lds/chapters/course-overview.html#def-predicted-value"
+
+
+@pytest.mark.parametrize("body", ["", "dropped-crossref-ok: it broke a loop",
+                                  "removed-content-ok: x\n\ndropped-crossref-ok: x\n\ndropped-formula-ok: x"])
+def test_a_definition_link_sent_outside_the_lab_fails(tmp_path, monkeypatch, capsys, body):
+    # sds#877 pointed "predict" at Wiktionary to end a loop, and its body excused that.
+    after = COVARIATE.replace(PREDICT, f"{WIKT}/predict")
+    assert run(tmp_path, monkeypatch, {"a.qmd": COVARIATE + "\n"}, {"a.qmd": after + "\n"},
+               body=body) == 1
+    out = capsys.readouterr().out
+    assert out.count("::error") == 1  # not also reported as a dropped link
+    assert "'def-predicted-value' now goes outside the lab's sites, to https://en.wiktionary.org/wiki/predict" in out
+
+
+def test_a_definition_link_to_another_lab_site_passes(tmp_path, monkeypatch):
+    # sds#878 linked the definition on the earlier site.
+    after = COVARIATE.replace(PREDICT, "@pds:def-prediction")
+    assert run(tmp_path, monkeypatch, {"a.qmd": COVARIATE + "\n"}, {"a.qmd": after + "\n"}) == 0
+
+
+T_LINKED = T.replace("unbiased", "[unbiased](b.qmd#def-unbiased)") + "."
+
+
+@pytest.mark.parametrize("after,found", [
+    (T.replace("unbiased", "[unbiased](https://en.wikipedia.org/wiki/Bias_(statistics))") + ".", 1),
+    # The words are part of a longer link.
+    (T.replace("is unbiased", "[is unbiased](https://x.org/bias)") + ".", 1),
+    # A definition's own name, in bold, links a dictionary.
+    (T.replace("unbiased", "**[unbiased](https://x.org/bias)**") + ".", 0),
+    # The outside link is on other words, or on a lab page without an id.
+    (T.replace("unbiased", "[unbiased](#def-u)").replace("errors", "[errors](https://x.org/e)") + ".", 0),
+    (T.replace("unbiased", f"[unbiased]({LAB}/sds/bias.html)") + ".", 0),
+    # The outside link is in a sentence of its own, and in a comment.
+    (T_LINKED + "\n\nBooks say more on being [unbiased](https://x.org/bias).", 0),
+    (T_LINKED.replace("when", "if") + "\n<!-- " + T.replace("unbiased", "[unbiased](https://x.org/b)") + ". -->", 0),
+])
+def test_what_counts_as_sent_outside(after, found):
+    removed = [rco.Removed("a.qmd", 1, T_LINKED)]
+    assert len(rco.sent_outside(removed, after.split("\n"), set(), 0.6, 5)) == found
+
+
+def test_a_definition_that_the_change_removes_may_go_outside():
+    removed = [rco.Removed("a.qmd", 1, T_LINKED)]
+    after = [T.replace("unbiased", "[unbiased](https://x.org/b)") + "."]
+    assert rco.sent_outside(removed, after, {"def-unbiased"}, 0.6, 5) == []
+
+
 HAZARD = "# plot the cumulative hazard H(t) = -log(S(t)) against time on log-spaced axes,"
 
 
