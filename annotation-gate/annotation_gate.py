@@ -145,26 +145,84 @@ def gated_at(check):
     return stamp.group(1) if age > COPY_MARGIN else finished
 
 
-def post_check_run(base, repo, token, sha, ok, summary, text=""):
-    now = datetime.datetime.now(datetime.timezone.utc)
-    summary = f"Gated at {now.strftime(TIME_FORMAT)}. {COPY_NOTE}\n\n{summary}"
-    output = {"title": "Annotation gate", "summary": summary[:60000]}
-    if text:
-        output["text"] = text[:TEXT_LIMIT]
-    body = json.dumps({
-        "name": "annotation-gate",
-        "head_sha": sha,
-        "status": "completed",
-        "conclusion": "success" if ok else "failure",
-        "output": output,
-    }).encode()
-    req = urllib.request.Request(f"{base}/repos/{repo}/check-runs", data=body, method="POST", headers={
+def send_check_run(url, token, body, method):
+    """Create (POST) or update (PATCH) a check run, and return GitHub's answer.
+
+    GitHub has accepted the request by the time the answer is read, so an answer
+    that is not JSON must not fail the gate: it reads as an empty one.
+    """
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method=method, headers={
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     })
     with urllib.request.urlopen(req, timeout=60) as resp:
-        resp.read()
+        answer = resp.read()
+    try:
+        return json.loads(answer or b"{}")
+    except ValueError as err:
+        print(f"annotation-gate: GitHub accepted the {method} request, but its answer is not JSON: {err}")
+        return {}
+
+
+def superseding_run(runs, suite_id):
+    """The newest run of the workflow and event that own check suite `suite_id`, or None when that suite is the newest.
+
+    GitHub picks the suite of a check run created with GITHUB_TOKEN, and a
+    required check reads only the latest suite of each workflow (gha#3425). Runs
+    are grouped by event too: on Morrison-Lab/mds#1050 the gate's suite came from
+    a push run, the same workflow's pull request runs were newer, and the merge
+    went through.
+    """
+    owner = next((r for r in runs if r.get("check_suite_id") == suite_id), None)
+    if not suite_id or not owner:
+        return None
+    same = [r for r in runs if (r["workflow_id"], r["event"]) == (owner["workflow_id"], owner["event"])]
+    newest = max(same, key=lambda r: r["run_number"])
+    return newest if newest["run_number"] > owner["run_number"] else None
+
+
+def uncounted_note(run):
+    """What the check run says when GitHub will not count it toward a required check."""
+    return (
+        "**GitHub does not count this check run if `annotation-gate` is a required check.**"
+        f" GitHub put it in the check suite of an older run of \"{one_line(run.get('name', '?'))}\","
+        " and a required check reads only the newest suite of each workflow."
+        " The merge box then keeps saying that `annotation-gate` is expected, and gating again does not help."
+        " Push a new commit to the branch, or comment `@dependabot recreate` on a Dependabot pull request."
+    )
+
+
+def post_check_run(base, repo, token, sha, ok, summary, text="", runs=()):
+    """Post the result on the commit, and say so in it when GitHub will not count it.
+
+    `runs` are the commit's workflow runs. The check suite is known only once the
+    check run exists, so the note is added by an update. A failed update leaves
+    the posted result as it is.
+    """
+    now = datetime.datetime.now(datetime.timezone.utc)
+    opening = f"Gated at {now.strftime(TIME_FORMAT)}. {COPY_NOTE}\n\n"
+    output = {"title": "Annotation gate", "summary": (opening + summary)[:60000]}
+    if text:
+        output["text"] = text[:TEXT_LIMIT]
+    url = f"{base}/repos/{repo}/check-runs"
+    created = send_check_run(url, token, {
+        "name": "annotation-gate",
+        "head_sha": sha,
+        "status": "completed",
+        "conclusion": "success" if ok else "failure",
+        "output": output,
+    }, "POST")
+    newer = superseding_run(runs, (created.get("check_suite") or {}).get("id"))
+    if not newer:
+        return
+    note = uncounted_note(newer)
+    print(f"annotation-gate: {note}")
+    output["summary"] = f"{opening}{note}\n\n{summary}"[:60000]
+    try:
+        send_check_run(f"{url}/{created['id']}", token, {"output": output}, "PATCH")
+    except (OSError, http.client.HTTPException) as err:
+        print(f"annotation-gate: could not add that note to the check run: {err}")
 
 
 def paged(url, token, key=None):
@@ -440,8 +498,11 @@ def write_step_summary(text):
             fh.write(f"## Annotations on this head{chr(10)}{chr(10)}{text}{chr(10)}")
 
 
-def report(settings, head_sha, targets, annotations, checked, post):
-    """Print the result, post the check run when asked, and return the exit code."""
+def report(settings, head_sha, targets, annotations, checked, post, runs=()):
+    """Print the result, post the check run when asked, and return the exit code.
+
+    `runs` are the commit's workflow runs, when the caller has read them.
+    """
     bad = find_violations(annotations, settings["levels"], settings["allow"])
     print(f"annotation-gate: {len(targets)} run(s), {checked} job(s), {len(annotations)} annotation(s), {len(bad)} not allowed.")
     lines = []
@@ -453,7 +514,7 @@ def report(settings, head_sha, targets, annotations, checked, post):
     write_step_summary(listing)
     if post and head_sha:
         summary = chr(10).join(lines) or f"{len(annotations)} annotation(s) in {checked} job(s), all allowed."
-        post_check_run(settings["base"], settings["repo"], settings["token"], head_sha, not bad, summary, listing)
+        post_check_run(settings["base"], settings["repo"], settings["token"], head_sha, not bad, summary, listing, runs)
     if bad:
         print("Fix the cause, or allow a tracked exception with the `allow-patterns` input.")
         return 1
@@ -481,7 +542,7 @@ def gate_commit(settings, head_sha, trigger_id="", trigger_attempt=""):
         found, n = gate_jobs(base, repo, token, target_id, target_attempt, "", settings["gate"], counts, newest, originals)
         annotations += found
         checked += n
-    return report(settings, head_sha, targets, annotations, checked, True)
+    return report(settings, head_sha, targets, annotations, checked, True, runs)
 
 
 def backfill(settings):

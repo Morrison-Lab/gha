@@ -275,6 +275,23 @@ since they read a check run completed more than 5 minutes
 after its written time as a copy.
 A copy made sooner than that still reads as a new result.
 
+A passed gate can still leave the merge box saying
+that `annotation-gate` is expected
+([gha#3425](https://github.com/Morrison-Lab/gha/issues/3425)).
+[GitHub picks the check suite](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+of a check run that `GITHUB_TOKEN` creates,
+and a required check reads only the newest suite of each workflow.
+On all 18 pull requests read in `Morrison-Lab/mds` on 2027-01-01,
+the gate's check run was in the commit's oldest Actions suite.
+So GitHub ignores it when that suite's workflow ran again
+on the same commit for the same event,
+as it does when Dependabot opens a pull request and labels it at once.
+With `all-runs` or `backfill`,
+the gate's check run says so when GitHub ignores it.
+Gating the commit again does not help.
+Push a new commit to the branch,
+or comment `@dependabot recreate` on a Dependabot pull request.
+
 To gate a commit again without a new commit and without re-running any other
 workflow, add a `workflow_dispatch` trigger with a `head-sha` input to the
 caller, as the example stub does, and pass
