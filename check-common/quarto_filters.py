@@ -32,7 +32,8 @@ def parse(text: str) -> object:
 def front_matter(page: Path) -> str:
     """The text of the page's front matter, or an empty string."""
     lines = page.read_text(encoding="utf-8", errors="replace").splitlines()
-    if not lines or lines[0].rstrip() != "---":
+    # Before a blank line, `---` is a slide break, as in Pandoc.
+    if len(lines) < 2 or lines[0].rstrip() != "---" or not lines[1].strip():
         return ""
     for number, line in enumerate(lines[1:], 1):
         if line.strip() in ("---", "..."):
