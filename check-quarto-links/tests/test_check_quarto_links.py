@@ -557,10 +557,10 @@ def test_heading_html_comment_is_left_out_of_its_id(tmp_path, monkeypatch):
     assert got == [("a.qmd", 1, "plain-and-simple-a-comment")]
 
 
-# Each page's headings, with the ids `quarto pandoc -t html` gives them.
+# Each page's headings, with the ids that the page `quarto pandoc -t html` writes has.
 @pytest.mark.parametrize("page, ids", [
     ("# A b {#x}\n\n# A b\n\n# A b {.unnumbered}\n", {"x", "a-b", "a-b-1"}),
-    ("# T {.c #x}\n\n# U {- #y}\n", {"x", "y"}),
+    ("# T {.c #x k=\"a b\"}\n\n# U {- #y}\n", {"x", "y"}),
     ("# T (note) {#x}\n\n# U <!-- c --> {#y}\n\n## V ## {#z}\n", {"x", "y", "z"}),
     ("# T {#1x}\n\n# U {#\u00e9x}\n", {"1x", "\u00e9x"}),
     # An own id is taken, so the automatic ones are numbered past it.
@@ -570,15 +570,23 @@ def test_heading_html_comment_is_left_out_of_its_id(tmp_path, monkeypatch):
     ("# [text]{#x}\n", {"x", "text"}),
     ("# [text](u){#x}\n", {"x", "text"}),
     ("# `code`{#x}\n", {"x", "code"}),
-    # A `#` line in a code block is a comment.
-    ("# T\n\n```{r}\n# Load data\n# T {#t-1}\n```\n\n# T\n", {"t", "t-1"}),
+    ("# <http://a.com>{#x}\n", {"x", "httpa.com"}),
+    ("# T {#x #y}\n", {"y"}),
+    # blank_non_prose() blanks these headings, which are real.
+    ("```a``` is code.\n\n# Real heading\n", {"real-heading"}),
+    ("Use `<!--` to open.\n\n# Real heading\n\nand `-->` to close.\n", {"real-heading"}),
 ])
 def test_page_ids_match_pandoc(tmp_path, page, ids):
     assert ql.page_ids("b.qmd", {"b.qmd": page}, tmp_path, {"b.qmd"}) == ids
 
 
 def test_hash_inside_an_attribute_value_is_not_an_own_id():
-    assert ql.heading_ids(['T {k="#x"}', "U {k='a #y'}"]) == {"t", "u"}
+    assert ql.heading_ids(['T {k="#x"}', "U {k='a #y'}", "V {k=#z}"]) == {"t", "u", "v"}
+
+
+@pytest.mark.parametrize("title", ["T {#x, y}", "T {#x/y}", "T {the #1 choice}"])
+def test_block_that_pandoc_reads_as_text_sets_no_id(title):
+    assert ql.heading_own_id(title) is None
 
 
 def test_link_to_the_automatic_id_of_a_heading_with_its_own_id_is_flagged(tmp_path, monkeypatch):

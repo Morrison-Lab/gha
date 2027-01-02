@@ -272,9 +272,11 @@ _CHUNK_LABEL_RE = re.compile(r"""^[ ]*#\|[ \t]*label:[ \t]*["']?([^"'\s]+)""", r
 # A chunk that writes raw output can emit headings and ids the source never shows.
 _ASIS_CHUNK_RE = re.compile(r"""^[ ]*#\|[ \t]*results:[ \t]*["']?asis\b""", re.M)
 _HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M)
-# The attribute block that ends a heading. One right after `]`, `)`, or a backtick
-# belongs to that span, link, or code, and an escaped one is plain text.
-_HEADING_ATTR_RE = re.compile(r"(?<![\])`\\])\{([^{}]*)\}$")
+# The attribute block that ends a heading. One right after `]`, `)`, `>`, or a backtick
+# can belong to a span, link, or code instead, and an escaped one is plain text. Those
+# do not match, so such a heading keeps its automatic id and no good link is reported.
+_HEADING_ATTR_RE = re.compile(r"(?<![\])>`\\])\{([^{}]*)\}$")
+_ATTR_TOKEN_RE = re.compile(r"[#.][\w:.\-]+|-|[\w:.\-]+=\S*")
 _QUOTED_VALUE_RE = re.compile(r""""[^"]*"|'[^']*'""")
 
 
@@ -283,8 +285,11 @@ def heading_own_id(title: str) -> Optional[str]:
     block = _HEADING_ATTR_RE.search(title)
     if block is None:
         return None
-    own = re.search(r"#([\w:.\-]+)", _QUOTED_VALUE_RE.sub("", block.group(1)))
-    return own.group(1) if own else None
+    tokens = _QUOTED_VALUE_RE.sub("", block.group(1)).split()
+    if not all(_ATTR_TOKEN_RE.fullmatch(token) for token in tokens):
+        return None  # Pandoc reads a block with any other token as text.
+    own_ids = [token[1:] for token in tokens if token.startswith("#")]
+    return own_ids[-1] if own_ids else None
 
 
 def heading_auto_id(title: str) -> str:
@@ -305,9 +310,8 @@ def heading_ids(titles: Sequence[str]) -> Set[str]:
 
     A heading that sets its own id gets no automatic one (gha#3451). Repeated
     automatic ids are numbered (examples, examples-1, ...), past any id that
-    a heading sets itself. The own ids are taken first, so the order in which
-    the page's files are read does not matter; that can add a number the page
-    lacks, and never drops an id it has.
+    a heading sets itself. The own ids are taken first, wherever they are on
+    the page, which can add a number the page lacks.
     """
     own_ids = [heading_own_id(title) for title in titles]
     ids = {own for own in own_ids if own}
@@ -350,9 +354,10 @@ def page_ids(
         ids.update(_BRACE_ID_RE.findall(prose))
         # Headings and chunk labels are read from the raw text: a code span
         # in a heading is part of its auto-id, and a label sits in a code block.
-        # A `#` that is blank in ``prose`` starts a code comment, not a heading.
-        titles += [m.group(1) for m in _HEADING_RE.finditer(text)
-                   if prose[text.index("#", m.start())] == "#"]
+        # So a `#` comment in a code block counts as a heading too, which can only
+        # hide a dead link. ``prose`` blanks some real headings, and skipping those
+        # would report good links.
+        titles += _HEADING_RE.findall(text)
         ids.update(m.group(1) for m in _CHUNK_LABEL_RE.finditer(text))
         for inc in include_targets(cur, text, doc_dir, root, tracked):
             if inc not in seen:
