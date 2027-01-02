@@ -247,6 +247,38 @@ run_lint_qmd() {
 }
 run_lint_qmd
 
+# CI's selftest workflows run over 100 content checks on the pull request's own
+# diff, and this wrapper knew only a few of them (gha#3440). The runner reads
+# the list from those workflows, so a new check needs no line here.
+run_content_checks() {
+  local label=content-checks script=content-checks/run-caller-checks.py
+  if [ ! -f "$script" ]; then
+    printf 'check-diff-scoped: %-18s SKIP (%s not present)\n' "$label" "$script"
+    note_unavailable "$label (script absent)"
+    return
+  fi
+  if ! python3 -c 'import yaml' >/dev/null 2>&1; then
+    printf 'check-diff-scoped: %-18s UNAVAILABLE (needs python3 and PyYAML)\n' "$label"
+    note_unavailable "$label (run pip install pyyaml)"
+    return
+  fi
+  printf 'check-diff-scoped: %-18s running against %s\n' "$label" "$base_ref"
+  local out rc=0
+  out="$(PYTHONIOENCODING=utf-8 python3 "$script" --base-ref "$base_ref" --no-fetch --no-merge 2>&1)" || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    # Some checks skip here as they do in CI, for want of files that gha lacks,
+    # so leave those lines out. Keep the calls that the runner cannot run, such
+    # as lint-markdown, since those can still fail in CI.
+    printf '%s\n' "$out" | grep -E '^(::warning|[0-9]+ (check\(s\) ran|call\(s\) cannot)|  )' | grep -vE '::Skipping ' || true
+    printf 'check-diff-scoped: %-18s OK\n\n' "$label"
+  else
+    printf '%s\n' "$out"
+    printf 'check-diff-scoped: %-18s FAILED\n\n' "$label" >&2
+    status=1
+  fi
+}
+run_content_checks
+
 if [ "$unavailable_count" -gt 0 ]; then
   printf 'check-diff-scoped: %s check(s) did not run: %s\n' \
     "$unavailable_count" "$unavailable_list" >&2
