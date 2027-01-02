@@ -317,3 +317,47 @@ def test_a_repository_that_calls_nothing_is_an_error(repo, capsys):
         path.unlink()
     assert rcl.main(["--repo", str(repo)]) == 2
     assert "no pull_request workflow" in capsys.readouterr().out
+
+
+OWN_DIFF = "${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}"
+
+
+def selftest(*steps):
+    """A workflow of one job whose steps run local checks, each a (name, inputs) pair."""
+    job = {"steps": [{"run": "true"}, *({"uses": f"./{name}", "with": inputs} for name, inputs in steps)]}
+    return rcl.yaml.safe_dump({"on": {"pull_request": None}, "jobs": {"a": job}})
+
+
+def test_a_selftest_step_on_the_own_diff_runs(repo, capsys):
+    write(repo / ".github/workflows/_selftest.yml", selftest(
+        ("check-serial-comma", {"base-ref": OWN_DIFF, "paths-ignore": "skip/**"})))
+    write(repo / "page.qmd", "Samples, splits and results.\n")
+    write(repo / "skip/page.qmd", "Samples, splits and results.\n")
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo)]) == 1
+    out = capsys.readouterr().out
+    assert "FAILED: check-serial-comma (_selftest.yml)" in out
+    assert "file=page.qmd" in out
+    assert "file=skip/page.qmd" not in out
+
+
+@pytest.mark.parametrize("base", [None, "", "HEAD", "HEAD^1", "all"])
+def test_a_selftest_step_on_a_fixture_is_left_out(repo, base):
+    inputs = {} if base is None else {"base-ref": base}
+    write(repo / ".github/workflows/_selftest.yml", selftest(("check-serial-comma", inputs)))
+    assert "check-serial-comma" not in [call.name for call in rcl.find_calls(repo)]
+
+
+def test_a_local_step_gets_no_note_about_the_reusable_workflow(repo, capsys):
+    # check-term-links' workflow builds terms-dirs, and a local step does not run it.
+    write(repo / ".github/workflows/_selftest.yml", selftest(("check-term-links", {"base-ref": OWN_DIFF})))
+    git(repo, "add", "-A")
+    rcl.main(["--repo", str(repo)])
+    assert "terms-dirs" not in capsys.readouterr().out
+
+
+def test_a_local_action_that_is_no_check_is_named(repo, capsys):
+    write(repo / ".github/workflows/_selftest.yml", selftest(("lint-markdown", {"base-ref": OWN_DIFF})))
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "  lint-markdown (_selftest.yml)" in capsys.readouterr().out

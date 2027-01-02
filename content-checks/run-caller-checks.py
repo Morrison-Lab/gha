@@ -15,7 +15,9 @@ It reads each workflow that runs on ``pull_request``, finds its calls to
 - each standalone caller of a check that has the bundled shape (see
   ``run-content-checks.py``), with the caller's ``with:`` values;
 - each caller of ``check-ai-tells``, which is an R script, when ``Rscript`` is
-  on the PATH.
+  on the PATH;
+- in gha itself, each step that runs a local check on the pull request's own
+  diff (gha#3440).
 
 It then lists the calls it could not run, such as a link check that needs
 lychee or a suite that installs packages, and the inputs it could not give a
@@ -62,6 +64,10 @@ sys.modules["run_content_checks"] = rcc
 _spec.loader.exec_module(rcc)
 
 CALL_RE = re.compile(r"[\w.-]+/gha/\.github/workflows/([\w.-]+)\.ya?ml(?:@.*)?")
+# gha runs its own checks as local steps. Most of those steps test a fixture; the
+# ones that read the pull request's own diff say so in this ``base-ref`` value.
+LOCAL_RE = re.compile(r"\./([\w.-]+)/?")
+OWN_DIFF = "github.event_name == 'pull_request'"
 # Inputs about the CI job itself: its runner and what it checks out.
 CI_ONLY = {"runs-on", "python-version", "submodules", "submodule-paths"}
 SKIP_RE = re.compile(r"\bskipping the\b|\bcheck (?:was |is )?skipped\b|::Skipping ", re.IGNORECASE)
@@ -81,6 +87,7 @@ class Call:
     name: str  # the gha workflow it calls, without .yml
     inputs: dict
     reason: str = ""  # why it cannot run here, when a tool is missing
+    local: bool = False  # a step that runs the check itself, not its workflow
 
 
 @dataclass
@@ -113,6 +120,18 @@ def find_calls(repo: Path) -> list[Call]:
             called = CALL_RE.fullmatch(str((job or {}).get("uses", "")).strip())
             if called:
                 calls.append(Call(path.name, called.group(1), job.get("with") or {}))
+            calls += local_calls(path.name, (job or {}).get("steps") or [])
+    return calls
+
+
+def local_calls(workflow: str, steps: list[dict]) -> list[Call]:
+    """The steps that run one of this repository's own checks on the pull request's diff."""
+    calls = []
+    for step in steps:
+        called = LOCAL_RE.fullmatch(str(step.get("uses", "")).strip())
+        inputs = step.get("with") or {}
+        if called and OWN_DIFF in str(inputs.get("base-ref", "")):
+            calls.append(Call(workflow, called.group(1), inputs, local=True))
     return calls
 
 
@@ -178,8 +197,9 @@ def plan_jobs(calls: list[Call], checks: dict, tree: Path, base_ref: str,
             continue
         elif call.name in checks or call.name in r_checks:
             config, notes = caller_config(call, {**checks, **r_checks}[call.name])
-            notes += [f"CI builds '{name}' in a step that does not run here"
-                      for name in computed_inputs(call.name) if name not in event_inputs]
+            if not call.local:
+                notes += [f"CI builds '{name}' in a step that does not run here"
+                          for name in computed_inputs(call.name) if name not in event_inputs]
             only = {call.name}
         else:
             not_run.append(call)
