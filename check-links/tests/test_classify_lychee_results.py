@@ -435,6 +435,19 @@ def test_a_cached_repeat_of_a_bad_certificate_is_judged_the_same_way(tmp_path, r
     assert proc.stdout.count("::error file=new.md") == 2, proc.stdout
 
 
+def test_a_cached_repeat_on_an_old_line_names_the_certificate_that_an_added_line_reports(tmp_path, repo):
+    url = "https://down.example/new"
+    found = {
+        "new.md": [network_error(BAD_CERTIFICATE_WORDINGS[0], url, 2)],
+        "old.md": [entry(url, None, 2, text="Error (cached)")],
+    }
+    proc, _ = run(tmp_path, report(found), base_ref="main", cwd=repo)
+    assert proc.returncode == 1, proc.stdout
+    assert "::error file=new.md,line=2::" in proc.stdout
+    assert "::warning file=old.md,line=2::" in proc.stdout
+    assert proc.stdout.count("the host sent a wrong or expired certificate") == 1, proc.stdout
+
+
 def test_an_unreachable_wording_inside_the_address_does_not_count(tmp_path):
     e = network_error("DNS resolution failed. Check hostname and DNS settings",
                       url="https://nowhere.invalid/?q=Network error: Connection refused")

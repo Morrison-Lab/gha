@@ -21,8 +21,8 @@ Environment:
   LYCHEE_JSON      path to lychee's ``--format json`` report (required)
   LYCHEE_EXIT      lychee's exit code (required): 0 clean, 2 link failures,
                    anything else a tool or configuration error
-  LINKS_BASE_REF   which 5xx and unreachable-host failures block: ``all``
-                   (the composite's default) means every one does, as lychee
+  LINKS_BASE_REF   which 5xx, unreachable-host and bad-certificate failures
+                   block: ``all`` (the composite's default) means every one does, as lychee
                    itself decides; empty means none do (no line is known to
                    be added, as on a push); anything else is a git ref, and
                    one blocks only when it is on a line added since the
@@ -518,7 +518,8 @@ def _scope(base_ref: str) -> Callable[[str, dict], bool]:
     except (subprocess.CalledProcessError, OSError) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
         print(f"::warning::cannot diff against base-ref {base_ref!r} "
-              f"({detail.strip()}); every 5xx and unreachable host blocks this run.")
+              f"({detail.strip()}); every 5xx, unreachable host and bad "
+              "certificate blocks this run.")
         return lambda path, entry: True
 
 
@@ -569,7 +570,7 @@ def main() -> int:
         e.get("url") for _, e in demoted if _UNTRUSTED_CERTIFICATE in _describe(e)
     }
     bad_certificate_urls = {
-        e.get("url") for _, e in demoted if bad_certificate(e)
+        e.get("url") for _, e in blocking + demoted if bad_certificate(e)
     }
     root = _repo_root()
     for path, entry in demoted:
