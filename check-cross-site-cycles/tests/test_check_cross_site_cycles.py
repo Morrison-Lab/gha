@@ -59,6 +59,7 @@ class CrossSiteCycles(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("::error title=check-cross-site-cycles::", out)
         self.assertIn(": a/p#def-w -> b/q#def-y -> a/p#def-x -> a/p#def-w.", out)
+        self.assertIn("Do not point the link at Wikipedia", out)
 
     def test_a_new_link_inside_the_site_comes_before_an_old_link_that_leaves_it(self):
         here = graph("a", "p#def-aa > b/q#def-y", "p#def-zz > p#def-aa")

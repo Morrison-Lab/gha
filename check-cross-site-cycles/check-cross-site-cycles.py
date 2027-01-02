@@ -162,6 +162,11 @@ def load_others(urls, site, get):
     return others, published, unread
 
 
+# An outside link hides the loop from this check, and the two definitions still need each other.
+NO_OUTSIDE_LINK = ("Do not point the link at Wikipedia, Wiktionary, or another page outside the lab, and do not "
+                   "unlink the term: the definitions would still depend on each other.")
+
+
 def main(argv=None, get=fetch):
     """Run the check and return its exit code."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -193,8 +198,9 @@ def main(argv=None, get=fetch):
         loop = " -> ".join(loop_through(*link, edges, set(c)))
         level = "error" if a.fail else "warning"
         print(f"::{level} title=check-cross-site-cycles::These definitions or results depend on each other across "
-              f"sites, where each one uses the next: {loop}. Remove one of these links, or define one of the terms "
-              f"without the next one. The published graph of {here['site']} does not have the first link.")
+              f"sites, where each one uses the next: {loop}. The published graph of {here['site']} does not have the "
+              f"first link. Fix: decide which one comes first, and reword it so that it does not use the later one."
+              f" {NO_OUTSIDE_LINK}")
     return 1 if (new and a.fail) else 0
 
 
