@@ -25,7 +25,8 @@
 - When the definition only mentions the later term in an aside, move the aside to a remark beside the later term.
 - Do not point a link at Wikipedia, Wiktionary, or another page outside the lab to end a cycle, and do not unlink the term.
   Both hide the cycle from this check, and the two definitions still depend on each other
-  (Ezra, 2027-01-01: "don't use external links to avoid loops; solve them properly").
+  (Ezra, 2027-01-01: "don't use external links to avoid loops;
+  solve them properly").
 
 ## Known gaps
 
