@@ -274,7 +274,7 @@ _ASIS_CHUNK_RE = re.compile(r"""^[ ]*#\|[ \t]*results:[ \t]*["']?asis\b""", re.M
 _HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", re.M)
 # The attribute block that ends a heading. One right after `]`, `)`, `>`, or a backtick
 # can belong to a span, link, or code instead, and an escaped one is plain text. Those
-# do not match, so such a heading keeps its automatic id and no good link is reported.
+# do not match, so the automatic id of such a heading stays accepted.
 _HEADING_ATTR_RE = re.compile(r"(?<![\])>`\\])\{([^{}]*)\}$")
 _ATTR_TOKEN_RE = re.compile(r"[#.][\w:.\-]+|-|[\w:.\-]+=\S*")
 _QUOTED_VALUE_RE = re.compile(r""""[^"]*"|'[^']*'""")
@@ -287,7 +287,7 @@ def heading_own_id(title: str) -> Optional[str]:
         return None
     tokens = _QUOTED_VALUE_RE.sub("", block.group(1)).split()
     if not all(_ATTR_TOKEN_RE.fullmatch(token) for token in tokens):
-        return None  # Pandoc reads a block with any other token as text.
+        return None  # Mostly text to Pandoc, as in {the #1 choice}.
     own_ids = [token[1:] for token in tokens if token.startswith("#")]
     return own_ids[-1] if own_ids else None
 

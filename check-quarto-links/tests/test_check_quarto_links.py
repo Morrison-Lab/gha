@@ -557,7 +557,7 @@ def test_heading_html_comment_is_left_out_of_its_id(tmp_path, monkeypatch):
     assert got == [("a.qmd", 1, "plain-and-simple-a-comment")]
 
 
-# Each page's headings, with the ids that the page `quarto pandoc -t html` writes has.
+# Each page's headings, with the ids in Pandoc's HTML for them.
 @pytest.mark.parametrize("page, ids", [
     ("# A b {#x}\n\n# A b\n\n# A b {.unnumbered}\n", {"x", "a-b", "a-b-1"}),
     ("# T {.c #x k=\"a b\"}\n\n# U {- #y}\n", {"x", "y"}),
