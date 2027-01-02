@@ -21,8 +21,8 @@ Environment:
   LYCHEE_JSON      path to lychee's ``--format json`` report (required)
   LYCHEE_EXIT      lychee's exit code (required): 0 clean, 2 link failures,
                    anything else a tool or configuration error
-  LINKS_BASE_REF   which 5xx and unreachable-host failures block: ``all``
-                   (the composite's default) means every one does, as lychee
+  LINKS_BASE_REF   which 5xx, unreachable-host and bad-certificate failures
+                   block: ``all`` (the composite's default) means every one does, as lychee
                    itself decides; empty means none do (no line is known to
                    be added, as on a push); anything else is a git ref, and
                    one blocks only when it is on a line added since the
@@ -220,17 +220,37 @@ def untrusted_certificate(key: str, entry: dict) -> bool:
     return key == "error_map" and _UNTRUSTED_CERTIFICATE in text
 
 
-def cached_untrusted_certificate(key: str, entry: dict, untrusted_urls: set) -> bool:
-    """True for a repeat of a link whose certificate lychee already rejected.
+def cached_repeat(key: str, entry: dict, urls: set) -> bool:
+    """True for a repeat of a link that lychee already reported.
 
     lychee reports a URL it meets again in another file as "Error (cached)",
-    with none of the first report's wording, so the text test above misses it
+    with none of the first report's wording, so a text test misses it
     and the repeat blocks while the first warns (rme#1439: web.stanford.edu).
     The "Error (cached)" wording was read from rme's lychee 0.24 log on 2026-11-03.
     """
     text = (entry.get("status") or {}).get("text") or ""
     is_cached_error = key == "error_map" and text.startswith("Error (cached)")
-    return is_cached_error and entry.get("url") in untrusted_urls
+    return is_cached_error and entry.get("url") in urls
+
+
+# The other wordings lychee 0.25.0 gives a certificate it rejects, from
+# analyze_certificate_error() in its lychee-lib/src/utils/reqwest.rs.
+_BAD_CERTIFICATE_RE = re.compile(
+    r"^Network error: SSL certificate (?:error|expired|hostname mismatch|verification failed)\b"
+)
+
+
+def bad_certificate(entry: dict) -> bool:
+    """True for a link whose host sent a wrong or expired certificate.
+
+    That is a fault of the host, which a pull request that does not add the
+    link cannot fix (gha#3460: theory.cs.princeton.edu on 2027-01-02 failed
+    acc#148, which touched no link). A misspelled host name can give the same
+    wording, so it blocks the pull request that adds the link, and every run
+    on no pull request, which reports a fault that lasts.
+    """
+    text = (entry.get("status") or {}).get("text") or ""
+    return _BAD_CERTIFICATE_RE.match(text) is not None
 
 
 # The wordings lychee 0.25.0 gives a connection that was not made or was cut,
@@ -347,7 +367,7 @@ def unreachable_host(key: str, entry: dict) -> bool:
     A host name that does not exist is not included: a misspelled or lapsed
     name is a dead link.
     Nor is a certificate, TLS, redirect or malformed-response error: there
-    the host did answer.
+    the host did answer. bad_certificate() covers the certificate.
     """
     if key == "timeout_map":
         return True
@@ -358,13 +378,6 @@ def unreachable_host(key: str, entry: dict) -> bool:
         and _UNREACHABLE_RE.match(text) is not None
         and not missing_host(entry)
     )
-
-
-def cached_unreachable_host(key: str, entry: dict, unreachable_urls: set) -> bool:
-    """True for an "Error (cached)" repeat of a URL whose host did not answer."""
-    text = (entry.get("status") or {}).get("text") or ""
-    is_cached_error = key == "error_map" and text.startswith("Error (cached)")
-    return is_cached_error and entry.get("url") in unreachable_urls
 
 
 def quarto_anchor(entry: dict) -> bool:
@@ -383,13 +396,16 @@ def quarto_anchor(entry: dict) -> bool:
 
 
 def classify(
-    listed: List[Tuple[str, str, dict]], blocks_transient: Callable[[str, dict], bool]
+    listed: List[Tuple[str, str, dict]],
+    blocks_transient: Callable[[str, dict], bool],
+    blocks_certificate: Callable[[str, dict], bool],
 ) -> Tuple[List[Tuple[str, dict]], List[Tuple[str, dict]]]:
     """Split failures into (blocking, demoted).
 
     Demoted are an untrusted certificate anywhere, and, off the diff, an
-    error_map 5xx, a host that did not answer (with its cached repeats), or a
-    404 from a site that is down as a whole.
+    error_map 5xx, a host that did not answer or sent a wrong or expired
+    certificate (each with its cached repeats), or a 404 from a site that is
+    down as a whole.
     """
     blocking: List[Tuple[str, dict]] = []
     demoted: List[Tuple[str, dict]] = []
@@ -399,18 +415,25 @@ def classify(
     unreachable_urls = {
         e.get("url") for k, _, e in listed if unreachable_host(k, e)
     }
+    bad_certificate_urls = {
+        e.get("url") for _, _, e in listed if bad_certificate(e)
+    }
     for key, path, entry in listed:
         code = _status_code(entry)
         transient = (
             (key == "error_map" and code is not None and 500 <= code <= 599)
             or unreachable_host(key, entry)
-            or cached_unreachable_host(key, entry, unreachable_urls)
+            or cached_repeat(key, entry, unreachable_urls)
             or site_is_down(key, entry)
+        )
+        certificate = (
+            bad_certificate(entry) or cached_repeat(key, entry, bad_certificate_urls)
         )
         if (
             untrusted_certificate(key, entry)
-            or cached_untrusted_certificate(key, entry, untrusted_urls)
+            or cached_repeat(key, entry, untrusted_urls)
             or (transient and not blocks_transient(path, entry))
+            or (certificate and not blocks_certificate(path, entry))
         ):
             demoted.append((path, entry))
         else:
@@ -476,8 +499,9 @@ def _summary(blocking, demoted, root: Optional[str] = None) -> str:
     out = ["## Link check", ""]
     out.append(f"{len(blocking)} blocking failure(s), {len(demoted)} demoted warning(s).")
     for title, rows in (("Blocking", blocking),
-                        ("Demoted (a 5xx, unreachable host or site that is down on a link "
-                         "not added here, or an untrusted certificate)", demoted)):
+                        ("Demoted (a 5xx, unreachable host, site that is down or bad "
+                         "certificate on a link not added here, or an untrusted "
+                         "certificate)", demoted)):
         if rows:
             out += ["", f"### {title}", ""]
             out += [f"- {_code_span(_display_path(p, root))}: {_describe(e)}" for p, e in rows]
@@ -494,7 +518,8 @@ def _scope(base_ref: str) -> Callable[[str, dict], bool]:
     except (subprocess.CalledProcessError, OSError) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
         print(f"::warning::cannot diff against base-ref {base_ref!r} "
-              f"({detail.strip()}); every 5xx and unreachable host blocks this run.")
+              f"({detail.strip()}); every 5xx, unreachable host and bad "
+              "certificate blocks this run.")
         return lambda path, entry: True
 
 
@@ -538,17 +563,25 @@ def main() -> int:
     if len(links) < len(listed):
         print(f"Not judged: {len(listed) - len(links)} link(s) to an anchor in a Quarto "
               "file. Set check-fragments in check-quarto-links to check them.")
-    blocking, demoted = classify(links, _scope(base_ref))
+    scope = _scope(base_ref)
+    # With no diff base, no pull request is held up, so the run reports the certificate.
+    blocking, demoted = classify(links, scope, scope if base_ref else _scope("all"))
     untrusted_urls = {
         e.get("url") for _, e in demoted if _UNTRUSTED_CERTIFICATE in _describe(e)
     }
+    bad_certificate_urls = {
+        e.get("url") for _, e in blocking + demoted if bad_certificate(e)
+    }
     root = _repo_root()
     for path, entry in demoted:
-        if _UNTRUSTED_CERTIFICATE in _describe(entry) or cached_untrusted_certificate(
+        if _UNTRUSTED_CERTIFICATE in _describe(entry) or cached_repeat(
             "error_map", entry, untrusted_urls
         ):
             why = (" (the host's certificate is not trusted, so the link is unverified, "
                    "not known dead; not failing the check)")
+        elif entry.get("url") in bad_certificate_urls:
+            why = (" (the host sent a wrong or expired certificate, on a link this change "
+                   "does not add; not failing the check)")
         elif _status_code(entry) == 404:  # only site_is_down() demotes a 404
             why = (" (host is down, its home page is a 404 too, on a link this change "
                    "does not add; not failing the check)")

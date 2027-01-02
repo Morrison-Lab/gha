@@ -378,8 +378,6 @@ def test_every_unreachable_wording_warns_off_the_diff_and_blocks_under_all(tmp_p
 @pytest.mark.parametrize("wording", [
     "DNS resolution failed. Check hostname and DNS settings",
     "DNS resolution failed - check hostname spelling",
-    "SSL certificate expired. Site needs to renew certificate",
-    "SSL certificate hostname mismatch. Check URL spelling",
     "TLS handshake failed. Check SSL/TLS configuration",
     "Too many redirects - check for redirect loops",
     "Invalid response data. Server sent malformed response",
@@ -390,6 +388,64 @@ def test_an_error_that_is_not_about_reaching_the_host_still_fails(tmp_path, word
     proc, _ = run(tmp_path, report({"a.md": [network_error(wording)]}))
     assert proc.returncode == 1, proc.stdout
     assert "::error file=a.md,line=2::" in proc.stdout
+
+
+# The first is the wording of acc run 53283174699 on 2027-01-02 (gha#3460);
+# the rest are read from lychee 0.25.0's utils/reqwest.rs.
+BAD_CERTIFICATE_WORDINGS = [
+    "SSL certificate error. Check certificate validity",
+    "SSL certificate expired. Site needs to renew certificate",
+    "SSL certificate hostname mismatch. Check URL spelling",
+    "SSL certificate verification failed. Check certificate validity",
+]
+
+
+@pytest.mark.parametrize("wording", BAD_CERTIFICATE_WORDINGS)
+@pytest.mark.parametrize("base_ref", ["", "all"])
+def test_a_bad_certificate_fails_a_run_on_no_pull_request(tmp_path, wording, base_ref):
+    proc, _ = run(tmp_path, report({"a.md": [network_error(wording)]}), base_ref=base_ref)
+    assert proc.returncode == 1, proc.stdout
+    assert "::error file=a.md,line=2::" in proc.stdout
+
+
+@pytest.mark.parametrize("wording", BAD_CERTIFICATE_WORDINGS)
+def test_a_bad_certificate_fails_only_the_change_that_adds_the_link(tmp_path, repo, wording):
+    old = network_error(wording, "https://down.example/old", 2)
+    new = network_error(wording, "https://down.example/new", 2)
+    proc, _ = run(tmp_path, report({"old.md": [old]}), base_ref="main", cwd=repo)
+    assert proc.returncode == 0, proc.stdout
+    assert "::warning file=old.md,line=2::" in proc.stdout
+    assert "(the host sent a wrong or expired certificate, on a link this change" in proc.stdout
+    proc, _ = run(tmp_path, report({"old.md": [old], "new.md": [new]}), base_ref="main", cwd=repo)
+    assert proc.returncode == 1, proc.stdout
+    assert "::error file=new.md,line=2::" in proc.stdout
+    assert "::warning file=old.md,line=2::" in proc.stdout
+
+
+def test_a_cached_repeat_of_a_bad_certificate_is_judged_the_same_way(tmp_path, repo):
+    wording = BAD_CERTIFICATE_WORDINGS[0]
+    found = {}
+    for path, url in (("old.md", "https://down.example/old"), ("new.md", "https://down.example/new")):
+        found[path] = [network_error(wording, url, 2), entry(url, None, 2, text="Error (cached)")]
+    proc, _ = run(tmp_path, report({"old.md": found["old.md"]}), base_ref="main", cwd=repo)
+    assert proc.returncode == 0, proc.stdout
+    assert proc.stdout.count("wrong or expired certificate") == 2, proc.stdout
+    proc, _ = run(tmp_path, report(found), base_ref="main", cwd=repo)
+    assert proc.returncode == 1, proc.stdout
+    assert proc.stdout.count("::error file=new.md") == 2, proc.stdout
+
+
+def test_a_cached_repeat_on_an_old_line_names_the_certificate_that_an_added_line_reports(tmp_path, repo):
+    url = "https://down.example/new"
+    found = {
+        "new.md": [network_error(BAD_CERTIFICATE_WORDINGS[0], url, 2)],
+        "old.md": [entry(url, None, 2, text="Error (cached)")],
+    }
+    proc, _ = run(tmp_path, report(found), base_ref="main", cwd=repo)
+    assert proc.returncode == 1, proc.stdout
+    assert "::error file=new.md,line=2::" in proc.stdout
+    assert "::warning file=old.md,line=2::" in proc.stdout
+    assert proc.stdout.count("the host sent a wrong or expired certificate") == 1, proc.stdout
 
 
 def test_an_unreachable_wording_inside_the_address_does_not_count(tmp_path):

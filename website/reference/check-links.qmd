@@ -36,8 +36,9 @@ even when the config sets `include_fragments`.
 A directory in `lychee-args` includes its `.qmd` files.
 
 A 404, a host name that does not exist, or any other network error
-fails the check wherever the link is.
-The one exception is a network error saying the certificate is not trusted
+fails the check wherever the link is,
+apart from the cases that follow.
+One is a network error saying the certificate is not trusted
 ("SSL certificate not trusted"):
 it is a fault of the host's certificate chain
 or the runner's trust store,
@@ -60,6 +61,10 @@ since the whole site is down (gha#3201).
 The check asks the host for its home page to find out.
 A host that never had a home page looks the same,
 so a dead link there fails only the pull request that adds it.
+A wrong or expired certificate fails a pull request only when the PR adds the link,
+since the fault is the host's (gha#3460).
+It still fails every run that is not on a pull request,
+so a fault that lasts is reported.
 A host name that does not exist still fails the check,
 because a misspelled or lapsed name is a dead link.
 lychee reports it with the same words as a failed connection,
