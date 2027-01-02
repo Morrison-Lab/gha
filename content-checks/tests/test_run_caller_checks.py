@@ -98,14 +98,164 @@ def test_a_whole_tree_caller_scans_the_whole_tree(repo):
     assert rcl.main(["--repo", str(repo), *base]) == 1
 
 
-def test_an_input_ci_builds_is_named(repo, capsys):
-    write(repo / ".github/workflows/check-term-links.yml",
-          caller("check-term-links", "terms-from: Morrison-Lab/mds"))
+@pytest.fixture
+def github(tmp_path, monkeypatch):
+    """A folder that stands in for github.com, where ``lab/terms`` defines "widget"."""
+    folder = tmp_path / "github"
+    site = folder / "lab" / "terms.git"
+    site.mkdir(parents=True)
+    git(site, "init", "-q")
+    write(site / "page.qmd", "::: {#def-widget}\n\n#### Widget {.unnumbered}\n\nA **widget** is a part.\n\n:::\n")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "site")
+    config = tmp_path / "gitconfig"
+    config.write_text(f'[url "{folder}/"]\n\tinsteadOf = https://x-access-token:token@github.com/\n')  # phi-allow
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    monkeypatch.setenv("GH_TOKEN", "token")
+    return folder
+
+
+def call_term_links(repo, sites):
+    """Add a caller of check-term-links that names ``sites``, and a page that uses "widget"."""
+    write(repo / ".github/workflows/check-term-links.yml", caller("check-term-links", f"terms-from: {sites}"))
+    write(repo / "page.qmd", "Text.\n\nTurn the widget once.\n")
     git(repo, "add", "-A")
-    rcl.main(["--repo", str(repo)])
+
+
+def test_the_sites_a_caller_names_are_cloned_as_in_ci(repo, github, capsys):
+    call_term_links(repo, "lab/terms")
+    assert rcl.main(["--repo", str(repo)]) == 1
     out = capsys.readouterr().out
-    assert "check-term-links (check-term-links.yml): 'terms-from' has no effect here" in out
-    assert "CI builds 'terms-dirs' in a step that does not run here" in out
+    assert "FAILED: check-term-links (check-term-links.yml)" in out
+    assert "widget" in out
+    assert "so its result can differ" not in out
+
+
+@pytest.mark.parametrize("sites,options,reason", [
+    ("lab/missing", [], "could not clone the other sites it reads (fatal: "),
+    ("lab/terms", ["--no-fetch"], "reads other sites, which --no-fetch leaves out"),
+])
+def test_a_check_without_its_sites_is_named_and_not_run(repo, github, capsys, sites, options, reason):
+    call_term_links(repo, sites)
+    assert rcl.main(["--repo", str(repo), *options]) == 0
+    out = capsys.readouterr().out
+    assert f"check-term-links (check-term-links.yml): {reason}" in out
+    assert "1 check(s) ran, 0 failed." in out
+
+
+def test_the_list_names_the_check_and_clones_nothing(repo, github, capsys):
+    call_term_links(repo, "lab/missing")
+    assert rcl.main(["--repo", str(repo), "--list", "--no-merge"]) == 0
+    assert "check-term-links (check-term-links.yml)\n" in capsys.readouterr().out.split("cannot run here")[0]
+
+
+def test_a_repository_with_no_default_sites_gets_a_note(repo, github, capsys):
+    # A fork's name has no default, and CI runs under the original's name.
+    write(repo / ".github/workflows/check-term-links.yml", caller("check-term-links"))
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo)]) == 0
+    out = capsys.readouterr().out
+    assert "' has no default sites" in out
+    assert "turned them off" not in out
+    call_term_links(repo, "none")
+    assert rcl.main(["--repo", str(repo)]) == 0
+    assert "' has no default sites or its caller turned them off" in capsys.readouterr().out
+
+
+def test_a_repository_with_no_origin_is_not_checked_against_no_sites(repo, github, capsys):
+    git(repo, "branch", "base")
+    git(repo, "remote", "remove", "origin")
+    # Naming one kind of site leaves the other kind to the default.
+    for given in ([], ["terms-from: lab/terms"], ["phrases-from: lab/terms"]):
+        write(repo / ".github/workflows/check-term-links.yml", caller("check-term-links", *given))
+        git(repo, "add", "-A")
+        assert rcl.main(["--repo", str(repo), "--base-ref", "base"]) == 0
+        assert "check-term-links (check-term-links.yml): can pick other sites by" in capsys.readouterr().out
+    call_term_links(repo, "lab/terms")
+    write(repo / ".github/workflows/check-term-links.yml",
+          caller("check-term-links", "terms-from: lab/terms\nphrases-from: none"))
+    git(repo, "add", "-A")
+    assert rcl.main(["--repo", str(repo), "--base-ref", "base"]) == 1
+
+
+def test_a_check_with_no_default_sites_runs_without_origin(repo, github, capsys):
+    write(repo / ".github/workflows/check-undefined-notation.yml", caller("check-undefined-notation"))
+    git(repo, "add", "-A")
+    git(repo, "branch", "base")
+    git(repo, "remote", "remove", "origin")
+    assert rcl.main(["--repo", str(repo), "--base-ref", "base"]) == 0
+    out = capsys.readouterr().out
+    assert "2 check(s) ran, 0 failed." in out
+    assert "check-undefined-notation (" not in out
+
+
+def test_an_error_message_holds_no_token():
+    output = "Cloning\nfatal: unable to access 'https://x-access-token:secret@github.com/a/b.git/'\n"  # phi-allow
+    assert rcl.last_error(output, "secret") == " (fatal: unable to access 'https://x-access-token:***@github.com/a/b.git/')"
+    assert rcl.last_error("fatal: no\n", "") == " (fatal: no)"
+    assert rcl.last_error("Cloning\n", "secret") == ""
+
+
+def test_given_folders_replace_the_sites(repo, tmp_path, capsys):
+    write(tmp_path / "own/page.qmd", "::: {#def-widget}\n\n#### Widget {.unnumbered}\n\nA **widget** is a part.\n\n:::\n")
+    call_term_links(repo, "lab/terms")
+    assert rcl.main(["--repo", str(repo), "--input", f"terms-dirs={tmp_path / 'own'}"]) == 1
+    assert "CI builds 'phrases-dirs' in a step that does not run here" in capsys.readouterr().out
+
+
+def test_the_default_sites_follow_the_repository(github, tmp_path):
+    # check-term-links' workflow picks them from the repository's name.
+    (github / "Morrison-Lab").mkdir()
+    for name in ("mds", "lads", "vcods"):
+        (github / "Morrison-Lab" / f"{name}.git").symlink_to(github / "lab" / "terms.git")
+    step, filled = rcl.clone_step("check-term-links")
+    call = rcl.Call("a.yml", "check-term-links", {})
+    values, reason = rcl.clone_sites(call, step, filled, rcl.Sites("Morrison-Lab/pds", tmp_path))
+    assert reason == ""
+    assert [Path(folder).name for folder in values["terms-dirs"].split()] == ["Morrison-Lab__mds"]
+    assert [Path(folder).name for folder in values["phrases-dirs"].split()] == ["Morrison-Lab__lads", "Morrison-Lab__vcods"]
+    (github / "Morrison-Lab" / "vcods.git").unlink()
+    other = tmp_path / "again"
+    other.mkdir()
+    # CI warns about a default site that it cannot clone, and goes on without it.
+    assert rcl.clone_sites(call, step, filled, rcl.Sites("Morrison-Lab/pds", other))[1]
+
+
+def test_a_run_without_a_token_clones_public_sites(tmp_path, monkeypatch):
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    step, _ = rcl.clone_step("check-term-links")
+    env = rcl.step_environment(step, rcl.Call("a.yml", "check-term-links", {}), rcl.Sites("", tmp_path))
+    assert (env["GIT_TERMINAL_PROMPT"], env["GIT_ASKPASS"]) == ("0", "")
+    assert env["GIT_CONFIG_KEY_0"] == "url.https://github.com/.insteadOf"
+    assert env["GIT_CONFIG_VALUE_0"] == "https://x-access-token:@github.com/"
+
+
+@pytest.mark.parametrize("name,inputs", [
+    ("check-term-links", {"terms-dirs", "phrases-dirs"}),
+    ("check-undefined-notation", {"intro-dirs"}),
+    ("check-pr-size", set()),
+    ("check-double-inequalities", set()),
+])
+def test_the_cloning_step_of_each_workflow_is_found(name, inputs):
+    assert rcl.clone_step(name)[1].keys() == inputs
+
+
+def test_a_step_that_clones_nothing_is_not_run(tmp_path, monkeypatch):
+    write(tmp_path / ".github/workflows/check-x.yml", rcl.yaml.safe_dump({"jobs": {"x": {"steps": [
+        {"id": "body", "run": "echo text=a"}, {"with": {"pr-body": "${{ steps.body.outputs.text }}"}}]}}}))
+    monkeypatch.setattr(rcl.rcc, "GHA_ROOT", tmp_path)
+    assert rcl.clone_step("check-x") == ({}, {})
+
+
+@pytest.mark.parametrize("url", [
+    "https://github.com/lab/site.git", "https://github.com/lab/site", "git@github.com:lab/site.git",  # phi-allow
+    "http://127.0.0.1:80/git/lab/site/",
+])
+def test_the_repository_is_named_by_its_origin(repo, url):
+    git(repo, "remote", "set-url", "origin", url)
+    assert rcl.repository_slug(repo) == "lab/site"
+    git(repo, "remote", "remove", "origin")
+    assert rcl.repository_slug(repo) == ""
 
 
 TELL = "It is not just a tool, it is a seamless way to delve into data.\n"
@@ -352,8 +502,12 @@ def test_a_local_step_gets_no_note_about_the_reusable_workflow(repo, capsys):
     # check-term-links' workflow builds terms-dirs, and a local step does not run it.
     write(repo / ".github/workflows/_selftest.yml", selftest(("check-term-links", {"base-ref": OWN_DIFF})))
     git(repo, "add", "-A")
-    rcl.main(["--repo", str(repo)])
-    assert "terms-dirs" not in capsys.readouterr().out
+    # It clones nothing either, so it runs without the network.
+    rcl.main(["--repo", str(repo), "--no-fetch"])
+    out = capsys.readouterr().out
+    assert "terms-dirs" not in out
+    assert "check-term-links (_selftest.yml)" not in out
+    assert "2 check(s) ran" in out
 
 
 def test_a_local_action_that_is_no_check_is_named(repo, capsys):

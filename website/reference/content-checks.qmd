@@ -171,9 +171,17 @@ which is an R script
 It ends with what it knows it could not reproduce, so read those in CI:
 
 - a check that skipped, for example because a submodule is not checked out;
-- an input it could not give a check,
-  such as the prerequisite sites that `check-term-links.yml` clones;
+- an input it could not give a check;
 - a call it cannot run, such as a link check.
+
+`check-term-links` and `check-undefined-notation` read other sites.
+The script clones the sites that CI clones, which takes about a second each,
+and lists the check as not run when it cannot
+([gha#3449](https://github.com/Morrison-Lab/gha/issues/3449)).
+A private site needs a token in `GH_TOKEN`.
+The clones are of today's `main`, so the answer can differ from an older CI run's.
+In a fork, the default list of sites is empty, and the script says so when a check then reads no site.
+`--input "terms-dirs=<folders>"` uses your own clones instead.
 
 The checks read the merge of `origin/main` and your branch, as CI does,
 in a temporary worktree, so a definition main gained is seen,
@@ -185,6 +193,7 @@ Submodules are read as your checkout has them.
 
 - `--list` prints what would run.
 - `--no-merge` runs in the checkout, without merging the base.
+- `--no-fetch` uses no network, so a check that reads other sites is not run.
 - `--input-file pr-body=<file>` gives the pull request's description
   to the checks that read it.
 
