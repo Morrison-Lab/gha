@@ -227,6 +227,11 @@ class Links(unittest.TestCase):
                 "by [Bias](https://morrison-lab.github.io/sds/chapters/bias.html#def-bias), "
                 "not [gone](https://morrison-lab.github.io/sds/).")
 
+    def test_reference_to_another_site_names_the_missing_bundle(self):
+        with (mock.patch.dict(sys.modules, {"build_dependency_graph": None}),
+              self.assertRaisesRegex(SystemExit, "`dependency-graph` bundle")):
+            self.text("The [bias](@sds:def-bias).")
+
     def test_package_name_is_not_a_reference(self):
         self.assertEqual(self.text("Install lab/@def-ridge."), "Install lab/@def-ridge.")
 

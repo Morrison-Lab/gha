@@ -678,16 +678,16 @@ Callers use it as a step, `Morrison-Lab/gha/build-dependency-graph@v3`.
 It builds the prerequisite graph of a Quarto notes site's definition and result divs and ships the script that draws each div's graph.
 See [`build-dependency-graph/README.md`](build-dependency-graph/README.md).
 
+`check-cross-site-cycles` is a composite action that reads the graph built from a checkout
+and fails when a link in it closes a cycle through another site's published graph.
+See [`check-cross-site-cycles/NOTES.md`](check-cross-site-cycles/NOTES.md).
+
 ## Lab stubs (`make-lab-stubs`)
 
 `make-lab-stubs` holds a script, not an action.
 A notes site copies it with the `lab-stubs` bundle and runs it before the render.
 It writes downloadable copies of each lab page that hold the exercises and no solutions.
 See [`make-lab-stubs/README.md`](make-lab-stubs/README.md).
-
-`check-cross-site-cycles` is a composite action that reads the graph built from a checkout
-and fails when a link in it closes a cycle through another site's published graph.
-See [`check-cross-site-cycles/NOTES.md`](check-cross-site-cycles/NOTES.md).
 
 ## Content sync (`bump-submodule`, `sync-shared-fragments`, `sync-upstream`)
 

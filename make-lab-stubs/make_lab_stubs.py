@@ -353,7 +353,11 @@ def other_site_target(label: str) -> Target:
     """Where ``site:id`` lands, from that site's published index."""
     # The sites keep both scripts in `tools/`; gha keeps each in its own folder.
     sys.path.append(str(Path(__file__).resolve().parents[1] / "build-dependency-graph"))
-    import build_dependency_graph
+    try:
+        import build_dependency_graph
+    except ImportError:
+        sys.exit(f"@{label} is on another site, and build_dependency_graph.py, which finds it, is missing: "
+                 "add the `dependency-graph` bundle to sync-site-scaffolding.yml")
 
     name, _, id_ = label.partition(":")
     found = build_dependency_graph.indexed_target(name, id_, {}, Path(".quarto/cross-site-xrefs"))
