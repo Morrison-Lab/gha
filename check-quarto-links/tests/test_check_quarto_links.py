@@ -580,6 +580,70 @@ def test_page_ids_match_pandoc(tmp_path, page, ids):
     assert ql.page_ids("b.qmd", {"b.qmd": page}, tmp_path, {"b.qmd"}) == ids
 
 
+# Headings with the id in Pandoc's output for each (gha#3452).
+@pytest.mark.parametrize("title, auto_id", [
+    ("Student--teacher training", "studentteacher-training"),
+    ("You should be able to...", "you-should-be-able-to"),
+    ("wait ... then", "wait-then"),
+    ("The bridges of K&ouml;nigsberg", "the-bridges-of-k\u00f6nigsberg"),
+    # Pandoc reads hyphens in threes, then a pair; one left over stays.
+    ("A --- B", "a-b"),
+    ("A ---- B", "a---b"),
+    ("A ----- B", "a-b"),
+    ("A - B", "a---b"),
+    ("a....b", "a.b"),
+    # Code, math, and escaped characters stay as typed.
+    ("Use `a--b` now", "use-a--b-now"),
+    ("a ``b--`c--d`` e--f", "a-b--c--d-ef"),
+    ("Use `a&amp;b` now", "use-aampb-now"),
+    ("$x...y$ z--w", "x...y-zw"),
+    ("$$x--y$$ z--w", "x--y-zw"),
+    # So does the text of a bare web or mail address.
+    ("See <https://a.com/x--y> c--d", "see-httpsa.comx--y-cd"),
+    ("Ask <a--b@c.org> e--f", "ask-a--bc.org-ef"),  # phi-allow (a made-up address)
+    (r"a\--b", "a--b"),
+    (r"a\...b", "a...b"),
+    # Each `$` here is a price, and the lone backtick opens no code.
+    ("x 10$ -- 20$", "x-10-20"),
+    ("a $5--$6", "a-56"),
+    ("a $5 -- $ b", "a-5-b"),
+    ("`a--b d", "ab-d"),
+    ("AT&amp;T rule", "att-rule"),
+    ("a&nbsp;b", "a-b"),
+    ("a &mdash; b", "a-b"),
+    ("x &#8211; y &#x2013; z", "x-y-z"),
+    ("a&notanentity;b", "anotanentityb"),
+    ("[a--b](x--y.qmd) c", "ab-c"),
+    # An id starts at the first letter, accented or not.
+    ("2. \u00c9tude", "\u00e9tude"),
+    ("&#246; x", "\u00f6-x"),
+    ("\u00bd cup", "cup"),
+    ("\u2163 kings", "kings"),
+])
+def test_heading_auto_id_matches_pandoc(title, auto_id):
+    assert ql.heading_auto_id(title) == auto_id
+
+
+@pytest.mark.parametrize("title, own_id", [
+    ("T {.wide#sec-x}", "sec-x"),
+    ("T {#x#y}", "y"),
+    ("T {#x.b}", "x.b"),
+    ('T {k="v"#x}', "x"),
+])
+def test_own_id_that_touches_another_attribute(title, own_id):
+    assert ql.heading_own_id(title) == own_id
+
+
+def test_long_run_of_classes_is_read_in_linear_time():
+    # A pattern that can split this run in many ways would never finish.
+    assert ql.heading_own_id("T {" + ".a" * 2000 + "!}") is None
+
+
+def test_id_that_touches_the_class_of_a_div_is_defined(tmp_path):
+    page = "::: {.wide#sec-x}\ntext\n:::\n"
+    assert ql.page_ids("b.qmd", {"b.qmd": page}, tmp_path, {"b.qmd"}) == {"sec-x"}
+
+
 def test_hash_inside_an_attribute_value_is_not_an_own_id():
     assert ql.heading_ids(['T {k="#x"}', "U {k='a #y'}", "V {k=#z}"]) == {"t", "u", "v"}
 
