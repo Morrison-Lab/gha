@@ -600,7 +600,7 @@ def test_page_ids_match_pandoc(tmp_path, page, ids):
     ("$$x--y$$ z--w", "x--y-zw"),
     # So does the text of a bare web or mail address.
     ("See <https://a.com/x--y> c--d", "see-httpsa.comx--y-cd"),
-    ("Ask <a--b@c.org> e--f", "ask-a--bc.org-ef"),
+    ("Ask <a--b@c.org> e--f", "ask-a--bc.org-ef"),  # phi-allow (a made-up address)
     (r"a\--b", "a--b"),
     (r"a\...b", "a...b"),
     # Each `$` here is a price, and the lone backtick opens no code.
