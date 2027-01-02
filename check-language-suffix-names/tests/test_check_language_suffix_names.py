@@ -175,40 +175,6 @@ def test_a_custom_suffix_list():
     assert [(h.line, h.name) for h in hits] == [(3, "y_tf")]
 
 
-# -- a call that spans lines -------------------------------------------------
-
-@pytest.mark.parametrize("engine, code", [
-    ("{r}", ["persp(", "  x,", "  n_r = 1", ")"]),
-    ("{r}", ["hits[", "  n_r = 1", "]"]),
-    ("{python}", ["fit(", "    a_py, b_py, n_py=1,", ")"]),
-    ("{python}", ["def fit(", "    x,", "    n_py=1,", "):"]),
-    ("{r}", ["  persp(", "    x,", "    n_r = 1", "  )"]),
-    ("{r}", ["f(", "  g(", "    x", "  ),", "  n_r = 1", ")"]),
-])
-def test_a_keyword_argument_on_a_later_line_is_not_flagged(engine, code):
-    assert found(chunk(*code, engine=engine)) == []
-
-
-@pytest.mark.parametrize("engine, code, name", [
-    ("{r}", ["lapply(xs, function(x) {", "  n_r = 1", "})"], "n_r"),
-    ("{r}", ["local(", "  n_r <- 1", ")"], "n_r"),
-    ("{r}", ["f <- function(x) {", "  n_r = 1", "}"], "n_r"),
-    ("{python}", ["if x:", "    fit(x)", "    n_py = 1"], "n_py"),
-])
-def test_a_binding_inside_a_block_or_call_is_still_flagged(engine, code, name):
-    assert [hit[1] for hit in found(chunk(*code, engine=engine))] == [name]
-
-
-@pytest.mark.parametrize("engine, code, name", [
-    ("{python}", ['"""Fit the model', "(see the notes", '"""', "n_py = 1"], "n_py"),
-    ("{python}", ["def f():", '    """Fit', "    (the model's", '    """',
-                  "    n_py = 1"], "n_py"),
-    ("{julia}", ["function f(A)", "    y = solve(A')", "    n_jl = 1", "end"], "n_jl"),
-])
-def test_a_misread_bracket_does_not_hide_later_statements(engine, code, name):
-    assert [hit[1] for hit in found(chunk(*code, engine=engine))] == [name]
-
-
 # -- retired names -----------------------------------------------------------
 
 RETIRED = cln.Rules(cln.DEFAULT_SUFFIXES.split(), ["phi"])
@@ -250,6 +216,48 @@ def test_the_allow_comment_covers_a_retired_name():
 def test_the_retired_message_says_what_to_use_instead():
     msg = cln.format_message(cln.Finding(1, "Phi_new", retired="Phi"))
     assert "'Phi_new'" in msg and "'Phi'" in msg and "prose" in msg
+
+
+# -- a retired name in a call that spans lines -------------------------------------------------
+
+@pytest.mark.parametrize("engine, code", [
+    ("{r}", ["persp(", "  x,", "  phi = 1", ")"]),
+    ("{r}", ["hits[", "  phi = 1", "]"]),
+    ("{python}", ["fit(", "    phi, x, phi=1,", ")"]),
+    ("{python}", ["def fit(", "    x,", "    phi=1,", "):"]),
+    ("{r}", ["  persp(", "    x,", "    phi = 1", "  )"]),
+    ("{r}", ["f(", "  g(", "    x", "  ),", "  phi = 1", ")"]),
+])
+def test_a_keyword_argument_on_a_later_line_is_not_flagged(engine, code):
+    assert found(chunk(*code, engine=engine), RETIRED) == []
+
+
+@pytest.mark.parametrize("engine, code, name", [
+    ("{r}", ["lapply(xs, function(x) {", "  phi = 1", "})"], "phi"),
+    ("{r}", ["local(", "  phi <- 1", ")"], "phi"),
+    ("{r}", ["f <- function(x) {", "  phi = 1", "}"], "phi"),
+    ("{python}", ["if x:", "    fit(x)", "    phi = 1"], "phi"),
+])
+def test_a_binding_inside_a_block_or_call_is_still_flagged(engine, code, name):
+    assert [hit[1] for hit in found(chunk(*code, engine=engine), RETIRED)] == [name]
+
+
+@pytest.mark.parametrize("engine, code, name", [
+    ("{python}", ['"""Fit the model', "(see the notes", '"""', "phi = 1"], "phi"),
+    ("{python}", ["def f():", '    """Fit', "    (the model's", '    """',
+                  "    phi = 1"], "phi"),
+    ("{julia}", ["function f(A)", "    y = solve(A')", "    phi = 1", "end"], "phi"),
+])
+def test_a_misread_bracket_does_not_hide_later_statements(engine, code, name):
+    assert [hit[1] for hit in found(chunk(*code, engine=engine), RETIRED)] == [name]
+
+
+@pytest.mark.parametrize("engine, code, name", [
+    ("{julia}", ["for row in eachrow(X')", "    n_jl = 1", "end"], "n_jl"),
+    ("{python}", ["def f():", '    s = """', "a (b", '    """', "    n_py = 1"], "n_py"),
+])
+def test_the_suffix_rule_does_not_read_open_brackets(engine, code, name):
+    assert [hit[1] for hit in found(chunk(*code, engine=engine))] == [name]
 
 
 # -- the allow comment -------------------------------------------------------

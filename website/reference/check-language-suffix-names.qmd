@@ -60,9 +60,7 @@ The check does not flag:
   which readers would see in the rendered code;
 - an assignment to an element, such as `x_py[0] = 1`;
 - an assignment to an attribute, such as `obj.x_py = 1`;
-- a keyword argument, such as `f(n_py = 1)`,
-  or a parameter's default in a definition,
-  also on a later line that is indented deeper than the first;
+- a keyword argument, such as `f(n_py = 1)`;
 - a name inside a string or a comment;
 - a name that is only a suffix, such as `_py`;
 - a line carrying, or following a comment-only line that carries,
@@ -89,6 +87,12 @@ Every run prints how many lines and files it examined.
 - A string that spans lines can hide or invent a binding.
 - A target list that spans lines, such as `(a,` then `b_py) = f()`,
   is missed, since each line is read alone.
+- A keyword argument on a later line of a call
+  counts as a binding for the suffix rule.
+  The rule for `retired-names` passes it,
+  when the line is indented deeper than the first.
+- A bracket in a multi-line string, or after a Julia transpose such as `A'`,
+  can hide a retired name on the more deeply indented lines after it.
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
 

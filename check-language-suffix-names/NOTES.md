@@ -21,12 +21,11 @@
   84 hold a design vector, a design matrix, or a feature map, which the notes write as D since 2026-10-22.
   The other 7 hold a dropout rate or the loadings of a derived feature, which the notes still write as phi.
   The commits were acc fa92d01, cie 53179f8, itds ad3c4a7, lads cc9b434, lds d3a5a47c6, mcs 1e89566, mds 9fa5f0b, pds 3a982ce, rme a39b00f, sds c264eb5, vcods 99678f3, and win 07c4c57.
-- A line inside an open `(` or `[` gives a keyword argument with `=`, not a binding.
+- For the retired names only, `=` on a line inside an open `(` or `[` gives a keyword argument, not a binding.
   `persp()` takes an angle named `phi`, and plot code writes it on a line of its own.
   The script reads one line at a time, so it can misread a bracket in a multi-line string or after Julia's `A'` as open.
-  A line that is indented no deeper than the one that opened the bracket therefore drops it,
-  and such a misread cannot hide the statements after it at that depth.
-  On the same sites this took the suffix rule from 674 findings to 671, and the 3 that left were call arguments.
+  A line that is indented no deeper than the one that opened the bracket drops it, but deeper lines can still hide a retired name.
+  The suffix rule does not read open brackets, so that it keeps every finding that it had.
 
 ## Tests
 

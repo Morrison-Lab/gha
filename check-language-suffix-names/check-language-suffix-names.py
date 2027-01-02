@@ -47,7 +47,8 @@ What is not flagged:
   the name is not new, and renaming it is the rename sweep's job, so the
   edit needs no allow comment, which readers would see in the rendered code;
 - an element or attribute assignment, ``x_py[0] = 1``, ``obj.x_py = 1``;
-- a keyword argument, ``f(n_py = 1)``, also on a later line of a call;
+- a keyword argument, ``f(n_py = 1)``.  On a later line of a call, only the
+  retired-name rule passes it;
 - a name inside a string or a comment;
 - a line carrying, or following a comment-only line that carries,
   ``# check-language-suffix-names: allow: <reason>``.  The reason is
@@ -296,15 +297,23 @@ def retired_word_of(name: str, retired: List[str]) -> Optional[str]:
                  if word.lower() in listed), None)
 
 
-def judge_name(number: int, name: str, rules: Rules) -> List[Finding]:
-    """The findings for ``name``, bound on line ``number``."""
+def judge_line(number: int, code: str, language: str, rules: Rules,
+               in_call: bool) -> List[Finding]:
+    """The findings on line ``number``, whose stripped text is ``code``.
+
+    Only the retired-name rule uses ``in_call``, which a misread bracket can
+    set wrongly.  ``persp(..., phi = 25)`` needs it, and the suffix rule must
+    not miss a name because of it.
+    """
     found: List[Finding] = []
-    suffix = suffix_of(name, rules.suffixes)
-    if suffix:
-        found.append(Finding(number, name, suffix=suffix))
-    retired = retired_word_of(name, rules.retired)
-    if retired:
-        found.append(Finding(number, name, retired=retired))
+    for name in dict.fromkeys(bound_names(code, language)):
+        suffix = suffix_of(name, rules.suffixes)
+        if suffix:
+            found.append(Finding(number, name, suffix=suffix))
+    for name in dict.fromkeys(bound_names(code, language, in_call)):
+        retired = retired_word_of(name, rules.retired)
+        if retired:
+            found.append(Finding(number, name, retired=retired))
     return found
 
 
@@ -327,8 +336,7 @@ def scan_code(lines: List[Tuple[int, str]], language: str,
         previous_allows = False
         if exempt:
             continue
-        for name in dict.fromkeys(bound_names(code, language, in_call)):
-            found += judge_name(number, name, rules)
+        found += judge_line(number, code, language, rules, in_call)
     return found
 
 
