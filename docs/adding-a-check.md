@@ -88,13 +88,11 @@ Run `LINT_QMD_GLOBS='*.qmd' LINT_QMD_MAX_LINE_LENGTH=80 node lint-qmd/run_lint_q
 In a fresh clone it needs `npm install` in `lint-qmd/` first, or it stops on a missing markdownlint package.
 Write a math example in the docs as a code span (`` `$x$` ``), never bare `$x$`:
 `check-literal-math-letters` reads the reference page and CLAUDE.md, and flags each literal letter (gha#2304 cost a commit).
-`check-diff-scoped.sh` does not run `check-term-links`, which CI's `term-links` job runs on the new reference page.
-It reads a bold list label, such as a form the check flags, as a term with no definition div,
-so write list labels in plain text.
-Run `TERM_LINKS_BASE_REF=origin/main TERM_LINKS_GLOBS='*.qmd' TERM_LINKS_FAIL=true python3 check-term-links/check-term-links.py` before the first push (gha#2225).
-For a change to `website/` pages, also run these two before the push, since `check-diff-scoped.sh` does not (gha#2766):
-`ODA_BASE_REF=origin/main ODA_GLOBS='*.qmd' ODA_FAIL=true python3 check-definite-antecedents/check-definite-antecedents.py` and
-`CHS_BASE_REF=origin/main CHS_FAIL=true CHS_LONE=true python3 check-heading-siblings/check-heading-siblings.py`.
+`check-diff-scoped.sh` also runs the content checks that CI's selftests run on a pull request's own diff (gha#3440),
+such as `check-term-links`, `check-definite-antecedents`, and `check-heading-siblings`.
+It needs PyYAML for them.
+`check-term-links` reads a bold list label on the new reference page, such as a form the check flags, as a term with no definition div,
+so write list labels in plain text (gha#2225).
 On those pages, write an example chunk as `{{r}}`, not `{r}`, even inside a longer fence:
 Quarto takes a line that opens an R chunk as a reason to run knitr, and the site's build has no R.
 When a check fails within seconds, read its `##[error]` lines with a log tail of 120 lines or more before calling it an infrastructure failure.

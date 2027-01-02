@@ -53,8 +53,20 @@ With no `.qmd` changed it passes without needing node at all.
 Otherwise it needs node and `npm install` in `lint-qmd/`, and without them it
 is unavailable (exit 3), like `check-typos` without its binary.
 
-32 assertions across 20 cases (gha#2882 added cases 17 to 20 and one
-assertion to case 16).
+**The content checks run here too, through `content-checks/run-caller-checks.py` (gha#3440).**
+CI's selftest workflows run over 100 checks on a pull request's own diff, and the wrapper knew only a few of them,
+so a sentence on a reference page passed here and failed in CI on gha#3434.
+The runner reads the list from those workflows: each step that runs `./check-<name>`
+with `github.event_name == 'pull_request'` in its `base-ref`.
+A step that tests a fixture has another `base-ref`, so it is left out.
+`check-ai-tells` has a literal `HEAD^1` there, so it is left out too, and CI only warns on it.
+On a pass, the wrapper prints the warnings, the count, and the calls that the runner cannot run, such as `lint-markdown`, which can still fail in CI.
+It leaves out the checks that skip for want of `latex-macros` or a config file, since CI skips them too.
+Over the seven commits before 2027-01-01's last merge, each of which had passed CI, no check failed, and a run took about 10 seconds.
+It needs PyYAML, and without it the step is unavailable (exit 3).
+
+36 assertions across 23 cases (gha#2882 added cases 17 to 20 and one
+assertion to case 16, and gha#3440 added cases 21 to 23).
 Four mutations of the `lint-qmd` step each turn a named case red, measured
 by running the suite against a mutated copy through `SCRIPT=`:
 

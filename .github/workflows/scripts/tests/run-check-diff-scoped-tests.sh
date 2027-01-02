@@ -408,5 +408,37 @@ else
   printf 'NOTE: case 19 not run: needs node and npm install in lint-qmd/\n'
 fi
 
+# 21-23. The content checks (gha#3440), behind a stub runner. A `yaml.py` in the
+#        fixture decides whether PyYAML counts as installed.
+content_repo() {
+  local d; d=$(make_real_clean_repo)
+  ( cd "$d"; mkdir -p content-checks
+    printf '%s\n' "$1" > yaml.py
+    printf 'import sys\nprint(" ".join(sys.argv[1:]))\nprint("::warning title=a::Skipping the a check")\nprint("::warning title=b::A finding")\nprint("2 check(s) ran, 0 failed.")\nprint("1 call(s) cannot run here, so read them in CI:")\nprint("  lint-markdown (_selftest.yml)")\nsys.exit(%s)\n' "$2" \
+      > content-checks/run-caller-checks.py
+    git add -A; git commit -qm runner ) >/dev/null 2>&1
+  printf '%s' "$d"
+}
+d=$(content_repo '' 1); rc=$(run "$d" origin/main)
+[ "$rc" = 1 ] && grep -q 'content-checks .*FAILED' /tmp/dsout \
+  && grep -q -- '--base-ref origin/main --no-fetch --no-merge' /tmp/dsout \
+  && ok "a content-check finding fails (1)" \
+  || bad "content finding" "expected FAILED and 1, got $rc: $(grep content-checks /tmp/dsout | head -2)"
+rm -rf "$d"
+d=$(content_repo '' 0); rc=$(run "$d" origin/main)
+[ "$rc" = 3 ] && grep -q 'content-checks .*OK' /tmp/dsout \
+  && ok "clean content checks pass" \
+  || bad "content clean" "expected OK and 3, got $rc: $(grep content-checks /tmp/dsout | head -2)"
+grep -q 'A finding' /tmp/dsout && grep -q '2 check(s) ran' /tmp/dsout && ! grep -q 'Skipping the a' /tmp/dsout \
+  && grep -q '1 call(s) cannot run here' /tmp/dsout && grep -q '^  lint-markdown' /tmp/dsout \
+  && ok "a pass prints the warnings, the count, and the calls left to CI, not the skips" \
+  || bad "content output" "$(grep -E 'finding|ran|Skipping the a' /tmp/dsout | head -3)"
+rm -rf "$d"
+d=$(content_repo 'raise ImportError' 1); rc=$(run "$d" origin/main)
+[ "$rc" = 3 ] && grep -q 'content-checks .*UNAVAILABLE' /tmp/dsout \
+  && ok "no PyYAML makes the content checks unavailable (3)" \
+  || bad "content no yaml" "expected UNAVAILABLE and 3, got $rc: $(grep content-checks /tmp/dsout | head -2)"
+rm -rf "$d"
+
 printf '\n%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
