@@ -1047,7 +1047,7 @@ def answer_in_turn(monkeypatch, answers):
     calls, waits = [], []
 
     def urlopen(req, timeout):
-        calls.append(req.full_url)
+        calls.append(req)
         answer = answers[len(calls) - 1]
         if isinstance(answer, Exception):
             raise answer
@@ -1108,3 +1108,66 @@ def test_repair_skips_when_a_read_keeps_failing(monkeypatch, capsys):
     assert g.repair({"base": "https://api.example", "repo": "o/r", "token": "t", "workflow": "gate"}) == 0
     assert len(calls) == len(g.RETRY_WAITS) + 1
     assert "repair skipped" in capsys.readouterr().out
+
+
+def suite_run(suite, number, event="pull_request", workflow=1, name="Quarto Preview Build"):
+    return {"check_suite_id": suite, "run_number": number, "event": event, "workflow_id": workflow, "name": name}
+
+
+@pytest.mark.parametrize("runs,suite,expected", [
+    ([suite_run(50, 7), suite_run(60, 9), suite_run(55, 8)], 50, 9),
+    ([suite_run(50, 7), suite_run(60, 9)], 60, None),
+    # A push run's suite counts although a pull request run of its workflow is newer (mds#1050).
+    ([suite_run(50, 7, event="push"), suite_run(60, 9)], 50, None),
+    ([suite_run(50, 7), suite_run(60, 9, workflow=2)], 50, None),
+    # The suite belongs to no run in the listing, or GitHub's answer named none.
+    ([suite_run(50, 7), suite_run(60, 9)], 99, None),
+    ([{**suite_run(50, 7), "check_suite_id": None}, suite_run(60, 9)], None, None),
+    ([], 50, None),
+])
+def test_superseding_run_is_the_newest_of_the_same_workflow_and_event(runs, suite, expected):
+    newer = g.superseding_run(runs, suite)
+    assert (newer and newer["run_number"]) == expected
+
+
+def sent_check_runs(monkeypatch, runs, answers):
+    """(method, url, body) of each request post_check_run sends."""
+    calls, _ = answer_in_turn(monkeypatch, answers)
+    g.post_check_run("https://api.example", "o/r", "t", "abc", True, "all allowed", "the table", runs)
+    return [(req.get_method(), req.full_url, json.loads(req.data)) for req in calls]
+
+
+CREATED = b'{"id": 5, "check_suite": {"id": 50}}'
+
+
+def test_a_check_run_in_a_superseded_suite_says_github_does_not_count_it(monkeypatch, capsys):
+    """gha#3425: the gate passed on mds#1122, and GitHub still waited for it."""
+    sent = sent_check_runs(monkeypatch, [suite_run(50, 7), suite_run(60, 9)], [CREATED, b"{}"])
+    assert [s[:2] for s in sent] == [
+        ("POST", "https://api.example/repos/o/r/check-runs"),
+        ("PATCH", "https://api.example/repos/o/r/check-runs/5"),
+    ]
+    output = sent[1][2]["output"]
+    assert sent[1][2] == {"output": output}
+    assert output["text"] == "the table" and output["title"] == "Annotation gate"
+    assert output["summary"].endswith("all allowed")
+    assert "does not count this check run" in output["summary"] and "Quarto Preview Build" in output["summary"]
+    assert g.GATED_AT_RE.match(output["summary"])
+    assert "does not count this check run" in capsys.readouterr().out
+
+
+def test_a_check_run_in_the_newest_suite_is_posted_once_without_a_note(monkeypatch):
+    sent = sent_check_runs(monkeypatch, [suite_run(50, 9), suite_run(40, 7)], [CREATED])
+    assert len(sent) == 1 and "does not count" not in sent[0][2]["output"]["summary"]
+
+
+def test_a_refused_note_leaves_the_posted_result(monkeypatch, capsys):
+    sent = sent_check_runs(monkeypatch, [suite_run(50, 7), suite_run(60, 9)], [CREATED, http_error(403)])
+    assert len(sent) == 2
+    assert "could not add that note" in capsys.readouterr().out
+
+
+def test_commit_mode_passes_the_commits_runs_to_the_check_run(monkeypatch):
+    runs = [run(1, "push", 1, rid=10)]
+    _, posted, _ = commit_mode(monkeypatch, runs, {10: [{"id": 100, "name": "a"}]}, {}, {100: 0})
+    assert posted[0][-1] == runs
