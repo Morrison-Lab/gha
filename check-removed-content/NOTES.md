@@ -10,3 +10,18 @@
 - `lost_items.py` beside it finds the ids, functions, and code files that a change removes (gha#1211).
   It searches the whole tree at HEAD with one `git grep`, not only the changed files, because a second definition elsewhere keeps an id or a function alive.
   A renamed id is reported on purpose: a page's ids are addresses that other sites link to.
+- `outside_links.py` beside it finds the links that leave the lab's sites, for the definition links sent outside (gha#3437).
+  No marker excuses such a link, because in [sds#877](https://github.com/Morrison-Lab/sds/pull/877) the pull request body excused exactly the change that Ezra then ruled out.
+
+## How to fix a definition link that was sent outside
+
+For the writer and the reviewer, after Ezra (2027-01-01):
+"don't use external links to avoid loops; solve them properly".
+
+- Link the lab's definition of the sense that the sentence uses, as [sds#878](https://github.com/Morrison-Lab/sds/pull/878) did.
+- When there is none, write one on the site that comes first.
+- When two definitions depend on each other, reword the earlier one so that it does not use the later one.
+  ai-config's `shared/writing/definition-loops.md` gives the steps.
+
+Reviewers: the check sees only a link whose words stay the same.
+A definition link that is dropped for plain words is the dropped-link finding, which a marker can excuse, so read the reason.

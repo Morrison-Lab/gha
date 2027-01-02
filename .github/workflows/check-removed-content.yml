@@ -36,6 +36,8 @@ on:
           Also report a sentence that stays but loses a cross-reference link,
           unless `dropped-crossref-ok: reason` is in the PR body or in an
           added HTML comment (gha#2132).
+          A definition link whose words now link to a page outside the lab's
+          sites is reported too, and no marker excuses it (gha#3437).
         type: boolean
         default: true
       formulas:

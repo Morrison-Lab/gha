@@ -34,6 +34,11 @@ own div, label or anchor the PR removes is not asked for. To drop a link on
 purpose, write ``dropped-crossref-ok: reason`` in the PR body or in an HTML
 comment on an added line.
 
+Definition links sent outside the lab (gha#3437). When the words that linked to
+a ``def-`` id link to a page outside the lab's sites instead, such as a
+Wiktionary entry, that is its own finding, and no marker excuses it. Ezra,
+2027-01-01: "don't use external links to avoid loops; solve them properly".
+
 Dropped formulas (gha#2841). A formula in a code comment or a plot label, such as
 ``H(t) = -log(S(t))``, must still be in some comment or label of the changed
 files after the change, whatever its letters (dropped_formulas.py). To drop one
@@ -57,7 +62,8 @@ Configuration (environment variables, set by the composite action):
                    is read from the API instead (check-common/prbody.py).
   RCO_MIN_OVERLAP  Trigram overlap that counts as present (default 0.6).
   RCO_MIN_WORDS    Fewest words of an examined sentence (default 5).
-  RCO_CROSSREFS    "false" => do not look for dropped cross-references
+  RCO_CROSSREFS    "false" => do not look for dropped cross-references, nor for
+                   definition links sent outside the lab
                    (default "true").
   RCO_FORMULAS     "false" => do not look for dropped formulas (default "true").
   RCO_IDS          "false" => do not look for lost ids (default "true").
@@ -78,6 +84,7 @@ import diffscope  # noqa: E402
 import dropped_formulas  # noqa: E402
 import lost_items  # noqa: E402
 import mdmask  # noqa: E402
+import outside_links  # noqa: E402
 import prbody  # noqa: E402
 
 DEFAULT_GLOBS = "*.qmd *.md"
@@ -98,6 +105,10 @@ MARKUP_RE = re.compile(r"[*_`~]|\{[^}]*\}|<[^>]+>|@[\w-]+|\[@[^\]]*\]")
 XREF_ADVICE = ("keep the link, saying that it points ahead if it does, or write "
                "'dropped-crossref-ok: reason' in the PR body or in an HTML "
                "comment on an added line")
+OUTSIDE_ADVICE = ("link the lab's definition of the sense that the sentence uses, "
+                  "or write one on the earlier site. If two definitions depend on "
+                  "each other, reword the earlier one so that it does not use the "
+                  "later one. 'dropped-crossref-ok:' does not excuse this")
 XREF_OK_RE = re.compile(r"dropped-crossref-ok:[ \t]*(?!-->)\S", re.I)
 FORMULA_ADVICE = ("put the formula back beside the words, or write "
                   "'dropped-formula-ok: reason' in the PR body or in an HTML "
@@ -267,11 +278,11 @@ def targets(lines: List[str]) -> Set[str]:
     return {next(filter(None, m.groups())) for line in lines for m in TARGET_RE.finditer(line)}
 
 
-def added_sentences(added: List[str]) -> List[Tuple[Set[Tuple[str, ...]], Dict[str, str]]]:
-    """The word trigrams and the links of each added sentence or list item."""
+def added_sentences(added: List[str]) -> List[Tuple[Set[Tuple[str, ...]], str]]:
+    """The word trigrams and the text of each added sentence or list item."""
     prose = "\n".join("" if SKIP_LINE_RE.match(a) else LIST_ITEM_RE.sub("\n\n", a.strip())
                       for a in added)
-    return [(trigrams(normalize(sent)), crossrefs(sent))
+    return [(trigrams(normalize(sent)), sent)
             for part in re.split(r"\n{2,}", prose)
             for sent in SENT_RE.split(part) if sent.strip()]
 
@@ -298,12 +309,34 @@ def dropped_crossrefs(removed: List[Removed], added: List[str], gone: Set[str],
         if not lost or not grams:
             continue
         sentences = sentences or added_sentences(added)
-        shared = [(len(grams & s) / len(grams), links) for s, links in sentences if grams & s]
+        shared = [(len(grams & s) / len(grams), sent) for s, sent in sentences if grams & s]
         if max((overlap for overlap, _ in shared), default=0) < min_overlap:
             continue
-        near = [links for _, links in shared]
+        near = [crossrefs(sent) for _, sent in shared]
         found.extend((path, line, snippet, i) for i in lost
                      if not is_retargeted(i, before, near))
+    return found
+
+
+def sent_outside(removed: List[Removed], added: List[str], gone: Set[str], min_overlap: float,
+                 min_words: int) -> List[Tuple[str, int, str, str, str]]:
+    """(path, line, snippet, id, address) of each definition link whose words, in
+    a sentence that stays, now link to a page outside the lab's sites."""
+    added = mdmask.replace_comments("\n".join(added)).split("\n")
+    sentences = [(grams, outside_links.outside_links(sent, normalize))
+                 for grams, sent in added_sentences(added)]
+    found: List[Tuple[str, int, str, str, str]] = []
+    for path, line, snippet, words in sentences_of(removed, min_words):
+        grams = trigrams(words)
+        linked = {i: w for i, w in crossrefs(snippet).items()
+                  if i.startswith("def-") and w and i not in gone}
+        if not linked or not grams:
+            continue
+        already = outside_links.outside_links(snippet, normalize).items()
+        now = {w: url for s, links in sentences if len(grams & s) / len(grams) >= min_overlap
+               for w, url in links.items() if (w, url) not in already}
+        found.extend((path, line, snippet, ident, url) for ident, w in linked.items()
+                     for url in [outside_links.replacement(w, now)] if url)
     return found
 
 
@@ -404,14 +437,15 @@ def main() -> int:
     every, _, _ = parse_diff(diff)
     removed, added, _ = examined(diff, body, ignores)
     removal_ok = bool(OK_RE.search(body)) or any(ADDED_OK_RE.search(a) for a in added)
-    crossrefs_on = (diffscope.env_flag("RCO_CROSSREFS", True) and not XREF_OK_RE.search(body)
+    links_on = diffscope.env_flag("RCO_CROSSREFS", True)
+    crossrefs_on = (links_on and not XREF_OK_RE.search(body)
                     and not any(ADDED_XREF_OK_RE.search(a) for a in added))
     if removal_ok:
         print(f"removed-content-ok marker found; {len(removed)} removed line(s) "
               "not examined for missing text.")
     formulas_on = (diffscope.env_flag("RCO_FORMULAS", True) and not FORMULA_OK_RE.search(body)
                    and not any(ADDED_FORMULA_OK_RE.search(a) for a in added))
-    if removal_ok and not crossrefs_on and not formulas_on:
+    if removal_ok and not links_on and not formulas_on:
         return 0
     gone = targets([r.text for r in every]) - targets(added)
     lost = lost_formulas(removed, base, globs) if formulas_on else []
@@ -425,7 +459,10 @@ def main() -> int:
     removed = [r for r in removed if r.line not in fenced[r.path]]
     limits = (_number("RCO_MIN_OVERLAP", 0.6), int(_number("RCO_MIN_WORDS", 5)))
     found = [] if removal_ok else missing(removed, added, *limits)
-    dropped = dropped_crossrefs(removed, added, gone, *limits) if crossrefs_on else []
+    outside = sent_outside(removed, added, gone, *limits) if links_on else []
+    swapped = {(path, line, ident) for path, line, _, ident, _ in outside}
+    dropped = [d for d in dropped_crossrefs(removed, added, gone, *limits)
+               if (d[0], d[1], d[3]) not in swapped] if crossrefs_on else []
     severity = "error" if fail else "warning"
     for path, line, snippet in found:
         print(f"::{severity} file={diffscope.escape_property(path)},line={line}::Removed text appears nowhere "
@@ -433,6 +470,10 @@ def main() -> int:
     for path, line, snippet, ident in dropped:
         print(f"::{severity} file={diffscope.escape_property(path)},line={line}::The link to '{ident}' was dropped from a "
               f"sentence that stays: '{shorten(snippet)}'. Fix: {XREF_ADVICE}")
+    for path, line, snippet, ident, url in outside:
+        print(f"::{severity} file={diffscope.escape_property(path)},line={line}::The link to the definition "
+              f"'{ident}' now goes outside the lab's sites, to {shorten(url)}, in: '{shorten(snippet)}'. "
+              f"Fix: {OUTSIDE_ADVICE}")
     for path, line, formula in lost:
         print(f"::{severity} file={diffscope.escape_property(path)},line={line}::The formula "
               f"'{shorten(formula)}' was dropped from a code comment or label. "
@@ -444,9 +485,10 @@ def main() -> int:
               "there, or in an HTML comment on an added line).")
     print(f"Examined {len(removed)} removed line(s); {len(found)} sentence(s) "
           f"not found among the added lines; {len(dropped)} cross-reference(s) and "
-          f"{len(lost)} formula(s) dropped; {sum(map(len, groups.values()))} id(s), "
+          f"{len(lost)} formula(s) dropped; {len(outside)} definition link(s) sent "
+          f"outside the lab; {sum(map(len, groups.values()))} id(s), "
           "function(s) or code file(s) lost.")
-    return 1 if (found or dropped or lost or groups) and fail else 0
+    return 1 if (found or dropped or outside or lost or groups) and fail else 0
 
 
 if __name__ == "__main__":
