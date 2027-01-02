@@ -929,11 +929,14 @@ def scan_passage(
     def_words: Optional[Dict[str, Set[str]]] = None,
     seen: Optional[Set[str]] = None,
     touched: bool = False,
+    old_uses: Optional[Dict[str, int]] = None,
 ) -> List[Finding]:
     """Findings for one passage; `seen` holds the terms already met earlier in the same scope.
 
     With `touched`, a first use on a line the diff does not add is reported too, under its
     own rule name, because the diff edits another line of the same scope (gha#1991).
+    `old_uses` holds the line of each term's unlinked first use on such a line: it does not
+    hide an unlinked use that the diff adds after it (gha#3441).
     """
     findings: List[Finding] = []
     line_of: List[int] = []  # offset -> 1-based line number
@@ -1022,6 +1025,8 @@ def scan_passage(
 
     if seen is None:
         seen = set()
+    if old_uses is None:
+        old_uses = {}
     if rx is not None:
         for m in rx.finditer(prose):
             key = lookup(m.group(0), terms)
@@ -1074,6 +1079,8 @@ def scan_passage(
                 seen.discard(key)
                 continue
             if old_line and not touched:
+                seen.discard(key)
+                old_uses.setdefault(key, n)
                 continue
             # Name the whole phrase when a count before the term completes its title
             # ("5-fold cross-validation"), so the link covers all of it (Ezra, 2026-11-26).
@@ -1081,6 +1088,9 @@ def scan_passage(
             ahead = title_prefix(text, raw, start, title_words, set(key.split()))
             phrase = f"{ahead[1]} {m.group(0)}" if ahead else m.group(0)
             scope = passage.scope_name
+            earlier = ""
+            if key in old_uses:
+                earlier = f"Line {old_uses[key]} used it first, with no link: link it there or here. "
             findings.append(Finding(
                 file=path, line=n, term=key,
                 rule="unlinked-first-use-in-touched-div" if old_line else "unlinked-first-use",
@@ -1089,6 +1099,7 @@ def scan_passage(
                     f"{scope} to its definition"
                     f"{', the whole phrase' if ahead else ''}. "
                     f"{f'The line is old, but this change edits its {scope}. ' if old_line else ''}"
+                    f"{earlier}"
                     f"{other_sense_note(key)}{KEEP_TERM}"
                 ),
             ))
@@ -1305,10 +1316,16 @@ def scan_file(
         (p.div_no, 0 if p.in_div else p.section) for p in passages
         if touched_divs and added and any(n in added for n, _ in p.lines)
     }
+    old_uses: Dict[Tuple[int, int], Dict[str, int]] = {}
     for passage, seen in with_seen(passages):
+        if passage.scope not in old_uses:
+            # A tab continues the scope of the div around its tabset, as in `with_seen`.
+            old_uses[passage.scope] = {
+                key: n for outer in passage.outer for key, n in old_uses.get(outer, {}).items()}
         findings.extend(scan_passage(
             path, passage, terms, rx, opted, added, own_defs, used_optouts, def_words, seen,
             touched=(passage.div_no, 0 if passage.in_div else passage.section) in edited,
+            old_uses=old_uses[passage.scope],
         ))
     if macros:
         findings.extend(unlinked_macros(path, masked, macros, opted, added, used_optouts))

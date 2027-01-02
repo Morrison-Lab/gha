@@ -94,6 +94,10 @@ Never link its first word alone to the other concept
   "test set" is not also a use of "set".
   "Estimated" is no first use after a linked "estimate"
   when both name the same definition.
+  An unlinked use on an old line does not hide
+  an unlinked use that the pull request adds after it:
+  the added one is reported, and the message names the old line
+  ([gha#3441](https://github.com/Morrison-Lab/gha/issues/3441)).
 - **`unlinked-first-use-in-touched-div`.**
   The same, on a line the pull request does not add,
   when it adds another line of the same div,
