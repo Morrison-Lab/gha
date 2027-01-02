@@ -597,6 +597,10 @@ def test_page_ids_match_pandoc(tmp_path, page, ids):
     ("a ``b--`c--d`` e--f", "a-b--c--d-ef"),
     ("Use `a&amp;b` now", "use-aampb-now"),
     ("$x...y$ z--w", "x...y-zw"),
+    ("$$x--y$$ z--w", "x--y-zw"),
+    # So does the text of a bare web or mail address.
+    ("See <https://a.com/x--y> c--d", "see-httpsa.comx--y-cd"),
+    ("Ask <a--b@c.org> e--f", "ask-a--bc.org-ef"),
     (r"a\--b", "a--b"),
     (r"a\...b", "a...b"),
     # Each `$` here is a price, and the lone backtick opens no code.
@@ -613,6 +617,8 @@ def test_page_ids_match_pandoc(tmp_path, page, ids):
     # An id starts at the first letter, accented or not.
     ("2. \u00c9tude", "\u00e9tude"),
     ("&#246; x", "\u00f6-x"),
+    ("\u00bd cup", "cup"),
+    ("\u2163 kings", "kings"),
 ])
 def test_heading_auto_id_matches_pandoc(title, auto_id):
     assert ql.heading_auto_id(title) == auto_id

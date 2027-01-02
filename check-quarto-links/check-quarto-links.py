@@ -79,6 +79,7 @@ Configuration (environment variables, set by the composite action):
 
 import html
 import html.entities
+import itertools
 import os
 import re
 import sys
@@ -288,7 +289,8 @@ _QUOTED_VALUE_RE = re.compile(r""""[^"]*"|'[^']*'""")
 # becomes its character.
 _TYPOGRAPHY_RE = re.compile(
     r"(?P<asis>(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)"
-    r"|\$(?!\s)[^$]*(?<!\s)\$(?!\d)"
+    r"|\$\$.*?\$\$|\$(?!\s)[^$]*(?<!\s)\$(?!\d)"
+    r"|<[A-Za-z][A-Za-z0-9+.\-]*:[^\s<>]*>|<[^\s<>@]+@[^\s<>]+>"
     r"|\\.)"
     r"|(?P<dropped>---?|\.\.\.)"
     r"|&(?P<entity>#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);"
@@ -331,7 +333,8 @@ def heading_auto_id(title: str) -> str:
     title = re.sub(r"[*`$]", "", title).lower()
     title = re.sub(r"[^\w\s.\-]", "", title)
     title = re.sub(r"\s+", "-", title.strip())
-    return re.sub(r"^[\W\d_]+", "", title)
+    # Not `\d`, which leaves a number such as "\u00bd" in place.
+    return "".join(itertools.dropwhile(lambda c: not c.isalpha(), title))
 
 
 def heading_ids(titles: Sequence[str]) -> Set[str]:
