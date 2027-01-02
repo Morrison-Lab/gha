@@ -285,6 +285,44 @@ def test_initialism_before_proper_noun_follower_does_not_split(text):
     assert nlb.split_sentences(text) == [text]
 
 
+@pytest.mark.parametrize("text", [
+    "Robert C. Martin described five principles for dividing a program.",
+    "The book by David J. C. MacKay covers this.",
+    "See [Daniel D. Sjoberg](https://example.org/) for the package.",
+    "Robert C. Martin's *Clean Code* covers this.",
+    "The paper by Conan B. O'Brien covers this.",
+])
+def test_a_middle_initial_does_not_split(text):
+    """A middle initial continues a person's name (gha#3445)."""
+    assert nlb.split_sentences(text) == [text]
+
+
+@pytest.mark.parametrize("text,first", [
+    # Lowercase before the letter: a point or a variable, not a name.
+    ("Arrows run from A to Y. Arrows also run from U to L.", "Arrows run from A to Y."),
+    ("It follows plan B. Changes come later.", "It follows plan B."),
+    # A capitalized word that takes a letter as its label.
+    ("He is Type A. Type B people are calm.", "He is Type A."),
+    ("Take Vitamin C. Doctors advise it.", "Take Vitamin C."),
+    ("Draw from Urn A. Replace the ball.", "Draw from Urn A."),
+    ("This is Base R. Packages add more.", "This is Base R."),
+    ("Predict Y. Hence the error is zero.", "Predict Y."),
+    # A sentence opener after the letter.
+    ("He met Robert C. The talk went well.", "He met Robert C."),
+    ("He met Robert C. There was a talk.", "He met Robert C."),
+    # A one-letter word after the letter opens a sentence or names a point.
+    ("He met Robert C. A talk followed.", "He met Robert C."),
+])
+def test_a_letter_that_is_no_middle_initial_still_splits(text, first):
+    """Each case loses its break when one guard of the rule is dropped."""
+    assert nlb.split_sentences(text)[0] == first
+
+
+def test_an_opener_is_matched_as_a_whole_word():
+    text = "The book by Ada B. Thelen covers this."
+    assert nlb.split_sentences(text) == [text]
+
+
 def test_initialism_before_other_capital_still_splits():
     """A capitalized word that is not a listed follower starts a new sentence."""
     text = "It moved to the U.S. Then it grew quickly."

@@ -336,10 +336,16 @@ Before adding a word to `_INITIALISM_FOLLOWERS`, ask whether it opens
 sentences: `Court`, `Congress`, `Army`, and `Bank` were left out because they do,
 so `the U.S. Congress` still false-splits, which is the accepted cost.
 Emphasis between the two (`**U.S.** Supreme Court`) is not matched either.
-The whole regex is duplicated in `Morrison-Lab/ai-config`'s
-`scripts/semantic-line-breaks.py`, the reformatter this check is the detector
-half of, so a fix to either is owed to the other (porting gha#425's fix there
-is tracked in Morrison-Lab/ai-config#1212).
+`_MIDDLE_INITIAL_RE` protects the initial in a person's name, as in `Robert C. Martin` (gha#3445).
+Most single capitals before a capitalized word are real sentence ends:
+on 2027-01-01, `main` of 21 lab repositories held 78 different triples of the word before, the letter, and the word after,
+such as `to`, `Y.`, and `Arrows` in `from A to Y. Arrows run`, and 10 were names.
+So the rule asks for a capitalized word before the initial,
+and leaves out the words that take a letter as a label (`Type A. Type B`) and the common sentence openers.
+A name with one of those words still false-splits (`Robert C. Given`), and so does one that opens with its initial (`J. Smith`) or has an accented letter beside it.
+`Morrison-Lab/ai-config`'s `scripts/semantic-line-breaks.py`, the reformatter this check is the detector half of,
+splits sentences with a vendored copy of this script.
+So a fix here needs no port there, only a run of its `scripts/sync-nlb-checker.py`.
 
 **gha#999 taught the check to skip math and citation locators, and each
 skip has a guard that keeps it from hiding prose.**

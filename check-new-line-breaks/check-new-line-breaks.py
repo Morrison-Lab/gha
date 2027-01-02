@@ -179,6 +179,31 @@ _INITIALISM_FOLLOW_RE = re.compile(
     r"(?<!\b[A-Z]\.)\b((?:[A-Z]\.){2,})(?=\s+(?:" + "|".join(_INITIALISM_FOLLOWERS) + r")\b)"
 )
 
+# A middle initial in a person's name (`Robert C. Martin`, `David J. C. MacKay`)
+# does not end a sentence (gha#3445). A letter also names a point, a plan, or a
+# variable, so three guards keep a real boundary: the word before the initial is
+# capitalized (`from A to Y. Arrows`), it is no word that takes a letter as a
+# label (`Type A. Type B`), and the word after it is no common sentence opener
+# (`He met Robert C. The`).
+_LETTER_LABELS = (
+    "Appendix Arm Base Box Case Chapter Circle Class Cohort Column Drug Event Exhibit Experiment Figure "
+    "Grade Group Hepatitis Level Line Lot Matrix Method Model Node Option Panel Part Phase Plan Point "
+    "Population Question Row Sample Scenario Section Set Site Stage Step Study Table Team Theorem "
+    "Treatment Type Urn Variable Version Vitamin"
+).split()
+_SENTENCE_OPENERS = (
+    "After All Also Although Among An And Are As At Because Before Both But By Can Consider Do Does Each "
+    "Even Every Finally First For From Given He Hence Her Here His How However If In Instead Is It Its "
+    "Let Many Most Next No Not Note Now Of On Once One Only Or Our Over Several She Similarly Since So "
+    "Some Still Such Suppose Than That The Their Then There Therefore These They This Those Three Thus "
+    "To Today Two Under Unlike Until Use We What When Where Whether Which While Who Why With Without "
+    "Write Yet You Your"
+).split()
+_MIDDLE_INITIAL_RE = re.compile(
+    r"\b(?!(?:" + "|".join(_LETTER_LABELS) + r")\b)([A-Z][a-z]+)((?: [A-Z]\.)+)"
+    r"(?= (?!(?:" + "|".join(_SENTENCE_OPENERS) + r")\b)[A-Z]['\u2019a-z])"
+)
+
 # Sentence boundary: [.!?] + optional closing chars + whitespace + uppercase/quote/digit/opener.
 # The closing-char class includes `*` and `_` so a sentence ending in Markdown
 # emphasis (`**Some claim.** Explanation...`, or the `__claim.__` / `_claim._`
@@ -276,6 +301,11 @@ def _protect_initialisms(text: str) -> str:
     return _INITIALISM_FOLLOW_RE.sub(lambda m: m.group(1).replace(".", _PLACEHOLDER), text)
 
 
+def _protect_middle_initials(text: str) -> str:
+    """Protect the dot of each initial between a given name and a surname."""
+    return _MIDDLE_INITIAL_RE.sub(lambda m: m.group(1) + m.group(2).replace(".", _PLACEHOLDER), text)
+
+
 def split_sentences(text: str) -> List[str]:
     """Split text at sentence boundaries; return the list of sentences."""
     text = re.sub(r"\s+", " ", text).strip()
@@ -283,6 +313,7 @@ def split_sentences(text: str) -> List[str]:
         return []
     protected = _ABBREV_RE.sub(lambda m: m.group(1) + _PLACEHOLDER, text)
     protected = _protect_initialisms(protected)
+    protected = _protect_middle_initials(protected)
     protected = _LOCATOR_RE.sub(lambda m: m.group(1) + _PLACEHOLDER, protected)
     protected = _NUM_MARKER_RE.sub(
         lambda m: m.group(1) + m.group(2)[:-1] + _PLACEHOLDER + m.group(3), protected
