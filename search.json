@@ -13219,7 +13219,7 @@
     "href": "reference/check-dependency-graph.html#what-it-does",
     "title": "check-dependency-graph.yml",
     "section": "What it does",
-    "text": "What it does\n\nRuns &lt;script-dir&gt;/tests/test_build_dependency_graph.py.\nRuns &lt;script-dir&gt;/build_dependency_graph.py on the pages, writing the JSON to the runner’s temporary directory. With fail-on-cycle it exits non-zero when a definition or result div depends on itself through other divs.\n\nForward references are printed and never fail the job.\nThe script looks up the page behind a label or link to another lab site, such as @sds:def-bias, from the anchor-index.json that the site publishes. When it can’t read one, the links into that site keep the page that they name, and the labels add no edge, which a warning says. The job does not fail for it.",
+    "text": "What it does\n\nRuns &lt;script-dir&gt;/tests/test_build_dependency_graph.py.\nRuns &lt;script-dir&gt;/build_dependency_graph.py on the pages, writing the JSON to the runner’s temporary directory. With fail-on-cycle it exits non-zero when a definition or result div depends on itself through other divs.\nRuns the check-cross-site-cycles action, which merges that graph with the graphs that the other notes sites publish. It fails when a link in this checkout closes a cycle through another site. A cycle that the published graphs already have is only printed in the log.\n\nForward references are printed and never fail the job.\nThe script looks up the page behind a label or link to another lab site, such as @sds:def-bias, from the anchor-index.json that the site publishes. When it can’t read one, the links into that site keep the page that they name, and the labels add no edge, which a warning says. The job does not fail for it.",
     "crumbs": [
       "Overview",
       "Reference",
@@ -13231,7 +13231,7 @@
     "href": "reference/check-dependency-graph.html#inputs",
     "title": "check-dependency-graph.yml",
     "section": "Inputs",
-    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nscript-dir\nstring\ntools\nDirectory holding the vendored script, with its self-test under tests/.\n\n\npages-dir\nstring\nchapters\nDirectory under the repository root holding the pages (. when pages sit at the root).\n\n\nsite\nstring\nthe repository name\nThis site’s name in cross-site node keys.\n\n\nfail-on-cycle\nboolean\ntrue\nFail the job when the graph has a cycle (else warn only).\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
+    "text": "Inputs\n\n\n\nInput\nType\nDefault\nDescription\n\n\n\n\nscript-dir\nstring\ntools\nDirectory holding the vendored script, with its self-test under tests/.\n\n\npages-dir\nstring\nchapters\nDirectory under the repository root holding the pages (. when pages sit at the root).\n\n\nsite\nstring\nthe repository name\nThis site’s name in cross-site node keys.\n\n\nfail-on-cycle\nboolean\ntrue\nFail the job when the graph has a cycle (else warn only).\n\n\ncross-site\nboolean\ntrue\nAlso fail the job on a new cycle that passes through another notes site.\n\n\nruns-on\nstring\nempty (CI_RUNNER variable, else ubuntu-latest)\nRunner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it (#1167).",
     "crumbs": [
       "Overview",
       "Reference",

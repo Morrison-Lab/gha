@@ -1820,6 +1820,7 @@ cookieconsent.run({
 <ol type="1">
 <li>Runs <code>&lt;script-dir&gt;/tests/test_build_dependency_graph.py</code>.</li>
 <li>Runs <code>&lt;script-dir&gt;/build_dependency_graph.py</code> on the pages, writing the JSON to the runner’s temporary directory. With <code>fail-on-cycle</code> it exits non-zero when a definition or result div depends on itself through other divs.</li>
+<li>Runs the <code>check-cross-site-cycles</code> action, which merges that graph with the graphs that the other notes sites publish. It fails when a link in this checkout closes a cycle through another site. A cycle that the published graphs already have is only printed in the log.</li>
 </ol>
 <p>Forward references are printed and never fail the job.</p>
 <p>The script looks up the page behind a label or link to another lab site, such as <code>@sds:def-bias</code>, from the <code>anchor-index.json</code> that the site publishes. When it can’t read one, the links into that site keep the page that they name, and the labels add no edge, which a warning says. The job does not fail for it.</p>
@@ -1861,6 +1862,12 @@ cookieconsent.run({
 <td>Fail the job when the graph has a cycle (else warn only).</td>
 </tr>
 <tr class="odd">
+<td><code>cross-site</code></td>
+<td>boolean</td>
+<td><code>true</code></td>
+<td>Also fail the job on a new cycle that passes through another notes site.</td>
+</tr>
+<tr class="even">
 <td><code>runs-on</code></td>
 <td>string</td>
 <td>empty (<code>CI_RUNNER</code> variable, else <code>ubuntu-latest</code>)</td>
