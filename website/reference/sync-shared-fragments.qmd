@@ -38,6 +38,7 @@ A bundle cannot write under `.github/workflows/`.
 | ------------------ | ------------------------------------------------------------------------------------------------------ |
 | `notes-site`       | The scaffolding every notes site takes from `Morrison-Lab/qwt`: themes, anchors, and slide link fixes. |
 | `dependency-graph` | The script that draws the dependency graphs, the script that builds their data, and its test.          |
+| `lab-stubs`        | The script that writes the downloadable exercises of each lab page, and its test.                      |
 | `quarto-extensions` | The lab's Quarto extensions, such as `Morrison-Lab/qwx`. Every other bundle brings this one in.        |
 | `site-includes`    | Page includes that only some sites use, such as `tabset-code-in-tabs.html`. Every other bundle brings this one in. |
 

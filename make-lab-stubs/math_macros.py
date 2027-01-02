@@ -21,6 +21,9 @@ MATH = re.compile(
 # A control sequence, a run of whitespace, or one character.
 TOKEN = re.compile(r"\\(?:[A-Za-z]+|.)|\s+|.", re.DOTALL)
 MAX_EXPANSIONS = 10_000
+# A symbol in a text-mode box, raised or not, as in \vecf:
+# \raise.3ex\hbox{$\sim$}
+MATH_BOX = re.compile(r"(?:\\raise[\d.]+ex)?\\hbox\{\$([^$]*)\$\}")
 
 
 def brace_balance(text):
@@ -151,9 +154,15 @@ def load_macros(source: Path) -> dict:
 
 
 def definition(macros: dict, name: str) -> tuple[str, int]:
-    """A macro's body and argument count."""
+    """A macro's body and argument count, with no ``$``-delimited box.
+
+    A ``$`` inside a body would end the Markdown math span of a stub,
+    so a boxed symbol stays in math mode instead.
+    That drops its raise, which KaTeX (notebooks in VS Code) does not support.
+    """
     value = macros[name]
-    return (value[0], value[1]) if isinstance(value, list) else (value, 0)
+    body, argc = (value[0], value[1]) if isinstance(value, list) else (value, 0)
+    return MATH_BOX.sub(r"{\1}", body), argc
 
 
 def control_word(token: str) -> str | None:
@@ -205,13 +214,13 @@ def expand_macros(text: str, macros: dict, kept: set | None = None) -> str:
     (``\\Var`` is ``\\var``, and ``\\var`` takes the argument after ``\\Var``).
     A macro is not expanded inside its own body, so a body that names the
     command it redefines (``\\exp``) keeps the built-in.
-    A macro whose own body holds a ``$`` (``\\vecf``'s ``\\hbox{$...$}``) is kept
+    A macro whose body still holds a ``$`` after ``definition`` is kept
     as written, with its arguments, since that ``$`` would end the Markdown math span,
     and its name is added to ``kept``.
-    A macro that calls such a macro (``\\vx`` is ``\\vecf{x}``) is still expanded.
+    A macro that calls such a macro is still expanded.
     """
     kept = kept if kept is not None else set()
-    # Only a body that holds a $ itself: a macro calling \vecf expands around it.
+    # Only a body that holds a $ itself: a macro calling one expands around it.
     dollars = {name for name in macros if "$" in definition(macros, name)[0]}
     stack = [(token, frozenset()) for token in reversed(TOKEN.findall(text))]
     out = []

@@ -1,0 +1,5 @@
+source_repo,source_path,destination
+Morrison-Lab/gha,make-lab-stubs/make_lab_stubs.py,tools/make_lab_stubs.py
+Morrison-Lab/gha,make-lab-stubs/math_macros.py,tools/math_macros.py
+Morrison-Lab/gha,make-lab-stubs/tests/test_math_macros.py,tools/tests/test_math_macros.py
+Morrison-Lab/gha,make-lab-stubs/tests/test_make_lab_stubs.py,tools/tests/test_make_lab_stubs.py
