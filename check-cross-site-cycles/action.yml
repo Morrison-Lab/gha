@@ -1,0 +1,41 @@
+name: Check cross-site cycles
+description: >-
+  Flags a dependency cycle between definitions and results that passes through
+  two or more notes sites, and that the sites' published graphs do not have yet.
+  Reads the `dependency-graph.json` that `build_dependency_graph.py` writes from
+  the checkout, and downloads the graph that every other site publishes.
+inputs:
+  python-version:
+    description: Python version to set up.
+    default: '3.x'
+  graph:
+    description: >-
+      Path of this site's `dependency-graph.json`, built from the checkout.
+    required: true
+  graph-list:
+    description: >-
+      File with the address of each site's published graph, one per line.
+      Empty means the list in `build-dependency-graph/published-graphs.txt`.
+    default: ''
+  fail:
+    description: Fail on a new cycle (else warn).
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Check cross-site cycles
+      shell: bash
+      env:
+        CROSS_SITE_GRAPH: ${{ inputs.graph }}
+        CROSS_SITE_GRAPH_LIST: ${{ inputs.graph-list }}
+        CROSS_SITE_FAIL: ${{ inputs.fail }}
+      run: |
+        args=(--graph "$CROSS_SITE_GRAPH")
+        if [ -n "$CROSS_SITE_GRAPH_LIST" ]; then args+=(--list "$CROSS_SITE_GRAPH_LIST"); fi
+        if [ "$CROSS_SITE_FAIL" = "true" ]; then args+=(--fail); fi
+        python3 -u "$GITHUB_ACTION_PATH/check-cross-site-cycles.py" "${args[@]}"
