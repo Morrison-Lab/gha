@@ -1167,6 +1167,12 @@ def test_a_refused_note_leaves_the_posted_result(monkeypatch, capsys):
     assert "could not add that note" in capsys.readouterr().out
 
 
+def test_an_unreadable_answer_to_an_accepted_post_does_not_fail_the_gate(monkeypatch, capsys):
+    sent = sent_check_runs(monkeypatch, [suite_run(50, 7), suite_run(60, 9)], [b"<html>"])
+    assert len(sent) == 1
+    assert "its answer is not JSON" in capsys.readouterr().out
+
+
 def test_commit_mode_passes_the_commits_runs_to_the_check_run(monkeypatch):
     runs = [run(1, "push", 1, rid=10)]
     _, posted, _ = commit_mode(monkeypatch, runs, {10: [{"id": 100, "name": "a"}]}, {}, {100: 0})

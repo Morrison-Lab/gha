@@ -281,11 +281,12 @@ that `annotation-gate` is expected
 [GitHub picks the check suite](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 of a check run that `GITHUB_TOKEN` creates,
 and a required check reads only the newest suite of each workflow.
-The gate's check run has landed in the commit's oldest Actions suite
-on every pull request we read (2027-01-01).
-So GitHub ignores it when that suite's workflow ran again on the same commit,
+On all 18 pull requests read in `Morrison-Lab/mds` on 2027-01-01,
+the gate's check run was in the commit's oldest Actions suite.
+So GitHub ignores it when that suite's workflow ran again
+on the same commit for the same event,
 as it does when Dependabot opens a pull request and labels it at once.
-With `all-runs`, the gate's check run says when this has happened.
+With `all-runs` or `backfill`, the gate's check run says when this has happened.
 Gating the commit again does not help.
 Push a new commit to the branch,
 or comment `@dependabot recreate` on a Dependabot pull request.

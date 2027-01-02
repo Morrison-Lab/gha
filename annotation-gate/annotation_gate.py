@@ -146,14 +146,23 @@ def gated_at(check):
 
 
 def send_check_run(url, token, body, method):
-    """Create (POST) or update (PATCH) a check run, and return GitHub's answer."""
+    """Create (POST) or update (PATCH) a check run, and return GitHub's answer.
+
+    GitHub has accepted the request by the time the answer is read, so an answer
+    that is not JSON must not fail the gate: it reads as an empty one.
+    """
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method=method, headers={
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     })
     with urllib.request.urlopen(req, timeout=60) as resp:
-        return json.loads(resp.read() or b"{}")
+        answer = resp.read()
+    try:
+        return json.loads(answer or b"{}")
+    except ValueError as err:
+        print(f"annotation-gate: GitHub accepted the {method} request, but its answer is not JSON: {err}")
+        return {}
 
 
 def superseding_run(runs, suite_id):
