@@ -31,6 +31,13 @@ on:
           Space- or comma-separated name suffixes that mark a language.
         type: string
         default: '_py _r _jl'
+      retired-names:
+        description: >-
+          Space- or comma-separated words, such as `phi`, for symbols that the
+          notes have retired. A bound name that holds one of them as a word, in
+          any case, is flagged. Empty turns this rule off.
+        type: string
+        default: ''
       paths-ignore:
         description: >-
           Comma/newline-separated glob patterns (relative paths) to skip.
@@ -38,7 +45,7 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow when a suffixed name is found (else
+          Fail the workflow when a name is flagged (else
           non-blocking). Defaults to true.
         type: boolean
         default: true
@@ -63,6 +70,7 @@ jobs:
           whole-tree: ${{ inputs.whole-tree }}
           globs: ${{ inputs.globs }}
           suffixes: ${{ inputs.suffixes }}
+          retired-names: ${{ inputs.retired-names }}
           paths-ignore: ${{ inputs.paths-ignore }}
           fail: ${{ inputs.fail }}
           # On PRs, check only lines added relative to the base; otherwise

@@ -10,6 +10,7 @@ gives each language's object the same name,
 so the tabs read as one example,
 and each language keeps its own namespace.
 The rule comes from Morrison-Lab/lds#3152.
+An optional second rule flags a name built from a retired symbol.
 
 ## Where it applies
 
@@ -36,6 +37,19 @@ that a line binds:
 - a Python `as` target: `import numpy as np_py`
   or `with open(p) as f_py`;
 - a walrus target: `(n_py := len(x))`.
+
+When `retired-names` lists words, such as `phi`,
+the check also flags a name that holds one of them, at the same places.
+It compares whole words in any case:
+`phi_new`, `Phi`, and `pe_phi0` match `phi`, and `philippines` does not.
+Use it for a symbol that the notes no longer use for the object.
+A name built from a symbol goes stale when the notation changes,
+so psc asks for
+[a name taken from the term in the prose](https://morrison-lab.github.io/psc/chapters/coding-style.html#sec-object-naming),
+such as `design_vector` instead of `phi`
+([psc#180](https://github.com/Morrison-Lab/psc/issues/180)).
+List only a symbol whose other uses are rare in your pages,
+because the check cannot tell which meaning a name has.
 
 The check does not flag:
 
@@ -73,6 +87,12 @@ Every run prints how many lines and files it examined.
 - A string that spans lines can hide or invent a binding.
 - A target list that spans lines, such as `(a,` then `b_py) = f()`,
   is missed, since each line is read alone.
+- A keyword argument on a later line of a call
+  counts as a binding for the suffix rule.
+  The rule for `retired-names` passes it,
+  when the line is indented deeper than the first.
+- A bracket in a multi-line string, or after a Julia transpose such as `A'`,
+  can hide a retired name on the more deeply indented lines after it.
 - A brand new untracked file is invisible to `git diff`.
   Stage it to have a local run examine it.
 
@@ -82,8 +102,9 @@ Every run prints how many lines and files it examined.
 | ---------------- | ------- | ------- | ----------- |
 | `globs`          | string  | `'*.qmd *.Rmd *.md'` | Space-separated git pathspecs of tracked files to check (recursive by default). |
 | `suffixes`       | string  | `'_py _r _jl'` | Space- or comma-separated name suffixes that mark a language. |
+| `retired-names`  | string  | `''`    | Space- or comma-separated words, such as `phi`, for symbols that the notes have retired. Each is letters only. Empty turns this rule off. |
 | `paths-ignore`   | string  | `''`    | Comma- or newline-separated glob patterns (relative paths) to skip. Supports `*`, `?` and recursive `**`. |
-| `fail`           | boolean | `true`  | Fail the workflow when a suffixed name is found. Set `false` to warn only. |
+| `fail`           | boolean | `true`  | Fail the workflow when a name is flagged. Set `false` to warn only. |
 | `whole-tree`     | boolean | `false` | Scan every tracked file in full instead of only a PR's added lines. |
 | `python-version` | string  | `'3.x'` | Python version to set up. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository, because [a public repository's pull requests can run arbitrary code on it](https://github.com/Morrison-Lab/gha/issues/1167). |
@@ -121,6 +142,7 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
       # suffixes: '_py _r _jl'                  # suffixes that mark a language
+      # retired-names: 'phi'                    # symbols the notes have retired (off by default)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn instead of block (defaults to true)
       # runs-on: private-runner                # self-hosted runner label (private repositories only)

@@ -31,6 +31,13 @@ What is flagged there: a name ending in a suffix from ``CLN_SUFFIXES``
 - Python's ``as`` and walrus forms: ``import numpy as np_py``,
   ``with open(p) as f_py``, ``(n_py := len(x))``.
 
+When ``CLN_RETIRED_NAMES`` lists words, such as ``phi``, a name that holds one
+of them is flagged at the same places: ``phi_new``, ``Phi`` and ``pe_phi0``, but
+not ``philippines``.  These are symbols that the notes no longer use for the
+object.  psc's rule is to name an object after the prose term, because a name
+built from a symbol goes stale when the notation changes (Morrison-Lab/psc#180).
+The list is empty by default.
+
 What is not flagged:
 
 - a use of an existing name (``print(x_py)``), which the rename sweep owns;
@@ -40,7 +47,8 @@ What is not flagged:
   the name is not new, and renaming it is the rename sweep's job, so the
   edit needs no allow comment, which readers would see in the rendered code;
 - an element or attribute assignment, ``x_py[0] = 1``, ``obj.x_py = 1``;
-- a keyword argument, ``f(n_py = 1)``;
+- a keyword argument, ``f(n_py = 1)``.  On a later line of a call, only the
+  retired-name rule passes it;
 - a name inside a string or a comment;
 - a line carrying, or following a comment-only line that carries,
   ``# check-language-suffix-names: allow: <reason>``.  The reason is
@@ -63,6 +71,8 @@ Configuration (environment variables, set by the composite action):
                    skip the check.
   CLN_GLOBS        Space-separated git pathspecs.
   CLN_SUFFIXES     Space- or comma-separated suffixes, matched case-sensitively.
+  CLN_RETIRED_NAMES Space- or comma-separated words, matched in any case against
+                   each word of a name. Empty (the default) => rule off.
   CLN_PATHS_IGNORE Comma/newline-separated glob patterns to skip (``*``,
                    ``?`` and recursive ``**``).
   CLN_FAIL         "false" => warn only.
@@ -129,10 +139,20 @@ AS_RE = re.compile(r"\bas\s+(" + NAME + r")")
 WALRUS_RE = re.compile(r"(" + NAME + r")\s*:=")
 
 
+# What separates the words of a name: ``pe_phi0`` is ``pe`` and ``phi``.
+WORD_BREAK_RE = re.compile(r"[\W\d_]+")
+
+
+class Rules(NamedTuple):
+    suffixes: List[str]
+    retired: List[str] = []
+
+
 class Finding(NamedTuple):
     line: int
     name: str
-    suffix: str
+    suffix: str = ""
+    retired: str = ""
 
 
 def strip_code_line(line: str) -> str:
@@ -182,13 +202,51 @@ def first_top_level(code: str, pattern: "re.Pattern[str]") -> Optional["re.Match
     return None
 
 
-def assignment_targets(code: str) -> List[str]:
-    """Names a left assignment on ``code`` binds, else an empty list."""
+class OpenBracket(NamedTuple):
+    bracket: str
+    indent: int  # of the line that opened it
+
+
+def indent_of(code: str) -> int:
+    """The number of blanks that ``code`` starts with."""
+    return len(code) - len(code.lstrip())
+
+
+def drop_stale_brackets(code: str, open_brackets: List[OpenBracket]) -> None:
+    """Drop each bracket that ``code`` shows to be closed.
+
+    The arguments of a call are indented deeper than the line that opens it.
+    So a line that is not starts a new statement, and a bracket that is still
+    open was misread, as in a multi-line string or after Julia's ``A'``.
+    """
+    if code.lstrip()[0] in ")]}":
+        return
+    while open_brackets and open_brackets[-1].indent >= indent_of(code):
+        open_brackets.pop()
+
+
+def update_open_brackets(code: str, open_brackets: List[OpenBracket]) -> None:
+    """Add to ``open_brackets`` what ``code`` opens, and drop what it closes."""
+    for ch in code:
+        if ch in "([{":
+            open_brackets.append(OpenBracket(ch, indent_of(code)))
+        elif ch in ")]}" and open_brackets:
+            open_brackets.pop()
+
+
+def assignment_targets(code: str, in_call: bool = False) -> List[str]:
+    """Names a left assignment on ``code`` binds, else an empty list.
+
+    ``in_call`` says that an earlier line left a ``(`` or ``[`` open, so ``=``
+    gives a keyword argument.  R's ``<-`` still binds there.
+    """
     m = first_top_level(code, ASSIGN_OP_RE)
     if m is None:
         # A parenthesized target list puts its ``=`` at depth 0 only after
         # the closing bracket, which first_top_level already handles; a
         # ``:=`` inside brackets is the walrus, read separately.
+        return []
+    if in_call and m.group(0) == "=":
         return []
     prefix = DECLARE_RE.sub("", code[:m.start()].strip())
     if m.group(0) == ":=":
@@ -201,9 +259,9 @@ def assignment_targets(code: str) -> List[str]:
     return NAME_RE.findall(prefix)
 
 
-def bound_names(code: str, language: str) -> List[str]:
+def bound_names(code: str, language: str, in_call: bool = False) -> List[str]:
     """Names that one stripped line of ``language`` code binds."""
-    names = assignment_targets(code)
+    names = assignment_targets(code, in_call)
     names += RIGHT_ASSIGN_RE.findall(code) if language == "r" else []
     for m in FOR_RE.finditer(code):
         names += NAME_RE.findall(m.group(1))
@@ -232,10 +290,38 @@ def suffix_of(name: str, suffixes: List[str]) -> Optional[str]:
     return None
 
 
+def retired_word_of(name: str, retired: List[str]) -> Optional[str]:
+    """The first word of ``name`` that ``retired`` lists, in any case, else None."""
+    listed = {word.lower() for word in retired}
+    return next((word for word in WORD_BREAK_RE.split(name)
+                 if word.lower() in listed), None)
+
+
+def judge_line(number: int, code: str, language: str, rules: Rules,
+               in_call: bool) -> List[Finding]:
+    """The findings on line ``number``, whose stripped text is ``code``.
+
+    Only the retired-name rule uses ``in_call``, which a misread bracket can
+    set wrongly.  ``persp(..., phi = 25)`` needs it, and the suffix rule must
+    not miss a name because of it.
+    """
+    found: List[Finding] = []
+    for name in dict.fromkeys(bound_names(code, language)):
+        suffix = suffix_of(name, rules.suffixes)
+        if suffix:
+            found.append(Finding(number, name, suffix=suffix))
+    for name in dict.fromkeys(bound_names(code, language, in_call)):
+        retired = retired_word_of(name, rules.retired)
+        if retired:
+            found.append(Finding(number, name, retired=retired))
+    return found
+
+
 def scan_code(lines: List[Tuple[int, str]], language: str,
-              suffixes: List[str], honor_allow: bool = True) -> List[Finding]:
+              rules: Rules, honor_allow: bool = True) -> List[Finding]:
     """Findings in ``(line number, text)`` pairs of one language's code."""
     found: List[Finding] = []
+    open_brackets: List[OpenBracket] = []
     previous_allows = False
     for number, raw in lines:
         allows = honor_allow and bool(ALLOW_RE.search(raw))
@@ -243,20 +329,18 @@ def scan_code(lines: List[Tuple[int, str]], language: str,
         if not code.strip():
             previous_allows = allows
             continue
+        drop_stale_brackets(code, open_brackets)
+        in_call = bool(open_brackets) and open_brackets[-1].bracket != "{"
+        update_open_brackets(code, open_brackets)
         exempt = allows or previous_allows
         previous_allows = False
         if exempt:
             continue
-        seen: Set[str] = set()
-        for name in bound_names(code, language):
-            suffix = suffix_of(name, suffixes)
-            if suffix and name not in seen:
-                seen.add(name)
-                found.append(Finding(number, name, suffix))
+        found += judge_line(number, code, language, rules, in_call)
     return found
 
 
-def scan_markdown(lines: List[str], suffixes: List[str],
+def scan_markdown(lines: List[str], rules: Rules,
                   honor_allow: bool = True) -> Tuple[List[Finding], int]:
     """``([Finding, ...], lines examined)`` for a Markdown-family file."""
     found: List[Finding] = []
@@ -277,34 +361,34 @@ def scan_markdown(lines: List[str], suffixes: List[str],
         if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] \
                 and not m.group(2):
             if fence[2]:
-                found += scan_code(chunk, fence[2], suffixes, honor_allow)
+                found += scan_code(chunk, fence[2], rules, honor_allow)
             chunk = []
             fence = None
             continue
         if fence[2]:
             chunk.append((number, raw))
     if fence is not None and fence[2]:
-        found += scan_code(chunk, fence[2], suffixes, honor_allow)
+        found += scan_code(chunk, fence[2], rules, honor_allow)
     return found, len(lines)
 
 
-def scan_file(rel: str, lines: List[str], suffixes: List[str],
+def scan_file(rel: str, lines: List[str], rules: Rules,
               honor_allow: bool = True) -> Tuple[List[Finding], int]:
     """Findings for one file, read as a script or as Markdown by extension."""
     language = SCRIPT_LANGUAGES.get(os.path.splitext(rel)[1].lower())
     if language:
-        return (scan_code(list(enumerate(lines, 1)), language, suffixes,
+        return (scan_code(list(enumerate(lines, 1)), language, rules,
                           honor_allow), len(lines))
-    return scan_markdown(lines, suffixes, honor_allow)
+    return scan_markdown(lines, rules, honor_allow)
 
 
-def names_bound_at(base: str, rel: str, suffixes: List[str]) -> Set[str]:
-    """Suffixed names that ``rel`` binds at commit ``base``; empty if absent."""
+def names_bound_at(base: str, rel: str, rules: Rules) -> Set[str]:
+    """Flagged names that ``rel`` binds at commit ``base``; empty if absent."""
     text = diffscope.run_git(["show", f"{base}:{rel}"])
     if text is None:
         return set()
     lines = text.splitlines()
-    found = scan_file(rel, lines, suffixes, honor_allow=False)[0]
+    found = scan_file(rel, lines, rules, honor_allow=False)[0]
     return {finding.name for finding in found}
 
 
@@ -312,6 +396,11 @@ LANGUAGE_NAMES = {"_py": "Python", "_r": "R", "_jl": "Julia"}
 
 
 def format_message(finding: Finding) -> str:
+    if finding.retired:
+        return (f"'{finding.name}' is named after '{finding.retired}', a "
+                "symbol that the notes have retired. Name the object after "
+                "the term that the prose uses for it, such as "
+                "'design_vector'.")
     language = LANGUAGE_NAMES.get(finding.suffix, "a language")
     return (f"'{finding.name}' carries the language suffix "
             f"'{finding.suffix}'. Give the {language} object the same name "
@@ -333,9 +422,9 @@ class Report(NamedTuple):
 
 
 def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
-              whole_tree: bool, suffixes: Optional[List[str]] = None) -> Report:
+              whole_tree: bool, rules: Optional[Rules] = None) -> Report:
     """Scan the added lines since ``base_ref``, or every line when whole-tree."""
-    suffixes = DEFAULT_SUFFIXES.split() if suffixes is None else suffixes
+    rules = Rules(DEFAULT_SUFFIXES.split()) if rules is None else rules
     wanted: Dict[str, Optional[Set[int]]] = {}
     base_sha: Optional[str] = None
     if whole_tree:
@@ -372,9 +461,9 @@ def run_check(base_ref: str, globs: List[str], ignores: List["re.Pattern[str]"],
         files += 1
         keep = wanted[rel]
         lines += len(content) if keep is None else len(keep)
-        existing = (names_bound_at(base_sha, rel, suffixes)
+        existing = (names_bound_at(base_sha, rel, rules)
                     if base_sha is not None else set())
-        for finding in scan_file(rel, content, suffixes)[0]:
+        for finding in scan_file(rel, content, rules)[0]:
             if finding.name in existing:
                 continue  # a rebinding of a name the file already bound
             if keep is None or finding.line in keep:
@@ -387,12 +476,20 @@ def main() -> int:
     globs = os.environ.get("CLN_GLOBS", DEFAULT_GLOBS).split() or DEFAULT_GLOBS.split()
     suffixes = (split_words(os.environ.get("CLN_SUFFIXES", DEFAULT_SUFFIXES))
                 or DEFAULT_SUFFIXES.split())
+    retired = split_words(os.environ.get("CLN_RETIRED_NAMES", ""))
+    unmatchable = [word for word in retired if WORD_BREAK_RE.search(word)]
+    if unmatchable:
+        print(f"::error::retired-names: {' '.join(unmatchable)} can match no name. "
+              "A name is split at each underscore, digit, and dot, so list one "
+              "word of letters, such as 'phi'.")
+        return 1
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("CLN_PATHS_IGNORE", "")))
     fail = diffscope.env_flag("CLN_FAIL", _DEFAULT_FAIL)
     whole_tree = diffscope.env_flag("CLN_WHOLE_TREE", False)
 
-    report = run_check(base_ref, globs, ignores, whole_tree, suffixes)
+    report = run_check(base_ref, globs, ignores, whole_tree,
+                       Rules(suffixes, retired))
 
     if report.skipped:
         reason = f"could not diff against '{base_ref}'" if base_ref else "no base-ref given"
@@ -406,19 +503,20 @@ def main() -> int:
         return 0
 
     scope = "whole tree" if whole_tree else f"lines added since {base_ref}"
+    holding = f" or holding {' '.join(retired)}" if retired else ""
     print(
         f"Examined {report.lines} line(s) across {report.files} file(s) "
-        f"for names ending in {' '.join(suffixes)} (scope: {scope})."
+        f"for names ending in {' '.join(suffixes)}{holding} (scope: {scope})."
     )
     if not report.findings:
-        print("No language-suffixed names assigned.")
+        print("No flagged names assigned.")
         return 0
 
     severity = "error" if fail else "warning"
     for rel, finding in report.findings:
         print(f"::{severity} file={diffscope.escape_property(rel)},line={finding.line}::"
               f"{format_message(finding)}")
-    print(f"\n{len(report.findings)} language-suffixed name(s) assigned.")
+    print(f"\n{len(report.findings)} flagged name(s) assigned.")
     return 1 if fail else 0
 
 

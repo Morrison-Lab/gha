@@ -9509,6 +9509,28 @@ jobs:
             echo "::error::expected the diff-scoped call to fail on the staged page, got outcome='$OUTCOME'"
             exit 1
           fi
+      # `py` is a word of the staged name fit_py and `_zz` is not its suffix, so
+      # only retired-names can make this call fail.
+      - name: Check again for a retired name, expecting a failure
+        id: lsn-retired-expected-failure
+        continue-on-error: true
+        uses: ./check-language-suffix-names
+        with:
+          fail: 'true'
+          whole-tree: 'true'
+          globs: '_ci-lsn/**'
+          suffixes: '_zz'
+          retired-names: 'py'
+      - name: Assert the retired-name call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.lsn-retired-expected-failure.outcome }}
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected the retired-name call to fail on the staged page, got outcome='$OUTCOME'"
+            exit 1
+          fi
       # With no base and no whole-tree, the call skips (warning, exit 0). Were
       # the skip a whole-tree fallback, it would fail on the staged page.
       - name: Check again with no base, expecting a skip

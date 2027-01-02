@@ -5,7 +5,8 @@ description: >-
   `fit_r <- lm(y ~ x)`, bound in a `{python}`, `{r}`, or `{julia}` chunk of a
   `.qmd`, `.Rmd`, or `.md` file, or in an `.R`, `.py`, or `.jl` script. A
   Python object takes the same name as its R counterpart, since each
-  language keeps its own namespace. Uses of a suffixed name, and
+  language keeps its own namespace. `retired-names` adds a rule for names
+  built from a symbol that the notes have retired. Uses of a suffixed name, and
   attribute, element and keyword-argument assignments, pass. Scoped to lines
   a diff adds (an added line whose exact text was also deleted in the same
   diff counts as moved). Blocks by default.
@@ -40,6 +41,12 @@ inputs:
     description: >-
       Space- or comma-separated name suffixes that mark a language.
     default: '_py _r _jl'
+  retired-names:
+    description: >-
+      Space- or comma-separated words, such as `phi`, for symbols that the
+      notes have retired. A bound name that holds one of them as a word, in
+      any case, is flagged. Empty turns this rule off.
+    default: ''
   paths-ignore:
     description: >-
       Comma/newline-separated glob patterns (relative paths) to skip.
@@ -47,7 +54,7 @@ inputs:
     default: ''
   fail:
     description: >-
-      Fail the action when a suffixed name is found (else non-blocking).
+      Fail the action when a name is flagged (else non-blocking).
       Defaults to 'true'.
     default: 'true'
 runs:
@@ -65,6 +72,7 @@ runs:
         CLN_WHOLE_TREE: ${{ inputs.whole-tree }}
         CLN_GLOBS: ${{ inputs.globs }}
         CLN_SUFFIXES: ${{ inputs.suffixes }}
+        CLN_RETIRED_NAMES: ${{ inputs.retired-names }}
         CLN_PATHS_IGNORE: ${{ inputs.paths-ignore }}
         CLN_FAIL: ${{ inputs.fail }}
       run: python3 -u "$GITHUB_ACTION_PATH/check-language-suffix-names.py"
