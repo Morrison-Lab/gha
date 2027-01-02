@@ -1314,6 +1314,23 @@ def test_an_old_line_of_an_edited_div_is_reported_under_its_own_rule():
     assert touched(TWO_DIVS, {4}) == [(3, TOUCHED)]
 
 
+def test_an_unlinked_old_use_does_not_hide_the_one_a_diff_adds():
+    page = "The risk is old.\n\nA second sentence on the risk.\n\nA third one on the risk.\n"
+    found = run_text(page, {"d.qmd": RISK_DEF}, added={3, 5})
+    assert [(f.line, f.rule) for f in found] == [(3, "unlinked-first-use")]
+    assert "Line 1 used it first, with no link" in found[0].message
+
+
+def test_a_linked_old_use_covers_the_one_a_diff_adds():
+    page = "The [risk](#def-risk) is old.\n\nA second sentence on the risk.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}, added={3}) == []
+
+
+def test_a_linked_new_use_after_an_unlinked_old_one_is_enough():
+    page = "The risk is old.\n\nA [risk](#def-risk) here, and the risk again.\n"
+    assert run_text(page, {"d.qmd": RISK_DEF}, added={3}) == []
+
+
 def test_touched_divs_is_off_by_default():
     assert run_text(TWO_DIVS, {"d.qmd": RISK_DEF}, added={4}) == []
 
