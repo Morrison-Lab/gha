@@ -286,7 +286,8 @@ the gate's check run was in the commit's oldest Actions suite.
 So GitHub ignores it when that suite's workflow ran again
 on the same commit for the same event,
 as it does when Dependabot opens a pull request and labels it at once.
-With `all-runs` or `backfill`, the gate's check run says when this has happened.
+With `all-runs` or `backfill`,
+the gate's check run says so when GitHub ignores it.
 Gating the commit again does not help.
 Push a new commit to the branch,
 or comment `@dependabot recreate` on a Dependabot pull request.
