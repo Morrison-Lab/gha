@@ -165,9 +165,15 @@ def definition(macros: dict, name: str) -> tuple[str, int]:
     return MATH_BOX.sub(r"{\1}", body), argc
 
 
+def control_sequence(token: str) -> str | None:
+    """The name of a control sequence, a word (``\\alpha``) or a symbol (``\\'``), else None."""
+    return token[1:] if len(token) > 1 and token[0] == "\\" else None
+
+
 def control_word(token: str) -> str | None:
     """The name of a control word token (``\\alpha``), else None."""
-    return token[1:] if len(token) > 1 and token[0] == "\\" and token[1].isalpha() else None
+    name = control_sequence(token)
+    return name if name and name[0].isalpha() else None
 
 
 def read_argument(stack: list) -> list:
@@ -234,7 +240,7 @@ def expand_macros(text: str, macros: dict, kept: set | None = None) -> str:
 
     while stack:
         token, active = stack.pop()
-        name = control_word(token)
+        name = control_sequence(token)
         if name not in macros or name in active:
             emit(token)
             continue

@@ -196,10 +196,34 @@ def site_url(root: Path) -> str:
     sys.exit("no `site-url:` in _quarto-website.yml or _quarto.yml: pass --site-url")
 
 
-def bib_field(entry: str, name: str) -> str:
-    """One field of a BibTeX entry, with its braces and accent commands taken out."""
+def raw_bib_field(entry: str, name: str) -> str:
+    """One field of a BibTeX entry as written, on one line."""
     match = re.search(rf"^\s*{name}\s*=\s*[{{\"](.*?)[}}\"]\s*,?\s*$", entry, re.MULTILINE | re.DOTALL)
-    return " ".join(re.sub(r"\\[^A-Za-z\s]|[{}]", "", match.group(1)).split()) if match else ""
+    return " ".join(match.group(1).split()) if match else ""
+
+
+def without_braces(field: str) -> str:
+    """``field`` with its braces and accent commands taken out."""
+    return re.sub(r"\\[^A-Za-z\s]|[{}]", "", field)
+
+
+def family_names(authors: str) -> list[str]:
+    """The family name of each author in a raw ``author`` field.
+
+    BibTeX reads a braced part as one piece, so ``{Wikipedia contributors}``
+    is a family name, and an ``and`` or a comma inside braces separates nothing.
+    """
+    hidden = {" ": "\0", ",": "\1"}
+    depth = 0
+    out = []
+    for ch in authors:
+        depth += {"{": 1, "}": -1}.get(ch, 0)
+        out.append(hidden.get(ch, ch) if depth > 0 else ch)
+    family = []
+    for author in without_braces("".join(out)).split(" and "):
+        name = author.split(",")[0] if "," in author else author.split(" ")[-1]
+        family.append(name.replace("\0", " ").replace("\1", ","))
+    return family
 
 
 def short_names(bibliography: Path) -> dict[str, str]:
@@ -208,10 +232,9 @@ def short_names(bibliography: Path) -> dict[str, str]:
         return {}
     names = {}
     for key, entry in BIB_ENTRY.findall(bibliography.read_text(encoding="utf-8")):
-        authors = bib_field(entry, "author").split(" and ")
-        family = [a.split(",")[0] if "," in a else a.split(" ")[-1] for a in authors]
+        family = family_names(raw_bib_field(entry, "author"))
         who = f"{family[0]} et al." if len(family) > 2 else " and ".join(family)
-        year = bib_field(entry, "year")
+        year = without_braces(raw_bib_field(entry, "year"))
         if who and year:
             names[key] = f"{who} ({year})"
     return names
@@ -383,7 +406,9 @@ def absolute_link(match: re.Match, site: Site, page: str, ids: dict[str, Target]
     if target[0] in "#@":
         return f"[{text}]({find_target(target[1:], site.address(page), ids).address})"
     target, _, anchor = target.partition("#")
-    address = site.address((site.pages / target).as_posix())
+    # A leading / is the site's root, as in `included`.
+    page_path = target[1:] if target.startswith("/") else (site.pages / target).as_posix()
+    address = site.address(page_path)
     return f"[{text}]({address}{'#' + anchor if anchor else ''})"
 
 

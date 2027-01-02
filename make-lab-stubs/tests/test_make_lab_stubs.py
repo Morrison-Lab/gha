@@ -209,6 +209,9 @@ class Links(unittest.TestCase):
         self.assertEqual(self.text("[r](ridge.qmd#def-ridge) [z](zed.qmd)"),
                          "[r](https://example.org/toy/ridge.html#def-ridge) [z](https://example.org/toy/zed.html)")
 
+    def test_page_link_from_the_root(self):
+        self.assertEqual(self.text("[Home](/index.qmd#top)."), "[Home](https://example.org/toy/index.html#top).")
+
     def test_bare_reference_shows_the_title(self):
         self.assertEqual(
             self.text("Use @def-ridge, @def-shared and `@def-ridge`."),
@@ -252,11 +255,17 @@ class PlainText(unittest.TestCase):
                 "@article{khan2001,\n  author = {Khan, Javed and Ringn{\\'e}r, M. and Wei, Jun},\n"
                 "  year = {2001},\n}\n\n"
                 "@book{two2020a,\n  year = \"2020\",\n  author = \"Ann Two and Bo Pair\"\n}\n"
-                "@misc{one1999,\n  author = {{The Lab}},\n  year = {1999}\n}\n")
+                "@misc{one1999,\n  author = {{The Lab}},\n  year = {1999}\n}\n"
+                "@misc{three2001,\n  author = {{Lab, Inc. and Sons} and Ann Two and {The {NASA} Team}},\n"
+                "  year = {2001}\n}\n"
+                "@misc{four2002,\n  author = {{Lab, Inc. and Sons} and Two, Ann},\n  year = {2002}\n}\n")
             names = make_lab_stubs.short_names(bib)
             self.assertEqual(make_lab_stubs.short_names(Path(tmp) / "none.bib"), {})
         self.assertEqual(names["khan2001"], "Khan et al. (2001)")
         self.assertEqual(names["two2020a"], "Two and Pair (2020)")
+        self.assertEqual(names["one1999"], "The Lab (1999)")
+        self.assertEqual(names["three2001"], "Lab, Inc. and Sons et al. (2001)")
+        self.assertEqual(names["four2002"], "Lab, Inc. and Sons and Two (2002)")
         self.assertEqual(make_lab_stubs.cite_in_text("By @khan2001, not @gone2000.", names),
                          "By Khan et al. (2001), not @gone2000.")
 
