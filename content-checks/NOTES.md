@@ -23,4 +23,7 @@
   `run-caller-checks.py` beside it is the pre-push form (gha#2120, gha#2566): in a consumer's checkout it runs the bundle and each standalone caller of a bundled check that the consumer's own workflows call.
   It also runs the `check-ai-tells` caller, an R script the bundle leaves out, when `Rscript` is on the PATH (gha#2772).
   It passes each caller's `with:` values, merges the base in a temporary worktree as CI's merge ref does, and lists the calls it cannot run, so a check that joins the bundle needs nothing there.
+  A check that reads other sites gets them by running its workflow's own cloning step (gha#3449), so the default list of sites stays in one place.
+  Without them `check-term-links` is wrong both ways: on psw#1217 it passed a commit with 15 unlinked terms, and told the next commit to delete the allow comments that CI needs.
+  So it is listed as not run when a clone fails.
   In this repository it reads the selftest steps that run a local check on the pull request's own diff, and `check-diff-scoped.sh` runs it (gha#3440).
