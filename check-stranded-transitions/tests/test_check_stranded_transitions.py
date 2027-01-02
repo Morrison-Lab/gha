@@ -147,6 +147,17 @@ def test_code_comments_and_front_matter_are_not_read(repo):
     assert _edit(repo, page, now) == []
 
 
+@pytest.mark.parametrize("opening", ["---", "{{< slidebreak >}}"])
+def test_a_page_that_opens_with_a_slide_break_is_read(repo, opening):
+    page = f"{opening}\n\nThe variance is finite.\nSo the bound holds.\n\n---\n\nMore.\n"
+    assert _edit(repo, page, page.replace("The variance is finite.", "Cats sleep all day long.")) == [4]
+
+
+def test_changing_an_opening_slide_break_strands_nothing(repo):
+    page = "---\n\nThe variance is finite.\nSo the bound holds.\n"
+    assert _edit(repo, page, page.replace("---", "{{< slidebreak >}}", 1)) == []
+
+
 # -- the allow comment ------------------------------------------------------
 
 @pytest.mark.parametrize("comment, reported", [

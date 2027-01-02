@@ -88,7 +88,9 @@ def read_page(raw_lines: List[str]) -> Page:
     code: List[bool] = []
     fence: Optional[Tuple[str, int]] = None
     in_comment = False
-    front_matter = bool(raw_lines) and raw_lines[0].strip() == "---"
+    # Before a blank line, `---` is a slide break, as in Pandoc.
+    front_matter = (len(raw_lines) > 1 and raw_lines[0].strip() == "---"
+                    and bool(raw_lines[1].strip()))
     for number, raw in enumerate(raw_lines):
         if front_matter:
             front_matter = number == 0 or raw.strip() not in ("---", "...")

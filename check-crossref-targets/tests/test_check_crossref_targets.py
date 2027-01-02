@@ -418,3 +418,19 @@ def test_declared_defaults_agree():
         fail = text.split("\n      fail:\n" if "workflows" in path else "\n  fail:\n")[1]
         default = next(x for x in fail.splitlines() if x.strip().startswith("default:"))
         assert default.split(":")[1].strip().strip("'") == str(cxt._DEFAULT_FAIL).lower(), path
+
+
+@pytest.mark.parametrize(("opening", "expected"), [
+    ("---\n\n", ["exr-a"]),
+    ("---\n  \n", ["exr-a"]),
+    ("---\ntitle: A\n\n", []),
+])
+def test_a_page_that_opens_with_a_slide_break_is_read(tmp_path, opening, expected):
+    assert ids(tmp_path, **{"hw.qmd": opening + "See @exr-a.\n\n---\n\nMore.\n"}) == expected
+
+
+def test_an_include_that_opens_with_a_slide_break_is_read(tmp_path):
+    assert ids(tmp_path, **{
+        "hw.qmd": "{{< include _a.qmd >}}\n\nSee @exr-a.\n",
+        "_a.qmd": "---\n\n" + exr("exr-a") + "\n---\n",
+    }) == []

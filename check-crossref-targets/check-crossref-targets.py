@@ -176,7 +176,9 @@ class Reader:
                 front = source
                 continue
             if front == source:
-                if FRONT_MATTER_RE.match(raw) or raw.strip() == "...":
+                # A `---` before a blank line is a slide break, as in Pandoc.
+                slide_break = number == 2 and not raw.strip()
+                if slide_break or FRONT_MATTER_RE.match(raw) or raw.strip() == "...":
                     front = None
                 continue
             mark = mdmask.FENCE_RE.match(raw)
