@@ -1904,13 +1904,15 @@ cookieconsent.run({
 <p>It needs Python with PyYAML. It reads each workflow that runs on <code>pull_request</code>, and runs this bundle and every standalone caller of a bundled check, each with the caller’s own <code>with:</code> values. When <code>Rscript</code> is on the PATH, it also runs each caller of <a href="../reference/check-ai-tells.html"><code>check-ai-tells</code></a>, which is an R script (<a href="https://github.com/Morrison-Lab/gha/issues/2772">gha#2772</a>). It ends with what it knows it could not reproduce, so read those in CI:</p>
 <ul>
 <li>a check that skipped, for example because a submodule is not checked out;</li>
-<li>an input it could not give a check, such as the prerequisite sites that <code>check-term-links.yml</code> clones;</li>
+<li>an input it could not give a check;</li>
 <li>a call it cannot run, such as a link check.</li>
 </ul>
+<p><code>check-term-links</code> and <code>check-undefined-notation</code> read other sites. The script clones the sites that CI clones, which takes about a second each, and lists the check as not run when it cannot (<a href="https://github.com/Morrison-Lab/gha/issues/3449">gha#3449</a>). A private site needs a token in <code>GH_TOKEN</code>. The clones are of today’s <code>main</code>, so the answer can differ from an older CI run’s. In a fork, the default list of sites is empty, and the script says so when a check then reads no site. <code>--input "terms-dirs=&lt;folders&gt;"</code> uses your own clones instead.</p>
 <p>The checks read the merge of <code>origin/main</code> and your branch, as CI does, in a temporary worktree, so a definition main gained is seen, and so is a caller workflow main gained. Your checkout, index, and stash stay as they are. Uncommitted changes to tracked files are included. Stage a new file to include it. Submodules are read as your checkout has them.</p>
 <ul>
 <li><code>--list</code> prints what would run.</li>
 <li><code>--no-merge</code> runs in the checkout, without merging the base.</li>
+<li><code>--no-fetch</code> uses no network, so a check that reads other sites is not run.</li>
 <li><code>--input-file pr-body=&lt;file&gt;</code> gives the pull request’s description to the checks that read it.</li>
 </ul>
 <p>It exits 0 when every check that ran passed, 1 when one failed, and 2 on a configuration error or a conflict with the base.</p>
