@@ -4,6 +4,7 @@
 
 - `check-cross-site-cycles/` (Python, stdlib only, lds#4541) finds a cycle of definitions and results that passes through two or more notes sites.
   Each site's own graph shows only the cycles inside that site.
+- `check-dependency-graph.yml` calls it, so every site that calls that workflow runs it.
 - It replaces a script that ran only in lds.
   On 2027-01-01 a link in sds closed a cycle with no failing check there, and then the job failed on every open pull request in lds (lds#4539).
 - It merges the graph built from the checkout with the graphs that the other sites publish,

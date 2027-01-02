@@ -23,3 +23,5 @@ jobs:
     #   script-dir: tools
     #   # Warn instead of failing on a cycle.
     #   fail-on-cycle: false
+    #   # Skip the check for cycles through the other sites.
+    #   cross-site: false

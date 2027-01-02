@@ -21,6 +21,10 @@ can break it without any check going red.
    With `fail-on-cycle` it exits non-zero
    when a definition or result div
    depends on itself through other divs.
+3. Runs the `check-cross-site-cycles` action,
+   which merges that graph with the graphs that the other notes sites publish.
+   It fails when a link in this checkout closes a cycle through another site.
+   A cycle that the published graphs already have is only printed in the log.
 
 Forward references are printed and never fail the job.
 
@@ -40,6 +44,7 @@ The job does not fail for it.
 | `pages-dir`     | string  | `chapters` | Directory under the repository root holding the pages (`.` when pages sit at the root). |
 | `site`          | string  | the repository name | This site's name in cross-site node keys. |
 | `fail-on-cycle` | boolean | `true`  | Fail the job when the graph has a cycle (else warn only). |
+| `cross-site` | boolean | `true`  | Also fail the job on a new cycle that passes through another notes site. |
 | `runs-on` | string | empty (`CI_RUNNER` variable, else `ubuntu-latest`) | Runner label for the job. Use a self-hosted label only for a private repository; never for a public one, whose pull requests can run arbitrary code on it ([#1167](https://github.com/Morrison-Lab/gha/issues/1167)). |
 
 ## Permissions
