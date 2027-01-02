@@ -269,6 +269,13 @@ class PlainText(unittest.TestCase):
         self.assertEqual(make_lab_stubs.cite_in_text("By @khan2001, not @gone2000.", names),
                          "By Khan et al. (2001), not @gone2000.")
 
+    def test_citation_in_code_or_address_stays(self):
+        names = {"khan2001": "Khan et al. (2001)"}
+        for kept in ("Type `@khan2001`.", "```\n@khan2001\n```\n",
+                     "See <https://example.org/@khan2001>."):
+            with self.subTest(text=kept):
+                self.assertEqual(make_lab_stubs.cite_in_text(kept, names), kept)
+
     def test_hint_box_and_comments(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

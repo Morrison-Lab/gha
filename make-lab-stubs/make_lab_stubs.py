@@ -55,7 +55,7 @@ FENCED_DIV = re.compile(r"^:{3,}[^\n]*\n+", re.MULTILINE)
 PAGE_NAME = re.compile(r"[\w./-]+\.qmd")
 # A cross-reference in the text, `@id` or `@site:id`. An id starts with its kind and a hyphen.
 CROSSREF = re.compile(r"(?<![\w@/.])@((?:[A-Za-z][\w-]*:)?[a-z]+-[\w-]*\w)")
-TEXT_CITATION = re.compile(r"(?<![\w@])@([a-z][\w-]*\d{4}\w*)")
+TEXT_CITATION = re.compile(r"(?<![\w@/])@([a-z][\w-]*\d{4}\w*)")
 BIB_ENTRY = re.compile(r"^@\w+\{\s*([^,\s]+)\s*,(.*?)^\}", re.MULTILINE | re.DOTALL)
 COMMENT = re.compile(r"[ \t]*<!--.*?-->", re.DOTALL)
 CITATION = re.compile(r"\s*\[@[^\]]*\]")
@@ -241,7 +241,11 @@ def short_names(bibliography: Path) -> dict[str, str]:
 
 
 def cite_in_text(text: str, names: dict[str, str]) -> str:
-    return TEXT_CITATION.sub(lambda m: names.get(m.group(1), m.group(0)), text)
+    """``text`` with each key in ``names`` replaced, outside code and web addresses."""
+    def named(match: re.Match) -> str:
+        return names.get(match.group(1), match.group(0))
+
+    return math_macros.map_prose(text, lambda prose: TEXT_CITATION.sub(named, prose))
 
 
 def without_fences(text: str) -> str:
