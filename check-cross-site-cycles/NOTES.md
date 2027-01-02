@@ -17,8 +17,20 @@
 - The list of sites is `build-dependency-graph/published-graphs.txt`, which the browser test of the published graphs reads too.
   Add a site there when it starts to publish a `dependency-graph.json`.
 
+## How to fix a cycle
+
+- Decide which of the terms comes first, and reword its definition so that it does not use the later one.
+  Use a more basic term that the lab already defines, or define the missing basic term on the earliest site that needs it.
+- When a link goes to the wrong sense of a word, link the lab definition of the right sense (sds#878).
+- When the definition only mentions the later term in an aside, move the aside to a remark beside the later term.
+- Do not point a link at Wikipedia, Wiktionary, or another page outside the lab to end a cycle, and do not unlink the term.
+  Both hide the cycle from this check, and the two definitions still depend on each other
+  (Ezra, 2027-01-01: "don't use external links to avoid loops;
+  solve them properly").
+
 ## Known gaps
 
+- The check cannot tell a solved cycle from one that an outside link hides, so the reviewer looks for that.
 - Two pull requests in two sites can each pass and close a cycle together.
   The next run in either site prints that cycle as already published.
 - Each site runs its own copy of `build_dependency_graph.py`, so a link that an older copy does not read is missing from that site's published graph.
