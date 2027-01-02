@@ -15,7 +15,7 @@ import { after, before, test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const SCRIPT = readFileSync(new URL('../dependency-graph.js', import.meta.url), 'utf8');
-const URLS = readFileSync(new URL('published-graphs.txt', import.meta.url), 'utf8').split('\n').filter(Boolean);
+const URLS = readFileSync(new URL('../published-graphs.txt', import.meta.url), 'utf8').split('\n').filter(Boolean);
 
 /** A graph as its site publishes it.  Pages can drop a request, so try three times. */
 async function download(url, tries = 3) {

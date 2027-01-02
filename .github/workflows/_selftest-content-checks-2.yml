@@ -3495,3 +3495,62 @@ jobs:
         run: |
           git rm -q -r --cached --ignore-unmatch _ci-definition-comparison || true
           rm -rf _ci-definition-comparison
+
+  # Definition cycles that pass through two sites (lds#4541).
+  check-cross-site-cycles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Run the check-cross-site-cycles tests
+        run: python3 check-cross-site-cycles/tests/test_check_cross_site_cycles.py
+      # Site a's checkout adds a link to b#def-y, which b's published graph already links back.
+      - name: Write the graphs of two sites
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _ci-cross-site-cycles
+          cd _ci-cross-site-cycles
+          x='{"id": "a/p#def-x", "site": "a", "page": "p", "div": "def-x", "external": %s}'
+          y='{"id": "b/q#def-y", "site": "b", "page": "q", "div": "def-y", "external": %s}'
+          # shellcheck disable=SC2059
+          {
+            printf "{\"site\": \"a\", \"nodes\": [$x, $y], \"edges\": [[\"a/p#def-x\", \"b/q#def-y\"]]}" false true > here.json
+            printf "{\"site\": \"a\", \"nodes\": [$x], \"edges\": []}" false > a.json
+            printf "{\"site\": \"b\", \"nodes\": [$x, $y], \"edges\": [[\"b/q#def-y\", \"a/p#def-x\"]]}" true false > b.json
+          }
+          printf 'file://%s/%s.json\n' "$PWD" a "$PWD" b > list.txt
+      - name: Check the graph with the new link, expecting a failure
+        id: cross-site-cycle
+        continue-on-error: true
+        uses: ./check-cross-site-cycles
+        with:
+          graph: _ci-cross-site-cycles/here.json
+          graph-list: _ci-cross-site-cycles/list.txt
+      - name: Assert that the call failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.cross-site-cycle.outcome }}
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::expected check-cross-site-cycles to fail on a new cycle, got '$OUTCOME'"
+            exit 1
+          fi
+      - name: Check again with fail off
+        uses: ./check-cross-site-cycles
+        with:
+          graph: _ci-cross-site-cycles/here.json
+          graph-list: _ci-cross-site-cycles/list.txt
+          fail: 'false'
+      # With no graph-list, the call reads the real list and the sites' published graphs.
+      - name: Check a graph without the link against the published graphs
+        uses: ./check-cross-site-cycles
+        with:
+          graph: _ci-cross-site-cycles/a.json
+      - name: Remove the fixture
+        if: always()
+        shell: bash
+        run: rm -rf _ci-cross-site-cycles
