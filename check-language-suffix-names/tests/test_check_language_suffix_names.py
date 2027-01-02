@@ -23,16 +23,16 @@ assert _spec is not None and _spec.loader is not None
 cln = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cln)
 
-SUFFIXES = cln.DEFAULT_SUFFIXES.split()
+RULES = cln.Rules(cln.DEFAULT_SUFFIXES.split())
 
 
 def chunk(*code: str, engine: str = "{python}") -> str:
     return "\n".join([f"```{engine}", *code, "```"])
 
 
-def found(text: str):
+def found(text: str, rules=RULES):
     """``(line, name)`` of the findings in a Markdown document."""
-    hits, _ = cln.scan_markdown(text.split("\n"), SUFFIXES)
+    hits, _ = cln.scan_markdown(text.split("\n"), rules)
     return [(h.line, h.name) for h in hits]
 
 
@@ -170,8 +170,78 @@ def test_an_unclosed_chunk_is_still_read():
 
 
 def test_a_custom_suffix_list():
-    hits, _ = cln.scan_markdown(chunk("x_py = 1", "y_tf = 2").split("\n"), ["_tf"])
+    hits, _ = cln.scan_markdown(chunk("x_py = 1", "y_tf = 2").split("\n"),
+                                cln.Rules(["_tf"]))
     assert [(h.line, h.name) for h in hits] == [(3, "y_tf")]
+
+
+# -- a call that spans lines -------------------------------------------------
+
+@pytest.mark.parametrize("engine, code", [
+    ("{r}", ["persp(", "  x,", "  n_r = 1", ")"]),
+    ("{r}", ["hits[", "  n_r = 1", "]"]),
+    ("{python}", ["fit(", "    a_py, b_py, n_py=1,", ")"]),
+])
+def test_a_keyword_argument_on_a_later_line_is_not_flagged(engine, code):
+    assert found(chunk(*code, engine=engine)) == []
+
+
+@pytest.mark.parametrize("engine, code, name", [
+    ("{r}", ["lapply(xs, function(x) {", "  n_r = 1", "})"], "n_r"),
+    ("{r}", ["local(", "  n_r <- 1", ")"], "n_r"),
+    ("{r}", ["f <- function(x) {", "  n_r = 1", "}"], "n_r"),
+    ("{python}", ["if x:", "    fit(x)", "    n_py = 1"], "n_py"),
+])
+def test_a_binding_inside_a_block_or_call_is_still_flagged(engine, code, name):
+    assert [hit[1] for hit in found(chunk(*code, engine=engine))] == [name]
+
+
+def test_an_open_bracket_in_a_string_does_not_hide_later_statements():
+    code = ['"""Fit the model', "(see the notes", '"""', "n_py = 1"]
+    assert found(chunk(*code)) == [(5, "n_py")]
+
+
+# -- retired names -----------------------------------------------------------
+
+RETIRED = cln.Rules(cln.DEFAULT_SUFFIXES.split(), ["phi"])
+
+
+@pytest.mark.parametrize("engine, code, name", [
+    ("{r}", "phi_gop <- c(1, 2)", "phi_gop"),  # the case in psc#180
+    ("{r}", "pe_phi0 <- c(1, 3.5)", "pe_phi0"),
+    ("{python}", "Phi = np.column_stack(columns)", "Phi"),
+    ("{python}", "beta, Phi_grid = fit([x])", "Phi_grid"),
+    ("{python}", "def phi_kf(v):", "phi_kf"),
+])
+def test_a_retired_name_is_flagged(engine, code, name):
+    assert found(chunk(code, engine=engine), RETIRED) == [(2, name)]
+
+
+@pytest.mark.parametrize("code", [
+    "philippines <- 1", "sophia <- 1", "design_vector <- phi_new",
+    "persp(x, phi = 25)", "# phi <- 1",
+])
+def test_a_name_without_the_retired_word_bound_is_not_flagged(code):
+    assert found(chunk(code, engine="{r}"), RETIRED) == []
+
+
+def test_retired_names_are_off_by_default():
+    assert found(chunk("phi_new = 1")) == []
+
+
+def test_a_name_can_break_both_rules():
+    hits, _ = cln.scan_markdown(chunk("phi_py = 1").split("\n"), RETIRED)
+    assert [(h.suffix, h.retired) for h in hits] == [("_py", ""), ("", "phi")]
+
+
+def test_the_allow_comment_covers_a_retired_name():
+    code = "phi = 0.5  # check-language-suffix-names: allow: the dropout rate"
+    assert found(chunk(code), RETIRED) == []
+
+
+def test_the_retired_message_says_what_to_use_instead():
+    msg = cln.format_message(cln.Finding(1, "Phi_new", retired="Phi"))
+    assert "'Phi_new'" in msg and "'Phi'" in msg and "prose" in msg
 
 
 # -- the allow comment -------------------------------------------------------
@@ -200,7 +270,7 @@ def test_allow_comment_needs_a_reason():
     ("a.jl", "x_py = 1"),
 ])
 def test_scripts_are_read_whole(rel, code):
-    hits, examined = cln.scan_file(rel, [code], SUFFIXES)
+    hits, examined = cln.scan_file(rel, [code], RULES)
     assert [h.line for h in hits] == [1] and examined == 1
 
 
@@ -342,6 +412,23 @@ def test_main_reads_suffixes(repo, monkeypatch):
     assert cln.main() == 0
 
 
+def test_main_reads_retired_names(repo, monkeypatch, capsys):
+    (repo / "page.qmd").write_text(BASE + chunk("Phi_new = 3") + "\n")
+    monkeypatch.setenv("CLN_BASE_REF", "HEAD")
+    monkeypatch.setenv("CLN_RETIRED_NAMES", "nu, phi")
+    assert cln.main() == 1
+    assert "'Phi_new'" in capsys.readouterr().out
+
+
+def test_rebinding_a_retired_name_the_base_bound_is_not_reported(repo, monkeypatch):
+    (repo / "page.qmd").write_text(chunk("phi = 1") + "\n")
+    _git(repo, "commit", "-qam", "phi")
+    (repo / "page.qmd").write_text(chunk("phi = 2") + "\n")
+    monkeypatch.setenv("CLN_BASE_REF", "HEAD")
+    monkeypatch.setenv("CLN_RETIRED_NAMES", "phi")
+    assert cln.main() == 0
+
+
 def test_main_reports_what_it_examined(repo, monkeypatch, capsys):
     (repo / "page.qmd").write_text(BASE + "Text.\n")
     monkeypatch.setenv("CLN_BASE_REF", "HEAD")
@@ -379,4 +466,5 @@ _FILES = [_DIR / "action.yml",
 def test_defaults_agree_with_the_script(path):
     assert _default(path, "globs") == cln.DEFAULT_GLOBS
     assert _default(path, "suffixes") == cln.DEFAULT_SUFFIXES
+    assert _default(path, "retired-names") == ""
     assert _default(path, "fail") == str(cln._DEFAULT_FAIL).lower()

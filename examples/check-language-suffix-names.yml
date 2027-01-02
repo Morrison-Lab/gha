@@ -23,5 +23,6 @@ jobs:
       whole-tree: ${{ github.event_name == 'workflow_dispatch' }}
       # globs: '*.qmd *.md'                     # pathspecs to check (recursive)
       # suffixes: '_py _r _jl'                  # suffixes that mark a language
+      # retired-names: 'phi'                    # symbols the notes have retired (off by default)
       # paths-ignore: 'chapters/outtakes/**'    # skip known-noisy paths
       # fail: false                             # warn instead of block (defaults to true)
