@@ -15,6 +15,12 @@ until a caller sets `fail-on-repeated-keys` (gha#3253).
 A new warning still stops a caller whose annotation gate counts warnings,
 so read those callers' files too, and say so in the changelog (gha#3329).
 
+**Before you add a warning's text to `default-allow` in `annotation-gate/action.yml`,
+read the source of the action that prints it, and list every cause that prints that text.**
+Read the version that runs, which can be an older one that another action pins.
+Before v6.1.0, `actions/cache/save` prints "Cache save failed." when two jobs save one key, which is harmless,
+but also when the path is missing or the cache is too large, which a caller should see (gha#3406).
+
 **Migrating a consumer's bespoke workflow to a reusable one here needs a
 feature-by-feature diff, not just a structural read.** A reusable capability
 can look like a superset of the bespoke version it replaces -- more inputs,
