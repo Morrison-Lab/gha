@@ -181,6 +181,9 @@ def test_a_custom_suffix_list():
     ("{r}", ["persp(", "  x,", "  n_r = 1", ")"]),
     ("{r}", ["hits[", "  n_r = 1", "]"]),
     ("{python}", ["fit(", "    a_py, b_py, n_py=1,", ")"]),
+    ("{python}", ["def fit(", "    x,", "    n_py=1,", "):"]),
+    ("{r}", ["  persp(", "    x,", "    n_r = 1", "  )"]),
+    ("{r}", ["f(", "  g(", "    x", "  ),", "  n_r = 1", ")"]),
 ])
 def test_a_keyword_argument_on_a_later_line_is_not_flagged(engine, code):
     assert found(chunk(*code, engine=engine)) == []
@@ -196,9 +199,14 @@ def test_a_binding_inside_a_block_or_call_is_still_flagged(engine, code, name):
     assert [hit[1] for hit in found(chunk(*code, engine=engine))] == [name]
 
 
-def test_an_open_bracket_in_a_string_does_not_hide_later_statements():
-    code = ['"""Fit the model', "(see the notes", '"""', "n_py = 1"]
-    assert found(chunk(*code)) == [(5, "n_py")]
+@pytest.mark.parametrize("engine, code, name", [
+    ("{python}", ['"""Fit the model', "(see the notes", '"""', "n_py = 1"], "n_py"),
+    ("{python}", ["def f():", '    """Fit', "    (the model's", '    """',
+                  "    n_py = 1"], "n_py"),
+    ("{julia}", ["function f(A)", "    y = solve(A')", "    n_jl = 1", "end"], "n_jl"),
+])
+def test_a_misread_bracket_does_not_hide_later_statements(engine, code, name):
+    assert [hit[1] for hit in found(chunk(*code, engine=engine))] == [name]
 
 
 # -- retired names -----------------------------------------------------------
@@ -418,6 +426,14 @@ def test_main_reads_retired_names(repo, monkeypatch, capsys):
     monkeypatch.setenv("CLN_RETIRED_NAMES", "nu, phi")
     assert cln.main() == 1
     assert "'Phi_new'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("word", ["phi_new", "phi0", "phi.new"])
+def test_main_rejects_a_retired_word_that_can_match_nothing(
+        repo, monkeypatch, capsys, word):
+    monkeypatch.setenv("CLN_RETIRED_NAMES", f"nu {word}")
+    assert cln.main() == 1
+    assert f"::error::retired-names: {word} can" in capsys.readouterr().out
 
 
 def test_rebinding_a_retired_name_the_base_bound_is_not_reported(repo, monkeypatch):

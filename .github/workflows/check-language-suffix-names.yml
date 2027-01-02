@@ -45,7 +45,7 @@ on:
         default: ''
       fail:
         description: >-
-          Fail the workflow when a suffixed name is found (else
+          Fail the workflow when a name is flagged (else
           non-blocking). Defaults to true.
         type: boolean
         default: true

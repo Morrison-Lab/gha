@@ -201,11 +201,34 @@ def first_top_level(code: str, pattern: "re.Pattern[str]") -> Optional["re.Match
     return None
 
 
-def update_open_brackets(code: str, open_brackets: List[str]) -> None:
+class OpenBracket(NamedTuple):
+    bracket: str
+    indent: int  # of the line that opened it
+
+
+def indent_of(code: str) -> int:
+    """The number of blanks that ``code`` starts with."""
+    return len(code) - len(code.lstrip())
+
+
+def drop_stale_brackets(code: str, open_brackets: List[OpenBracket]) -> None:
+    """Drop each bracket that ``code`` shows to be closed.
+
+    The arguments of a call are indented deeper than the line that opens it.
+    So a line that is not starts a new statement, and a bracket that is still
+    open was misread, as in a multi-line string or after Julia's ``A'``.
+    """
+    if code.lstrip()[0] in ")]}":
+        return
+    while open_brackets and open_brackets[-1].indent >= indent_of(code):
+        open_brackets.pop()
+
+
+def update_open_brackets(code: str, open_brackets: List[OpenBracket]) -> None:
     """Add to ``open_brackets`` what ``code`` opens, and drop what it closes."""
     for ch in code:
         if ch in "([{":
-            open_brackets.append(ch)
+            open_brackets.append(OpenBracket(ch, indent_of(code)))
         elif ch in ")]}" and open_brackets:
             open_brackets.pop()
 
@@ -289,7 +312,7 @@ def scan_code(lines: List[Tuple[int, str]], language: str,
               rules: Rules, honor_allow: bool = True) -> List[Finding]:
     """Findings in ``(line number, text)`` pairs of one language's code."""
     found: List[Finding] = []
-    open_brackets: List[str] = []
+    open_brackets: List[OpenBracket] = []
     previous_allows = False
     for number, raw in lines:
         allows = honor_allow and bool(ALLOW_RE.search(raw))
@@ -297,11 +320,8 @@ def scan_code(lines: List[Tuple[int, str]], language: str,
         if not code.strip():
             previous_allows = allows
             continue
-        if code[0] not in " \t)]}":
-            # Code at the left margin starts a statement, so a bracket that a
-            # multi-line string left open does not hide the rest of the chunk.
-            open_brackets.clear()
-        in_call = bool(open_brackets) and open_brackets[-1] != "{"
+        drop_stale_brackets(code, open_brackets)
+        in_call = bool(open_brackets) and open_brackets[-1].bracket != "{"
         update_open_brackets(code, open_brackets)
         exempt = allows or previous_allows
         previous_allows = False
@@ -449,6 +469,12 @@ def main() -> int:
     suffixes = (split_words(os.environ.get("CLN_SUFFIXES", DEFAULT_SUFFIXES))
                 or DEFAULT_SUFFIXES.split())
     retired = split_words(os.environ.get("CLN_RETIRED_NAMES", ""))
+    unmatchable = [word for word in retired if WORD_BREAK_RE.search(word)]
+    if unmatchable:
+        print(f"::error::retired-names: {' '.join(unmatchable)} can match no name. "
+              "A name is split at each underscore, digit, and dot, so list one "
+              "word of letters, such as 'phi'.")
+        return 1
     ignores = diffscope.compile_ignores(
         diffscope.split_list(os.environ.get("CLN_PATHS_IGNORE", "")))
     fail = diffscope.env_flag("CLN_FAIL", _DEFAULT_FAIL)
