@@ -27,6 +27,11 @@ class ExpandMacros(unittest.TestCase):
         self.assertEqual(math_macros.expand_macros(r"\v x", {"v": r"\alpha"}), r"\alpha x")
         self.assertEqual(math_macros.expand_macros(r"\v{}x", {"v": r"\alpha"}), r"\alpha{}x")
 
+    def test_control_symbol_is_expanded(self):
+        # The lab's macros define \' as a transpose and \~ as "approximately".
+        macros = math_macros.parse_macros("\\def\\'{^{\\top}}\n\\def\\~{\\approx}\n")
+        self.assertEqual(math_macros.expand_macros(r"x\' A \~b \, c", macros), r"x^{\top} A \approx b \, c")
+
     def test_body_holding_a_dollar_is_kept(self):
         kept = set()
         macros = {"under": [r"\underset{\text{$\sim$}}{#1}", 1]}
